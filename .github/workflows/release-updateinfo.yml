@@ -1,0 +1,116 @@
+# .github/workflows/release-updateinfo.yml
+#
+# UpdateInfo (更新情報概要) を 4 つの Wiki へ反映する (手動実行)。
+#   GitHub Wiki 日本語 (danoniplus) / GitHub Wiki 英語 (danoniplus-docs) / GitLab Wiki (danonicw: Ja/ と En/)
+#
+# 実行の前提: R08 (Release changelog) で Changelog を反映し、英語版 (GitHub EN / GitLab En) の Changelog を
+#   英語に直したあとに実行する。冒頭の箇条書きは、各言語の Changelog Wiki にある今回のタグの「⭐」行を使う。
+#   (Changelog に今回のタグのエントリが無い場合はエラーで止まる)
+# Documentation は Release 本文から取り、絶対パスを相対パスへ変換する。英語名は既存ページから学習する。
+#
+# マイナーバージョンが上がったときだけ変更される (パッチは「変更なし」)。
+# dry_run=true (既定) のときは差分を要約に出すだけで、push しない。
+name: R09. Release UpdateInfo (wiki) [manual]
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: '対象タグ (公開済みの Release で、Changelog 反映・英語修正済み。例: v53.5.0)'
+        required: true
+        type: string
+      dry_run:
+        description: 'true の場合は差分確認のみ、実際の push はしない'
+        required: true
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-changelog
+  cancel-in-progress: false
+
+jobs:
+  updateinfo:
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ inputs.tag }}
+      GITLAB_NAMESPACE: "cwtickle"
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Validate inputs
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::tag は vX.Y.Z 形式で指定してください"; exit 1; }
+
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24.x'
+
+      - name: Set up git identity
+        run: |
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "github-actions[bot]@users.noreply.github.com"
+
+      - name: Fetch published release
+        run: |
+          set -euo pipefail
+          gh release view "$TAG" --json isDraft,body > release.json
+          if [ "$(jq -r .isDraft release.json)" = "true" ]; then
+            echo "::error::${TAG} はまだ公開されていません。公開後に実行してください"
+            exit 1
+          fi
+          jq -r .body release.json > release-body.md
+
+      - name: Clone wikis
+        env:
+          GH_WIKI_TOKEN: ${{ secrets.RELEASE_EDIT_TOKEN }}
+          GITLAB_TOKEN: ${{ secrets.GITLAB_WIKI_TOKEN }}
+        run: |
+          set -euo pipefail
+          git clone "https://x-access-token:${GH_WIKI_TOKEN}@github.com/cwtickle/danoniplus.wiki.git" wiki-gh-main
+          git clone "https://x-access-token:${GH_WIKI_TOKEN}@github.com/cwtickle/danoniplus-docs.wiki.git" wiki-gh-docs
+          git clone "https://oauth2:${GITLAB_TOKEN}@gitlab.com/${GITLAB_NAMESPACE}/danonicw.wiki.git" wiki-gitlab
+
+      - name: Update UpdateInfo
+        run: |
+          set -euo pipefail
+          UI=.github/scripts/update-wiki-updateinfo.mjs
+          # 日本語を先に更新する (英語版は日本語版を参照して Documentation の英語名を学習する)
+          node "$UI" --file wiki-gh-main/UpdateInfo.md   --platform gh --lang ja --tag "$TAG" --body release-body.md --changelog-dir wiki-gh-main
+          node "$UI" --file wiki-gh-docs/UpdateInfo.md   --platform gh --lang en --tag "$TAG" --body release-body.md --changelog-dir wiki-gh-docs \
+            --counterpart wiki-gh-main/UpdateInfo.md
+          node "$UI" --file wiki-gitlab/Ja/UpdateInfo.md --platform gl --lang ja --tag "$TAG" --body release-body.md --changelog-dir wiki-gitlab/Ja
+          node "$UI" --file wiki-gitlab/En/UpdateInfo.md --platform gl --lang en --tag "$TAG" --body release-body.md --changelog-dir wiki-gitlab/En \
+            --counterpart wiki-gitlab/Ja/UpdateInfo.md
+
+      - name: Show diff
+        run: |
+          {
+            echo "## UpdateInfo 差分 (${TAG})"
+            for d in wiki-gh-main wiki-gh-docs wiki-gitlab; do
+              echo ""
+              echo "### ${d}"
+              echo '```diff'
+              git -C "$d" diff --no-color | head -c 30000
+              echo '```'
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Commit & push wikis
+        if: ${{ inputs.dry_run == false }}
+        run: |
+          set -euo pipefail
+          for d in wiki-gh-main wiki-gh-docs wiki-gitlab; do
+            if [ -z "$(git -C "$d" status --porcelain)" ]; then
+              echo "${d}: 変更なし"
+              continue
+            fi
+            git -C "$d" add -A
+            git -C "$d" commit -m "Update UpdateInfo ${TAG}"
+            git -C "$d" push
+          done

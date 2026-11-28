@@ -203,3 +203,15 @@ jobs:
             changelog-out
             release-facts.json
           if-no-files-found: warn
+      
+      - name: Update SecurityPolicy
+        run: |
+          set -euo pipefail
+          SP=.github/scripts/update-wiki-security-policy.mjs
+          UI=.github/scripts/update-wiki-updateinfo.mjs
+          O=changelog-out
+
+          # SecurityPolicy: 該当メジャーの Latest Version を更新 (新メジャーは行の追加・終了処理も)
+          node "$SP" --file wiki-gh-docs/SecurityPolicy.md        --variant gh --lang en --tag "$TAG" --date "$DATE"
+          node "$SP" --file wiki-gitlab/Ja/Security-Policy.md     --variant gl --lang ja --tag "$TAG" --date "$DATE"
+          node "$SP" --file wiki-gitlab/En/Security-Policy.md     --variant gl --lang en --tag "$TAG" --date "$DATE"
