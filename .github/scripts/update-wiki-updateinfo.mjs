@@ -34,6 +34,7 @@
  * 目印 (`## ⭐ vNN (`) が見つからない節は変更せずエラー終了する。要確認の事項は標準エラーに ::warning:: で出す。
  */
 import fs from 'node:fs';
+import { markdownLines } from './release-markdown.mjs';
 
 const fail = (msg) => {
     console.error(`::error::${msg}`);
@@ -103,14 +104,16 @@ const headingFor = (major) => `## ⭐ v${major} ([Changelog](./Changelog-${o.pla
 // ---------------------------------------------------------------- Release 本文の Documentation
 function docLinesFromBody() {
     if (!body) return [];
-    const text = body.replace(/\r\n/g, '\n').replace(/<!--[\s\S]*?-->/g, '');
-    const bodyLines = text.split('\n');
-    const start = bodyLines.findIndex((l) => /^ {0,3}##\s+📔/.test(l));
-    if (start < 0) return [];
+    // コメントの除去・コードフェンスの判定は render-changelog.mjs と同じ markdownLines に任せる
     const out = [];
-    for (let i = start + 1; i < bodyLines.length; i++) {
-        if (/^ {0,3}#{1,2}\s/.test(bodyLines[i])) break;
-        if (/^\s*[-*]\s+\S/.test(bodyLines[i])) out.push(bodyLines[i].trim());
+    let inDoc = false;
+    for (const { line, outsideFence } of markdownLines(body, { hideComments: true })) {
+        if (!outsideFence) continue;
+        if (/^ {0,3}#{1,2}[ \t]/.test(line)) {
+            inDoc = /^ {0,3}##[ \t]+📔/.test(line);
+            continue;
+        }
+        if (inDoc && /^\s*[-*]\s+\S/.test(line)) out.push(line.trim());
     }
     return out;
 }
