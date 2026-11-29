@@ -82,8 +82,13 @@ jobs:
           # end_of_support は新メジャーの最初に公開した Release のときだけ使える (vNN.0.0 が欠番なら vNN.0.1 など)
           if [ "${{ inputs.end_of_support }}" = "true" ]; then
             MAJOR="v${TAG#v}"; MAJOR="${MAJOR%%.*}"
-            RELEASES=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/releases?per_page=100" --jq '.[] | select(.draft == false) | .tag_name')
-            FIRST=$({ printf '%s\n' "$RELEASES" | grep -E "^${MAJOR}\.[0-9]+\.[0-9]+$" || true; echo "$TAG"; } | sort -uV | head -1)
+            RELEASES=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/releases?per_page=100" |
+              jq -cs --arg major "$MAJOR" '[.[][] | select(.draft == false and .published_at != null)
+                | select(.tag_name | test("^" + $major + "\\.[0-9]+\\.[0-9]+$")) | {tag_name, published_at}]')
+            if ! jq -e --arg tag "$TAG" 'any(.[]; .tag_name == $tag)' <<< "$RELEASES" > /dev/null; then
+              echo "::error::${TAG} はまだ公開されていません。公開後に実行してください"; exit 1
+            fi
+            FIRST=$(jq -r 'min_by([.published_at, .tag_name]) | .tag_name' <<< "$RELEASES")
             if [ "$FIRST" != "$TAG" ]; then
               echo "::error::end_of_support は ${MAJOR} の最初の Release (${FIRST}) のときだけオンにできます"; exit 1
             fi
