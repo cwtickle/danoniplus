@@ -1112,6 +1112,19 @@ const g_emojiObj = {
     play: `&#x25b6;&#xfe0e;`, // 再生 (play / テキスト表示を明示)
     pause: `&#10074;&#10074;`, // 一時停止 (pause)
     close: `&#x2715;`,        // 閉じる (close)
+
+    Motion: `&#x1f680;`,
+    Scroll: `↑↓`,
+    Shuffle: `&#x1f500;`,
+    Gauge: `&#x1f49e;`,
+    Appearance: `&#x1f313;`,
+    PlayWindow: `&#x1f4bb;`,
+    StepArea: `&#x2b05;&#x2b07;`,
+    FrzReturn: `&#x1f504;`,
+    Shaking: `&#x1f4f3;`,
+    Effect: `&#x1f4ab;`,
+    Camoufrage: `&#x1f3ad;`,
+    Swapping: `⇄`,
 };
 
 /** 設定・オプション画面用共通 */
