@@ -78,7 +78,8 @@ export function changedZipGroups(git, base, tag, changes) {
         const membershipChanged = !old || old.files.length !== group.files.length ||
             group.files.some((file) => !old.files.includes(file));
         if (membershipChanged || group.files.some((file) => changedPaths.has(file))) {
-            const previousFiles = before ? old?.files : LEGACY_ZIPS.has(group.asset) ? group.files : null;
+            // 前タグに設定ファイルが無い初回は、過去 zip が定義と一致する保証が無いため比較しない
+            const previousFiles = before ? old?.files : null;
             result.push({ ...group, previousFiles, membershipChanged });
         }
     }
