@@ -27,6 +27,8 @@ const fail = (msg) => {
     process.exit(1);
 };
 
+const escapeRegExp = (s) => (RegExp.escape ? RegExp.escape(s) : s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+
 const [, , cmd, ...rest] = process.argv;
 const o = {};
 const valued = { '--file': 'file', '--new-major': 'newMajor', '--body': 'body', '--major': 'major', '--out': 'out', '--dir': 'dir', '--tag': 'tag', '--lang': 'lang' };
@@ -39,7 +41,8 @@ for (let i = 0; i < rest.length; i++) {
 if (cmd === 'list') {
     if (!o.file || !/^v\d+$/.test(o.newMajor ?? '')) fail('list: --file と --new-major (vNN) を指定してください');
     const text = fs.readFileSync(o.file, 'utf8').replace(/\r\n/g, '\n');
-    const launched = new RegExp(`Launched \\**${o.newMajor}\\b`);
+    const safeNewMajor = escapeRegExp(o.newMajor);
+    const launched = new RegExp(`Launched \\**${safeNewMajor}\\b`);
     const out = [];
     for (const line of text.split('\n')) {
         if (!/^\|\s*v\d+\b/.test(line) || !launched.test(line)) continue;
