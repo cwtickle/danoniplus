@@ -39,7 +39,7 @@ for (let i = 0; i < rest.length; i++) {
 if (cmd === 'list') {
     if (!o.file || !/^v\d+$/.test(o.newMajor ?? '')) fail('list: --file と --new-major (vNN) を指定してください');
     const text = fs.readFileSync(o.file, 'utf8').replace(/\r\n/g, '\n');
-    const launched = new RegExp(`Launched \\**${o.newMajor}\\**`);
+    const launched = new RegExp(`Launched \\**${o.newMajor}\\b`);
     const out = [];
     for (const line of text.split('\n')) {
         if (!/^\|\s*v\d+\b/.test(line) || !launched.test(line)) continue;
@@ -48,7 +48,6 @@ if (cmd === 'list') {
         if (!tag) fail(`${o.file}: v${major} の最終バージョン「(final)」が読めません: ${line}`);
         out.push({ major, tag });
     }
-    if (!out.length) fail(`${o.file}: 「Launched ${o.newMajor}」の行がありません。先に SecurityPolicy を更新してください`);
     console.log(JSON.stringify(out));
 } else if (cmd === 'warn') {
     if (!o.body || !/^\d+$/.test(o.major ?? '') || !o.out) fail('warn: --body, --major (数字), --out を指定してください');

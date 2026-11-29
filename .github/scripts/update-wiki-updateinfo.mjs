@@ -6,7 +6,7 @@
  *   対象: GitHub Wiki 日本語 (danoniplus) / 英語 (danoniplus-docs) / GitLab Wiki Ja・En
  *
  * 更新するもの (メジャーごとの `## ⭐ vNN` 節):
- *   1. 冒頭の箇条書き   … Release 本文の「⭐ New Features」を末尾に追加 (render-changelog.mjs が出す bullets-ja.json を使う)
+ *   1. 冒頭の箇条書き   … 今回の「⭐ New Features」を末尾に追加 (取得元は下記)
  *   2. 💡 Feature Updates … 今回のタグを先頭へ追加 (太字にはしない)
  *   3. 📔 Documentation   … Release 本文の「📔 Documentation」のリンクを統合する。絶対パスは相対パス (./Page) へ変換
  *   4. 節の見出し       … GitHub は最新メジャーだけ Changelog-latest、他は Changelog-vNN (新メジャー時に前メジャーを切り替え)
@@ -20,7 +20,9 @@
  * 箇条書きの取得元:
  *   - 推奨: --changelog-dir <Changelog Wiki のあるディレクトリ> … 手直し後の Changelog エントリの「⭐」行を、同じ言語のまま使う
  *     (英語版は、Changelog の英語を直してから実行する)
- *   - 代替: --bullets-ja / --bullets-en (render-changelog.mjs / 翻訳の出力)。英訳が無ければ日本語のまま入れ、要確認に出す
+ *   - 代替: --bullets-ja に手作業で用意した JSON 配列を指定 (例: [{"section":"new","key":"feature-1","ja":"新機能の説明"}])。
+ *     section が "new" の項目を使う。--bullets-en は同じ key を使う翻訳の JSON 配列 (例: [{"key":"feature-1","en":"New feature"}])。
+ *     英訳が無ければ日本語のまま入れ、要確認に出す。render-changelog.mjs はこれらの JSON を出力しない。
  *
  * 英語版 (--lang en):
  *   - Documentation のリンク名・見出しは、既存の英語版/日本語版のページから対応を学習して訳す
@@ -29,7 +31,7 @@
  * 使い方:
  *   node .github/scripts/update-wiki-updateinfo.mjs --file wiki-gh-main/UpdateInfo.md --platform gh --lang ja \
  *        --tag v53.4.0 --changelog-dir wiki-gh-main --body release-body.md
- *   英語版: --lang en [--bullets-en bullets-en.json] --counterpart <日本語版 UpdateInfo.md>
+ *   英語版: --lang en --counterpart <日本語版 UpdateInfo.md>
  *
  * 目印 (`## ⭐ vNN (`) が見つからない節は変更せずエラー終了する。要確認の事項は標準エラーに ::warning:: で出す。
  */
@@ -69,8 +71,6 @@ const readJson = (p, what) => {
     }
 };
 const meta = o.meta ? readJson(o.meta, '--meta') : {};
-const bulletsJa = o.bulletsJa ? readJson(o.bulletsJa, '--bullets-ja') : [];
-const bulletsEn = o.bulletsEn ? readJson(o.bulletsEn, '--bullets-en') : null;
 const body = o.body ? fs.readFileSync(o.body, 'utf8') : '';
 const review = [];
 
@@ -138,7 +138,32 @@ const renderDocLine = ({ prefix, links }) => {
     const list = links.map((l) => `[${l.label}](${l.url})`);
     return prefix ? `- ${prefix} ( ${list.join(' / ')} )` : `- ${list.join(' / ')}`;
 };
-const lineKey = (d) => d.prefix ?? `link:${targetKey(d.links[0].url)}`;
+
+/** 既存・追加済みの URL は飛ばし、同じ見出しのグループにリンクを追加する */
+function mergeDocs(incoming, existing = []) {
+    const seen = new Set(existing.flatMap((d) => d.links.map((l) => targetKey(l.url))));
+    const groups = new Map();
+    for (const d of existing) if (d.prefix && !groups.has(d.prefix)) groups.set(d.prefix, d);
+    const additions = [];
+    for (const { prefix, links } of incoming) {
+        const extra = [];
+        for (const link of links) {
+            const key = targetKey(link.url);
+            if (seen.has(key)) continue;
+            seen.add(key);
+            extra.push(link);
+        }
+        if (!extra.length) continue;
+        const group = groups.get(prefix);
+        if (group) group.links.push(...extra);
+        else {
+            const added = { prefix, links: extra };
+            additions.push(added);
+            if (prefix) groups.set(prefix, added);
+        }
+    }
+    return additions;
+}
 
 function docSectionLines(src) {
     const all = [];
@@ -208,6 +233,8 @@ function bulletsFromChangelog(dir) {
 
 function newFeatureBullets() {
     if (o.changelogDir) return bulletsFromChangelog(o.changelogDir);
+    const bulletsJa = o.bulletsJa ? readJson(o.bulletsJa, '--bullets-ja') : [];
+    const bulletsEn = o.bulletsEn ? readJson(o.bulletsEn, '--bullets-en') : null;
     const items = bulletsJa.filter((b) => b.section === 'new');
     return items.map((b) => {
         if (o.lang === 'ja') return b.ja;
@@ -229,9 +256,10 @@ if (!range) {
     if (tagMajor < Math.max(...majorsOnPage)) fail(`${o.file}: v${tagMajor} の節がありません (ページ上の最大は v${Math.max(...majorsOnPage)})。手で確認してください`);
     const first = lines.findIndex((l) => SEC_RE.test(l));
     const block = [headingFor(tagMajor), '', ...newBullets.map((b) => `- ${b}`), '', '### 💡 Feature Updates', '', `- ${tagLink(o.tag)}`, ''];
-    if (docs.length) block.push('### 📔 Documentation', '', ...docs.map(renderDocLine), '');
+    const additions = mergeDocs(docs);
+    if (additions.length) block.push('### 📔 Documentation', '', ...additions.map(renderDocLine), '');
     lines.splice(first, 0, ...block);
-    log.push(`v${tagMajor}: 新しい節を作成 (箇条書き ${newBullets.length} 件 / Documentation ${docs.length} 行)`);
+    log.push(`v${tagMajor}: 新しい節を作成 (箇条書き ${newBullets.length} 件 / Documentation ${additions.length} 行)`);
     if (!newBullets.length) review.push('New Features が空のため、冒頭の箇条書きがありません');
 } else {
     const [start] = range;
@@ -253,9 +281,10 @@ if (!range) {
     if (docs.length) {
         if (docIdx < 0) {
             const at = trimEnd(start, end);
-            lines.splice(at, 0, '', '### 📔 Documentation', '', ...docs.map(renderDocLine));
+            const additions = mergeDocs(docs);
+            lines.splice(at, 0, '', '### 📔 Documentation', '', ...additions.map(renderDocLine));
             end = range[1] + 0;
-            log.push(`v${tagMajor}: Documentation の節を追加 (${docs.length} 行)`);
+            log.push(`v${tagMajor}: Documentation の節を追加 (${additions.length} 行)`);
         } else {
             let dEnd = docIdx + 1;
             while (dEnd < lines.length && (lines[dEnd].trim() === '' || /^[-*]\s/.test(lines[dEnd]))) dEnd++;
@@ -263,30 +292,19 @@ if (!range) {
             const existing = [];
             for (let i = docIdx + 1; i < lastItem; i++) {
                 const d = /^[-*]\s/.test(lines[i]) ? parseDocLine(lines[i]) : null;
-                if (d) existing.push({ idx: i, d });
+                if (d) existing.push({ idx: i, d, count: d.links.length });
             }
-            const additions = [];
+            const additions = mergeDocs(docs, existing.map((e) => e.d));
             let added = 0;
-            for (const d of docs) {
-                const hit = existing.find((e) => lineKey(e.d) === lineKey(d));
-                if (!hit) {
-                    if (!additions.some((a) => lineKey(a) === lineKey(d))) additions.push(d);
-                    continue;
-                }
-                const have = new Set(hit.d.links.map((l) => targetKey(l.url)));
-                const extra = d.links.filter((l) => !have.has(targetKey(l.url)));
+            for (const { idx, d, count } of existing) {
+                const extra = d.links.slice(count);
                 if (!extra.length) continue;
-                if (!hit.d.prefix) {
-                    additions.push({ prefix: null, links: extra });
-                    continue;
-                }
                 const add = extra.map((l) => `[${l.label}](${l.url})`).join(' / ');
-                lines[hit.idx] = lines[hit.idx].replace(/\s*\)\s*$/, ` / ${add} )`);
+                lines[idx] = lines[idx].replace(/\s*\)\s*$/, () => ` / ${add} )`);
                 added += extra.length;
             }
-            const fresh = additions.filter((a) => !existing.some((e) => lineKey(e.d) === lineKey(a)));
-            if (fresh.length) lines.splice(lastItem, 0, ...fresh.map(renderDocLine));
-            if (added || fresh.length) log.push(`v${tagMajor}: Documentation にリンク追加 (既存の行へ ${added} 件 / 新しい行 ${fresh.length} 行)`);
+            if (additions.length) lines.splice(lastItem, 0, ...additions.map(renderDocLine));
+            if (added || additions.length) log.push(`v${tagMajor}: Documentation にリンク追加 (既存の行へ ${added} 件 / 新しい行 ${additions.length} 行)`);
         }
     }
     // ---- 2. Feature Updates (今回のタグを先頭へ)

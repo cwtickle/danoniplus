@@ -217,21 +217,42 @@ if (log.some((l) => l.includes('行を追加'))) {
         if (!re.test(text)) fail(`${o.file}: ${what} の文が見つかりません。Wiki の書式が想定と異なるため何も書き換えていません`);
         text = text.replace(re, fn);
     };
+    const endedEn = /^(- )from .+?( are \*\*no longer updated\*\*\.)/m;
+    const endedJa = /^(- ).+?( は\*\*更新を終了しました。\*\*)/m;
     if (o.lang === 'en') {
-        replaceOnce(/^(- )from .+?( are \*\*no longer updated\*\*\.)/m, (_, a, b) => `${a}${enList}${b}`, '「no longer updated」');
+        replaceOnce(endedEn, (_, a, b) => `${a}${enList}${b}`, '「no longer updated」');
     } else {
-        replaceOnce(/^(- ).+?( は\*\*更新を終了しました。\*\*)/m, (_, a, b) => `${a}${jaList}${b}`, '「更新を終了しました」');
+        replaceOnce(endedJa, (_, a, b) => `${a}${jaList}${b}`, '「更新を終了しました」');
     }
-    if (warned.length === 1) {
-        const wMajor = majorOfRow(warned[0]);
-        const wEos = /\(At Release \**v(\d+)\**\)/.exec(splitRow(warned[0])[COL.eos])?.[1];
-        if (o.lang === 'en') replaceOnce(/Support for v\d+ is scheduled to end at the start of v\d+ release\./, () => `Support for v${wMajor} is scheduled to end at the start of v${wEos} release.`, '「Support for … is scheduled」');
-        else replaceOnce(/v\d+ の更新終了時期は v\d+ リリース開始時を予定/, () => `v${wMajor} の更新終了時期は v${wEos} リリース開始時を予定`, '「更新終了時期は … を予定」');
-        log.push(`説明文を更新: 終了済み ${o.lang === 'en' ? enList : jaList} / 終了予定 v${wMajor} (v${wEos})`);
-    } else {
-        console.error(`::warning::${o.file}: :warning: の行が ${warned.length} 件のため、「更新終了時期」の文は更新していません。手で確認してください`);
-        log.push(`説明文: 終了済みの範囲のみ更新 (${o.lang === 'en' ? enList : jaList})`);
+    const en = o.lang === 'en';
+    const notice = en
+        ? /^([ \t]*(?:- )?)Support for v\d+ is scheduled to end at the start of v\d+ release(\.[^\n]*)(\n|$)/gm
+        : /^([ \t]*(?:- )?)v\d+ の更新終了時期は v\d+ リリース開始時を予定([^\n]*)(\n|$)/gm;
+    const notices = warned.map((row) => {
+        const major = majorOfRow(row);
+        const eos = /\(At Release \**v(\d+)\**\)/.exec(splitRow(row)[COL.eos] ?? '')?.[1];
+        if (!eos) fail(`${o.file}: v${major} 行の更新終了予定を読めません`);
+        return en
+            ? `Support for v${major} is scheduled to end at the start of v${eos} release`
+            : `v${major} の更新終了時期は v${eos} リリース開始時を予定`;
+    });
+    const renderNotices = (prefix, suffix) => notices.map((n) => `${prefix}${n}${suffix}`);
+    let replaced = false;
+    text = text.replace(notice, (_, prefix, suffix, newline) => {
+        if (replaced) return '';
+        replaced = true;
+        return renderNotices(prefix, suffix)
+            .map((line, i) => i < notices.length - 1 ? `${line.trimEnd()}  \n` : line + newline)
+            .join('');
+    });
+    if (!replaced && notices.length) {
+        const endedLine = en ? endedEn : endedJa;
+        const at = text.indexOf('\n', endedLine.exec(text).index);
+        const end = at < 0 ? text.length : at;
+        const insert = renderNotices('  ', en ? '.' : 'しています。（変更可能性あり）');
+        text = `${text.slice(0, end).trimEnd()}  \n${insert.join('  \n')}  ${text.slice(end)}`;
     }
+    log.push(`説明文を更新: 終了済み ${en ? enList : jaList} / 終了予定 ${warned.length} 件`);
 }
 
 fs.writeFileSync(o.file, crlf ? text.replace(/\n/g, '\r\n') : text);

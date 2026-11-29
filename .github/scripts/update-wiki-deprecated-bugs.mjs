@@ -53,6 +53,7 @@ for (let i = 0; i < argv.length; i++) {
     }
     const key = valued[argv[i]];
     if (!key) fail(`未知の引数: ${argv[i]}`);
+    if (argv[i + 1] === undefined || argv[i + 1].startsWith('--')) fail(`${argv[i]} の値を指定してください`);
     o[key] = argv[++i];
 }
 if (!o.file) fail('--file を指定してください');
@@ -87,8 +88,9 @@ const sections = () => {
 if (!sections().length) fail(`${o.file}: 「## vNN」の節が見つかりません`);
 
 const placeholderRe = /^- \(.+\)\s*$/;
+const entrySeparator = /(?:⇒|->|-&gt;)(?=\s*\(\s*\[v\d+\.\d+\.\d+\])/;
 const noneText = o.noneText ? o.noneText : (() => {
-    const hit = lines.find((l) => placeholderRe.test(l) && !l.includes('⇒'));
+    const hit = lines.find((l) => placeholderRe.test(l) && !entrySeparator.test(l));
     return hit ? hit.trim().replace(/^- /, '') : '(現状なし)';
 })();
 
@@ -171,11 +173,11 @@ function entriesOf(sec) {
     }
     for (const e of out) {
         const block = lines.slice(e.start, e.end).join('\n');
-        const [before, after = ''] = block.split('⇒');
+        const [before, after = ''] = block.split(entrySeparator, 2);
         const vs = [...after.matchAll(/releases\/tag\/(v\d+\.\d+\.\d+)/g)].map((m) => m[1]).sort(cmp);
         e.key = vs[0] ?? null;
         e.text = before.replace(/^- /, '').replace(/\s+/g, '');
-        e.placeholder = !block.includes('⇒') && placeholderRe.test(block);
+        e.placeholder = !entrySeparator.test(block) && placeholderRe.test(block);
     }
     return out;
 }
