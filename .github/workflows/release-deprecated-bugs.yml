@@ -1,0 +1,153 @@
+# .github/workflows/release-deprecated-bugs.yml
+#
+# 「更新を終了したバージョンの不具合情報 (DeprecatedVersionBugs)」へ、不具合 1 件を追加する (手動実行)。
+#   GitHub Wiki 日本語 (danoniplus) / 英語 (danoniplus-docs) / GitLab Wiki (danonicw: Ja/ と En/)
+#
+# 日本語の内容 (text_ja) を入れると GitHub 日本語と GitLab Ja へ、英語の内容 (text_en) を入れると GitHub 英語と GitLab En へ反映する。
+# どちらか片方だけでもよい (空欄の言語は変更しない)。
+# 追加先の節 (## vNN) は、原因バージョン・修正済みバージョンから自動で決める (詳細は update-wiki-deprecated-bugs.mjs)。
+#
+# dry_run=true (既定) のときは差分を要約に出すだけで、push しない。
+name: R10. Add deprecated version bug (wiki) [manual]
+
+on:
+  workflow_dispatch:
+    inputs:
+      origin:
+        description: '原因バージョン (例: v38.0.0)。この版以降の、節のある版に載る'
+        required: true
+        type: string
+      fix:
+        description: 'ページに表示する修正バージョン (カンマ区切り。例: v51.2.2 / v49.3.2,v49.4.2)'
+        required: true
+        type: string
+      links:
+        description: 'Fix リンク (カンマ区切り)。PR 番号 or 比較範囲 (例: 2256 / 2180,2181 / v49.6.1...v49.6.2)'
+        required: true
+        type: string
+      also_fixed:
+        description: '表示以外で修正が入っているバージョン (カンマ区切り。Related Releases の残り。例: v50.5.5,v44.5.20)'
+        required: false
+        type: string
+        default: ''
+      text_ja:
+        description: '日本語の内容 (不具合が「起きる」側の文)。改行は \n。空欄なら日本語は更新しない'
+        required: false
+        type: string
+        default: ''
+      text_en:
+        description: '英語の内容 (同上)。空欄なら英語は更新しない'
+        required: false
+        type: string
+        default: ''
+      note_ja:
+        description: '日本語の補足 (※ で始まる行。任意)'
+        required: false
+        type: string
+        default: ''
+      note_en:
+        description: '英語の補足 (任意)'
+        required: false
+        type: string
+        default: ''
+      dry_run:
+        description: 'true の場合は差分確認のみ、実際の push はしない'
+        required: true
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-changelog
+  cancel-in-progress: false
+
+jobs:
+  deprecated-bugs:
+    runs-on: ubuntu-latest
+    env:
+      ORIGIN: ${{ inputs.origin }}
+      FIX: ${{ inputs.fix }}
+      LINKS: ${{ inputs.links }}
+      ALSO_FIXED: ${{ inputs.also_fixed }}
+      TEXT_JA: ${{ inputs.text_ja }}
+      TEXT_EN: ${{ inputs.text_en }}
+      NOTE_JA: ${{ inputs.note_ja }}
+      NOTE_EN: ${{ inputs.note_en }}
+      GITLAB_NAMESPACE: "cwtickle"
+    steps:
+      - name: Validate inputs
+        run: |
+          set -euo pipefail
+          V='v[0-9]+\.[0-9]+\.[0-9]+'
+          [[ "$ORIGIN" =~ ^${V}$ ]] || { echo "::error::origin は vX.Y.Z 形式で指定してください"; exit 1; }
+          [[ "$FIX" =~ ^${V}(,${V})*$ ]] || { echo "::error::fix は vX.Y.Z をカンマ区切りで指定してください (空白なし)"; exit 1; }
+          [[ "$LINKS" =~ ^([0-9]+|${V}\.\.\.${V})(,([0-9]+|${V}\.\.\.${V}))*$ ]] || { echo "::error::links は PR 番号か比較範囲をカンマ区切りで指定してください (空白なし)"; exit 1; }
+          [[ -z "$ALSO_FIXED" || "$ALSO_FIXED" =~ ^${V}(,${V})*$ ]] || { echo "::error::also_fixed は vX.Y.Z をカンマ区切りで指定してください (空白なし)"; exit 1; }
+          [ -n "$TEXT_JA$TEXT_EN" ] || { echo "::error::text_ja か text_en のどちらかは入力してください"; exit 1; }
+
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24.x'
+
+      - name: Set up git identity
+        run: |
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "github-actions[bot]@users.noreply.github.com"
+
+      - name: Clone wikis
+        env:
+          GH_WIKI_TOKEN: ${{ secrets.RELEASE_EDIT_TOKEN }}
+          GITLAB_TOKEN: ${{ secrets.GITLAB_WIKI_TOKEN }}
+        run: |
+          set -euo pipefail
+          git clone "https://x-access-token:${GH_WIKI_TOKEN}@github.com/cwtickle/danoniplus.wiki.git" wiki-gh-main
+          git clone "https://x-access-token:${GH_WIKI_TOKEN}@github.com/cwtickle/danoniplus-docs.wiki.git" wiki-gh-docs
+          git clone "https://oauth2:${GITLAB_TOKEN}@gitlab.com/${GITLAB_NAMESPACE}/danonicw.wiki.git" wiki-gitlab
+
+      - name: Add entry
+        run: |
+          set -euo pipefail
+          D=.github/scripts/update-wiki-deprecated-bugs.mjs
+          add() { # <text> <note> <file>...
+            local text="$1" note="$2"; shift 2
+            local args=(--origin "$ORIGIN" --fix "$FIX" --links "$LINKS" --text "$text")
+            if [ -n "$ALSO_FIXED" ]; then args+=(--also-fixed "$ALSO_FIXED"); fi
+            if [ -n "$note" ]; then args+=(--note "$note"); fi
+            for f in "$@"; do
+              echo "== $f"
+              node "$D" --file "$f" "${args[@]}"
+            done
+          }
+          if [ -n "$TEXT_JA" ]; then add "$TEXT_JA" "$NOTE_JA" wiki-gh-main/DeprecatedVersionBugs.md wiki-gitlab/Ja/DeprecatedVersionBugs.md; fi
+          if [ -n "$TEXT_EN" ]; then add "$TEXT_EN" "$NOTE_EN" wiki-gh-docs/DeprecatedVersionBugs.md wiki-gitlab/En/DeprecatedVersionBugs.md; fi
+
+      - name: Show diff
+        run: |
+          {
+            echo "## DeprecatedVersionBugs 差分"
+            for d in wiki-gh-main wiki-gh-docs wiki-gitlab; do
+              echo ""
+              echo "### ${d}"
+              echo '```diff'
+              git -C "$d" diff --no-color | head -c 30000
+              echo '```'
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Commit & push wikis
+        if: ${{ inputs.dry_run == false }}
+        run: |
+          set -euo pipefail
+          for d in wiki-gh-main wiki-gh-docs wiki-gitlab; do
+            if [ -z "$(git -C "$d" status --porcelain)" ]; then
+              echo "${d}: 変更なし"
+              continue
+            fi
+            git -C "$d" add -A
+            git -C "$d" commit -m "Add deprecated version bug (fix: ${FIX})"
+            git -C "$d" push
+          done
