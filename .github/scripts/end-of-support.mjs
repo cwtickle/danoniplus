@@ -84,7 +84,7 @@ if (cmd === 'list') {
     if (!o.dir || !/^v\d+\.\d+\.\d+$/.test(o.tag ?? '') || !/^\d+$/.test(o.major ?? '') || !['ja', 'en'].includes(o.lang)) {
         fail('changelog-warning: --dir, --tag (vX.Y.Z), --major (数字), --lang (ja|en) を指定してください');
     }
-    const headRe = new RegExp(`^## ${o.tag.replace(/\./g, '\\.')} \\(`);
+    const headRe = new RegExp(`^## ${escapeRegExp(o.tag)} \\(`);
     const file = [`Changelog-v${o.major}`, 'Changelog-latest']
         .map((page) => `${o.dir}/${page}.md`)
         .find((f) => fs.existsSync(f) && fs.readFileSync(f, 'utf8').split('\n').some((l) => headRe.test(l)));
