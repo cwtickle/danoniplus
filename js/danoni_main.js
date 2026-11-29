@@ -443,7 +443,12 @@ const setVal = (_checkStr, _default, _type = C_TYP_STRING) =>
  * @param {boolean} _condition 
  * @returns {string}
  */
-const boolToSwitch = _condition => _condition ? C_FLG_ON : C_FLG_OFF;
+const boolToSwitch = _condition => {
+	if (typeof _condition !== `boolean`) {
+		return C_FLG_OFF;
+	}
+	return _condition ? C_FLG_ON : C_FLG_OFF;
+};
 
 /**
  * 単位付きの値を返却

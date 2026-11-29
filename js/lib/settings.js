@@ -3677,8 +3677,8 @@ const getKeyReverse = (_localStorage, _extraKeyName = ``) => {
  * リバースのデフォルト化処理
  */
 const setReverseDefault = () => {
-	g_stateObj.reverse = C_FLG_OFF;
-	g_settings.reverseNum = 0;
+	g_stateObj.reverse = g_keyObj[`dfReverse${g_keyObj.currentKey}`] ?? C_FLG_OFF;
+	g_settings.reverseNum = roundZero(g_settings.reverses.findIndex(reverse => reverse === g_stateObj.reverse));
 };
 
 const setReverse = _btn => {

@@ -4203,6 +4203,10 @@ const g_keyObj = {
     minWidth17: 825,
     minWidth23: 900,
 
+    // デフォルトのスクロール方向設定
+    dfReverse7: C_FLG_ON,
+    dfReverse8: C_FLG_ON,
+    dfReverse9B: C_FLG_ON,
 };
 
 // g_keyObj.defaultProp の上書きを禁止

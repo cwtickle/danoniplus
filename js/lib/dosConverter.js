@@ -2809,6 +2809,9 @@ const keysConvert = (_dosObj, { keyExtraList = _dosObj.keyExtraList?.split(`,`) 
 			// 位置マニュアル化 (initManualX)
 			g_keyObj[`initManual${newKey}`] = setBoolVal(_dosObj[`initManual${newKey}`] ?? g_keyObj[`initManual${newKey}`], false);
 
+			// キーのデフォルトリバース化 (dfReverseX)
+			g_keyObj[`dfReverse${newKey}`] = boolToSwitch(_dosObj[`dfReverse${newKey}`]);
+
 			// カスタムキーの説明ページ（keyHelpJaX / keyHelpEnX）
 			Object.keys(g_lang_lblNameObj).forEach(lang =>
 				g_lang_lblNameObj[lang][`keyHelp${newKey}`] = _dosObj[`keyHelp${lang}${newKey}`] ?? _dosObj[`keyHelp${newKey}`] ?? ``);
