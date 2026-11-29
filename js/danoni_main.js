@@ -8,7 +8,7 @@
  *
  * https://github.com/cwtickle/danoniplus
  */
-const g_version = `Ver 52.4.1`;
+const g_version = `Ver 53.4.1`;
 const g_revisedDate = `2026/11/29`;
 
 // カスタム用バージョン (danoni_custom.js 等で指定可)
