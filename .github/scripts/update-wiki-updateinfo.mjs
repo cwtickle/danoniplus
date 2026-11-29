@@ -124,16 +124,35 @@ const toRelative = (url) => {
     return m ? `./${m[1]}` : url;
 };
 const targetKey = (url) => toRelative(url).replace(/^\.\//, '');
+const DOC_GROUP_START = /^(.*?)\s*\(\s*(?=\[)/;
+const DOC_GROUP_END = /\s*\)\s*$/;
 
 /** `- 接頭辞 ( [a](u) / [b](u) )` または `- [a](u)` を読む */
 function parseDocLine(line) {
     const s = line.trim().replace(/^[-*]\s+/, '');
     const links = [...s.matchAll(/\[([^\]]+)\]\(([^)\s]+)\)/g)].map((m) => ({ label: m[1], url: toRelative(m[2]) }));
     if (!links.length) return null;
-    const grouped = /^(.*?)\s*\(\s*\[/.exec(s);
+    const grouped = DOC_GROUP_START.exec(s);
     const prefix = grouped && grouped[1] ? grouped[1].trim() : null;
     return { prefix, links };
 }
+
+function hasDocGroupEnd(line) {
+    const s = line.trimEnd().replace(/^[-*]\s+/, '');
+    const start = DOC_GROUP_START.exec(s);
+    if (!start || !s.endsWith(')')) return false;
+
+    // Skip escapes and link labels, but count parentheses inside link destinations.
+    const group = s.slice(start[0].length);
+    let depth = 1;
+    for (const { 0: token, index } of group.matchAll(/\\.|\[(?:\\.|[^\]\\])*\](?=\()|<!--|`|[()]/g)) {
+        if (token === '<!--' || token === '`') return false;
+        if (token === '(') depth++;
+        if (token === ')' && --depth === 0) return index === group.length - 1;
+    }
+    return false;
+}
+
 const renderDocLine = ({ prefix, links }) => {
     const list = links.map((l) => `[${l.label}](${l.url})`);
     return prefix ? `- ${prefix} ( ${list.join(' / ')} )` : `- ${list.join(' / ')}`;
@@ -294,17 +313,16 @@ if (!range) {
                 const d = /^[-*]\s/.test(lines[i]) ? parseDocLine(lines[i]) : null;
                 if (d) existing.push({ idx: i, d, count: d.links.length });
             }
-            const groupEnd = /\s*\)\s*$/;
             // Keep links from lines that cannot be extended for deduplication.
             const additions = mergeDocs(docs, existing.map(({ idx, d }) => (
-                groupEnd.test(lines[idx]) ? d : { ...d, prefix: null }
+                d.prefix && hasDocGroupEnd(lines[idx]) ? d : { ...d, prefix: null }
             )));
             let added = 0;
             for (const { idx, d, count } of existing) {
                 const extra = d.links.slice(count);
                 if (!extra.length) continue;
                 const add = extra.map((l) => `[${l.label}](${l.url})`).join(' / ');
-                lines[idx] = lines[idx].replace(groupEnd, () => ` / ${add} )`);
+                lines[idx] = lines[idx].replace(DOC_GROUP_END, () => ` / ${add} )`);
                 added += extra.length;
             }
             if (additions.length) lines.splice(lastItem, 0, ...additions.map(renderDocLine));
