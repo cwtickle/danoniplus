@@ -2200,7 +2200,7 @@ const openHelpOverlay = (_title, _msg, _stateKey) => {
 
 	// 本文(スクロール可)。本文内のクリックでは閉じない
 	const body = createEmptySprite(overlay, `helpBody`, {
-		x: 30, y: 60, w: g_sWidth - 60, h: g_sHeight - 90 - (previewH > 0 ? previewH + 10 : 0),
+		x: g_btnX() + 30, y: 60, w: g_btnWidth() - 60, h: g_sHeight - 90 - (previewH > 0 ? previewH + 10 : 0),
 		overflowY: `auto`, pointerEvents: C_DIS_AUTO,
 	});
 	g_handler.addListener(body, `click`, evt => evt.stopPropagation());
@@ -2264,7 +2264,7 @@ const openHelpOverlay = (_title, _msg, _stateKey) => {
 	};
 
 	multiAppend(overlay,
-		createDivCss2Label(`lblHelpTitle`, _title, { x: 0, y: 15, w: g_sWidth, h: 30, siz: 20 }),
+		createDivCss2Label(`lblHelpTitle`, `${g_emojiObj[_title] || ''} ` + _title, { x: 0, y: 15, w: g_sWidth, h: 30, siz: 20 }),
 		createCss2Button(`btnHelpClose`, g_lblNameObj.b_back, () => true, {
 			x: g_btnX() + 30, y: 15, w: 100, h: 30, siz: 14, resetFunc: () => closeHelpOverlay(),
 		}, g_cssObj.button_Back),
