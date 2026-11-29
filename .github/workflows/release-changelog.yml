@@ -12,7 +12,7 @@
 # 実行順の目安: サポート版 → 最新版の順に公開したあと、サポート版 → 最新版の順に実行する
 #   (最新版の実行時に、サポート版エントリへ 🎣 Related Releases の行を後追いで追記する)。
 #
-# 新メジャーのリリース (vNN.0.0) のときは end_of_support をオンにする。
+# 新メジャーの最初のリリース (vNN.0.0。欠番なら vNN.0.1 など) のときは end_of_support をオンにする。
 #   Changelog の反映のあとに、R11 (End of support) が続けて実行される。
 #   (終了するメジャーの SecurityPolicy 更新・Warning・DeprecatedVersionBugs の節)
 #   ※ メジャーバージョンを上げるリリースは、この workflow の Changelog 生成が未対応でエラーになる。
@@ -42,7 +42,7 @@ on:
         type: string
         default: ''
       end_of_support:
-        description: '新メジャー (vNN.0.0) のとき true: 終了するメジャーの終了処理 (R11) を続けて実行する'
+        description: '新メジャーの最初のリリース (vNN.0.0。欠番なら vNN.0.1 など) のとき true: 終了処理 (R11) を続けて実行する'
         required: false
         type: boolean
         default: false
@@ -79,9 +79,14 @@ jobs:
           [[ -z "$BASE_INPUT" || "$BASE_INPUT" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::base は vX.Y.Z 形式で指定してください"; exit 1; }
           [[ -z "$DATE_INPUT" || "$DATE_INPUT" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || { echo "::error::date は YYYY-MM-DD 形式で指定してください"; exit 1; }
           [[ -z "$PRS" || "$PRS" =~ ^[0-9]+(:[0-9]+(\+[0-9]+)*)?(,[0-9]+(:[0-9]+(\+[0-9]+)*)?)*$ ]] || { echo "::error::prs の形式が不正です (例: 2333:2+3,2340)"; exit 1; }
-          # end_of_support は新メジャーの初回リリース (vNN.0.0) のときだけ使える
-          if [ "${{ inputs.end_of_support }}" = "true" ] && ! [[ "$TAG" =~ ^v[0-9]+\.0\.0$ ]]; then
-            echo "::error::end_of_support は新メジャーの初回リリース (vNN.0.0) のときだけオンにできます"; exit 1
+          # end_of_support は新メジャーの最初に公開した Release のときだけ使える (vNN.0.0 が欠番なら vNN.0.1 など)
+          if [ "${{ inputs.end_of_support }}" = "true" ]; then
+            MAJOR="v${TAG#v}"; MAJOR="${MAJOR%%.*}"
+            RELEASES=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/releases?per_page=100" --jq '.[] | select(.draft == false) | .tag_name')
+            FIRST=$({ printf '%s\n' "$RELEASES" | grep -E "^${MAJOR}\.[0-9]+\.[0-9]+$" || true; echo "$TAG"; } | sort -uV | head -1)
+            if [ "$FIRST" != "$TAG" ]; then
+              echo "::error::end_of_support は ${MAJOR} の最初の Release (${FIRST}) のときだけオンにできます"; exit 1
+            fi
           fi
 
       - uses: actions/checkout@v7
