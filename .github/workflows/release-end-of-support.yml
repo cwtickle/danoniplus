@@ -129,6 +129,13 @@ jobs:
           set -euo pipefail
           node .github/scripts/end-of-support.mjs list --file wiki-gh-docs/SecurityPolicy.md --new-major "$NEW_MAJOR" > retiring.json
           cat retiring.json
+          # SecurityPolicy の (final) が実際の最新タグと一致するか確認する (最終バージョンの R08 の実行漏れを検知)
+          while read -r major tag; do
+            latest=$(git ls-remote --tags --refs origin "refs/tags/v${major}.*" | sed 's|.*refs/tags/||' | grep -E "^v${major}\.[0-9]+\.[0-9]+$" | sort -V | tail -1)
+            if [ "$latest" != "$tag" ]; then
+              echo "::error::v${major} の最終バージョンは、SecurityPolicy では ${tag}、実際の最新タグは ${latest} です。最終バージョンの R08 を先に実行してください"; exit 1
+            fi
+          done < <(jq -r '.[] | "\(.major) \(.tag)"' retiring.json)
           {
             echo "## 終了するメジャー (${NEW_MAJOR} のリリースで終了)"
             jq -r '.[] | "- v\(.major) (最終: \(.tag))"' retiring.json
