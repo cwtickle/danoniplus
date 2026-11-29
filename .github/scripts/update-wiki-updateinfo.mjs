@@ -294,13 +294,17 @@ if (!range) {
                 const d = /^[-*]\s/.test(lines[i]) ? parseDocLine(lines[i]) : null;
                 if (d) existing.push({ idx: i, d, count: d.links.length });
             }
-            const additions = mergeDocs(docs, existing.map((e) => e.d));
+            const groupEnd = /\s*\)\s*$/;
+            // Keep links from lines that cannot be extended for deduplication.
+            const additions = mergeDocs(docs, existing.map(({ idx, d }) => (
+                groupEnd.test(lines[idx]) ? d : { ...d, prefix: null }
+            )));
             let added = 0;
             for (const { idx, d, count } of existing) {
                 const extra = d.links.slice(count);
                 if (!extra.length) continue;
                 const add = extra.map((l) => `[${l.label}](${l.url})`).join(' / ');
-                lines[idx] = lines[idx].replace(/\s*\)\s*$/, () => ` / ${add} )`);
+                lines[idx] = lines[idx].replace(groupEnd, () => ` / ${add} )`);
                 added += extra.length;
             }
             if (additions.length) lines.splice(lastItem, 0, ...additions.map(renderDocLine));
