@@ -2,6 +2,7 @@
 #
 # 公開済みの Release から Changelog を作り、4 つの Wiki へ反映する (手動実行)。
 #   GitHub Wiki 日本語 (danoniplus) / GitHub Wiki 英語 (danoniplus-docs) / GitLab Wiki (danonicw: Ja/ と En/)
+# あわせて、SecurityPolicy (GitHub Wiki 英語 / GitLab Wiki Ja・En) の Latest Version を更新する。
 # LLM は使わず、すべて決定的に生成する (リンク・日付・表・重要度/原因バージョン)。
 # 英語版 (GitHub EN / GitLab En) にも本文は日本語のまま反映する。
 # 英語版に Changelog が無い v18 以前の原因バージョン・最終更新は、日本語版 Wiki へのリンクにする。
@@ -10,6 +11,12 @@
 #
 # 実行順の目安: サポート版 → 最新版の順に公開したあと、サポート版 → 最新版の順に実行する
 #   (最新版の実行時に、サポート版エントリへ 🎣 Related Releases の行を後追いで追記する)。
+#
+# 新メジャーのリリース (vNN.0.0) のときは end_of_support をオンにする。
+#   Changelog の反映のあとに、R11 (End of support) が続けて実行される。
+#   (終了するメジャーの SecurityPolicy 更新・Warning・DeprecatedVersionBugs の節)
+#   ※ メジャーバージョンを上げるリリースは、この workflow の Changelog 生成が未対応でエラーになる。
+#      対応するまでは R11 を単独で実行する。
 name: R08. Release changelog (wiki) [manual]
 
 on:
@@ -34,6 +41,11 @@ on:
         required: false
         type: string
         default: ''
+      end_of_support:
+        description: '新メジャー (vNN.0.0) のとき true: 終了するメジャーの終了処理 (R11) を続けて実行する'
+        required: false
+        type: boolean
+        default: false
       dry_run:
         description: 'true の場合は差分確認のみ、実際の push はしない'
         required: true
@@ -67,6 +79,10 @@ jobs:
           [[ -z "$BASE_INPUT" || "$BASE_INPUT" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::base は vX.Y.Z 形式で指定してください"; exit 1; }
           [[ -z "$DATE_INPUT" || "$DATE_INPUT" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || { echo "::error::date は YYYY-MM-DD 形式で指定してください"; exit 1; }
           [[ -z "$PRS" || "$PRS" =~ ^[0-9]+(:[0-9]+(\+[0-9]+)*)?(,[0-9]+(:[0-9]+(\+[0-9]+)*)?)*$ ]] || { echo "::error::prs の形式が不正です (例: 2333:2+3,2340)"; exit 1; }
+          # end_of_support は新メジャーの初回リリース (vNN.0.0) のときだけ使える
+          if [ "${{ inputs.end_of_support }}" = "true" ] && ! [[ "$TAG" =~ ^v[0-9]+\.0\.0$ ]]; then
+            echo "::error::end_of_support は新メジャーの初回リリース (vNN.0.0) のときだけオンにできます"; exit 1
+          fi
 
       - uses: actions/checkout@v7
         with:
@@ -167,6 +183,15 @@ jobs:
           upd wiki-gitlab Ja gl-ja
           upd wiki-gitlab En gl-en
 
+      - name: Update SecurityPolicy
+        run: |
+          set -euo pipefail
+          SP=.github/scripts/update-wiki-security-policy.mjs
+          # 該当メジャーの Latest Version を更新する (リリースしたタグが表より新しいときだけ変更される)
+          node "$SP" --file wiki-gh-docs/SecurityPolicy.md    --variant gh --lang en --tag "$TAG" --date "$DATE"
+          node "$SP" --file wiki-gitlab/Ja/Security-Policy.md --variant gl --lang ja --tag "$TAG" --date "$DATE"
+          node "$SP" --file wiki-gitlab/En/Security-Policy.md --variant gl --lang en --tag "$TAG" --date "$DATE"
+
       - name: Show diff
         run: |
           {
@@ -203,3 +228,16 @@ jobs:
             changelog-out
             release-facts.json
           if-no-files-found: warn
+
+  # ---------- 新メジャーのとき: 終了処理 (R11) を続けて実行する ----------
+  end-of-support:
+    needs: changelog
+    if: ${{ inputs.end_of_support }}
+    permissions:
+      contents: write # R11 が終了バージョンの Release 本文を更新する
+    uses: ./.github/workflows/release-end-of-support.yml
+    with:
+      tag: ${{ inputs.tag }}
+      date: ${{ inputs.date }}
+      dry_run: ${{ inputs.dry_run }}
+    secrets: inherit
