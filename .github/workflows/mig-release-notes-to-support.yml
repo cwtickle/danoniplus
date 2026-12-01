@@ -1,4 +1,4 @@
-name: Migrate Release Notes to Support Branch
+name: R12. Migrate Release Notes to Support Branch
 
 # 手動実行専用。自動トリガーは一切設定しない。
 on:
@@ -13,6 +13,11 @@ on:
         required: true
         type: boolean
         default: true
+
+concurrency:
+  group: draft-release-writes
+  queue: max
+  cancel-in-progress: false
 
 jobs:
   migrate-release-notes:
