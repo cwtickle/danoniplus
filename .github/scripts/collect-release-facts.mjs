@@ -300,6 +300,23 @@ function parseItems(pr, only = null) {
         }
         items.push(item);
     }
+    // Dependabot の PR は本文に「### N.」の項目が無いため、タイトルから Chores を 1 件作る
+    //   "chore(deps): bump X from 1 to 2" / "build(deps): bump X ..." -> コロンより右 (コロンが無ければ全文)
+    if (pr.author === 'dependabot[bot]' && seen.size === 0 && (!only || only.has(1))) {
+        const title = (pr.title.match(/^[^:：]*[:：]\s*(.+)$/)?.[1] ?? pr.title).trim();
+        seen.add(1);
+        items.push({
+            id: `${pr.number}-1`,
+            pr: pr.number,
+            num: 1,
+            rawHeading: pr.title,
+            type: 'chore',
+            category: 'chores',
+            title,
+            body: '',
+            fix: null,
+        });
+    }
     for (const n of only ?? []) if (!seen.has(n)) review(`PR #${pr.number}`, `--pr-spec で指定された項目 ${n} が PR 本文に見つかりません`);
     if (items.length === 0) review(`PR #${pr.number}`, '「変更内容」に項目(### N. 見出し)が見つかりませんでした');
 
