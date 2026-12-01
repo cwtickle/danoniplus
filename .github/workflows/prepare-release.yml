@@ -38,6 +38,57 @@ jobs:
             exit 1
           fi
 
+      - name: Validate version
+        env:
+          VERSION: ${{ inputs.version }}
+          IS_SUPPORT: ${{ steps.kind.outputs.support }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$VERSION" =~ ^(0|[1-9][0-9]*)(\.(0|[1-9][0-9]*)){2}$ ]]; then
+            echo "::error::version は X.Y.Z 形式で指定してください (指定値: ${VERSION})"
+            exit 1
+          fi
+          IFS=. read -r MAJOR MINOR PATCH <<< "$VERSION"
+
+          TAGS=$(git ls-remote --tags --refs "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}.git" \
+            | sed 's|.*refs/tags/||' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V || true)
+
+          if grep -qx "v${VERSION}" <<< "$TAGS"; then
+            echo "::error::タグ v${VERSION} は既に存在します"
+            exit 1
+          fi
+
+          # develop: 全タグが比較対象 / support/vXX: 同じメジャーのタグが比較対象
+          if [ "$IS_SUPPORT" = "true" ]; then
+            SCOPE=$(grep -E "^v${MAJOR}\." <<< "$TAGS" || true)
+          else
+            SCOPE="$TAGS"
+          fi
+          LATEST=$(tail -n1 <<< "$SCOPE")
+          if [ -z "$LATEST" ]; then
+            echo "::error::比較対象の既存タグが見つかりません"
+            exit 1
+          fi
+
+          HIGHEST=$(printf '%s\n%s\n' "v${VERSION}" "$LATEST" | sort -V | tail -n1)
+          if [ "$HIGHEST" = "$LATEST" ]; then
+            echo "::error::指定した ${VERSION} は、現在の最新タグ ${LATEST} より新しくありません。バージョンを確認してください"
+            exit 1
+          fi
+
+          IFS=. read -r LM Lm Lp <<< "${LATEST#v}"
+          if [ "$IS_SUPPORT" != "true" ] && [ "$MAJOR" -gt $((LM + 1)) ]; then
+            echo "::error::メジャーが飛んでいます (最新タグ ${LATEST} -> ${VERSION})"
+            exit 1
+          fi
+
+          # 次に来るはずの候補以外は警告のみ (欠番や飛び番は許容)
+          EXPECTED=("${LM}.${Lm}.$((Lp + 1))" "${LM}.$((Lm + 1)).0")
+          if [ "$IS_SUPPORT" != "true" ]; then EXPECTED+=("$((LM + 1)).0.0"); fi
+          if [[ ! " ${EXPECTED[*]} " == *" ${VERSION} "* ]]; then
+            echo "::warning::最新タグ ${LATEST} から想定される次のバージョン (${EXPECTED[*]}) と異なります: ${VERSION}"
+          fi
+
       - name: Generate GitHub App token
         id: app_token
         uses: actions/create-github-app-token@v3

@@ -63,22 +63,22 @@ function taggedZipGroups(git, tag) {
     return groups;
 }
 
-// These assets predate the tagged inventory.
-const LEGACY_ZIPS = new Set(['skin_css.zip', 'img.zip']);
-
 export function changedZipGroups(git, base, tag, changes) {
     const tagged = taggedZipGroups(git, tag);
     const before = taggedZipGroups(git, base);
-    // The first tagged inventory schedules all of its groups.
-    const oldGroups = before ?? (tagged ? [] : ZIP_GROUPS);
+    const oldGroups = before ?? [];
     const changedPaths = new Set(changes.map(({ path }) => path));
     const result = [];
     for (const group of tagged ?? ZIP_GROUPS) {
         const old = oldGroups.find(({ asset }) => asset === group.asset);
-        const membershipChanged = !old || old.files.length !== group.files.length ||
-            group.files.some((file) => !old.files.includes(file));
-        if (membershipChanged || group.files.some((file) => changedPaths.has(file))) {
-            const previousFiles = before ? old?.files : LEGACY_ZIPS.has(group.asset) ? group.files : null;
+        const filesChanged = group.files.some((file) => changedPaths.has(file));
+        const membershipChanged = Boolean(before && old) && (
+            old.files.length !== group.files.length ||
+            group.files.some((file) => !old.files.includes(file))
+        );
+        // 定義の追加・削除だけでは生成しない。対象ファイルが実際に変更された場合のみ生成対象にする
+        if (filesChanged) {
+            const previousFiles = before && old ? old.files : null;
             result.push({ ...group, previousFiles, membershipChanged });
         }
     }

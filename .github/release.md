@@ -10,15 +10,16 @@ Actions 画面の左の一覧は名前順に並ぶため、**番号の順がそ�
 
 ## 0. まず全体像 (公開後の流れは 1 本)
 
-公開後にやることは、**最新版・サポート版・新メジャーのどれでも同じ順序**です。
-
+公開後にやることは、**最新版・サポート版・新メジャーのどれでも同じ順序**です。  
+新メジャーのみ、`[]`の部分が増えます。
 ```
-R07 → R08 (サポート版 → 最新版) → 英語版 Changelog を英語に直す → R09
+R07 [→ R12 → R13] → R08 (サポート版 → 最新版) → 英語版 Changelog を英語に直す → R09
 ```
 
-- 新メジャー (`vNN.0.0`) のときだけ、R08 の **`end_of_support` を true** にします。R08 のあとに R11 が自動で続き、終了するメジャーの終了処理まで行います。
+- 新メジャーの最初に公開した Release のときだけ、R08 の **`end_of_support` を true** にします。R08 のあとに R11 が自動で続き、終了するメジャーの終了処理まで行います。
 - 終了済みのバージョンに及ぶ不具合を見つけたときだけ、**R10** を別途実行します。
 - R11 は単独でも実行できます (R08 の `end_of_support` を使えないとき用)。
+- 最新メジャーが新メジャーに切り替わり、旧メジャーが `support/vXX` に移るときだけ、**R12 → R13 → R08 (`end_of_support` を true)** の順で実行します (3-4 参照。通常の公開後の流れとは異なります)。
 
 ## 1. workflow 一覧
 
@@ -35,6 +36,8 @@ R07 → R08 (サポート版 → 最新版) → 英語版 Changelog を英語に
 | R09 | Release UpdateInfo (wiki)<br>(`release-updateinfo.yml`) | **[manual]** | ○ | − | UpdateInfo を 4 つの Wiki へ反映する (マイナーが上がったときだけ変更される)。R08 の反映と、英語版 Changelog の手直しのあとに実行する |
 | R10 | Add deprecated version bug (wiki)<br>(`release-deprecated-bugs.yml`) | **[manual]** | 随時 | 随時 | 終了済みバージョンに及ぶ不具合を DeprecatedVersionBugs (4 つの Wiki) へ追加する |
 | R11 | End of support<br>(`release-end-of-support.yml`) | R08 から連動 / **[manual]** | 新メジャーのみ | − | 終了するメジャーの終了処理を一括で行う (3-4 参照) |
+| R12 | Migrate release notes to support branch<br>(`mig-release-notes-to-support.yml`) | **[manual]** | 新メジャーのみ | − | 旧メジャーの全 Release 本文の `master` / `Changelog-latest` 参照を `support/vXX` / `Changelog-vXX` へ書き換える (3-4 参照) |
+| R13 | Migrate wiki changelog links to support branch<br>(`mig-wiki-changelog-links.yml`) | **[manual]** | 新メジャーのみ | − | `Changelog-latest` を `Changelog-vXX` としてアーカイブし、Wiki 全ページ (3 リポジトリ) の `Changelog-latest` リンクを `Changelog-vXX` へ置換する。続けて、新メジャー用の空の `Changelog-latest` を作り直す (3-4 参照。R08 の前に実行) |
 
 R02・R03 はリリース PR を経由する最新版だけで動きます。サポート版は R01 がコミットとタグ付けまで直接行うため、R02・R03 は動きません。
 
@@ -57,6 +60,21 @@ R02・R03 はリリース PR を経由する最新版だけで動きます。サ
 
 実行の順序は 1. サポート版 → 1. 最新版 → 5. サポート版 → 5. 最新版 → 6 → 7. サポート版 → 7. 最新版 → 8 → 9 です。
 サポート版が無い回は、最新版の列だけを上から順に行います。
+
+### 新メジャー (vNN.0.0) の場合
+
+新メジャーの最初に公開した Release のときは、上の表の 6 と 7 の間に、旧メジャー vXX を `support/vXX` へ移す作業が入ります。
+段階 1〜5 は最新版と同じです。
+
+| 段階 | 内容 |
+| :-- | :-- |
+| 6. 関連リリースの完成 | 最新版と同じ (R07) |
+| **6'. 旧メジャーの付け替え** | **R12 → R13** を、`major_version` に旧メジャー (例 `v53`) を指定して実行する。R13 は `Changelog-latest` を `Changelog-vXX` にアーカイブし、新メジャー用の空の `Changelog-latest` を作り直す |
+| 7. Changelog | R08 を実行する。`end_of_support` を true にすると、続けて R11 (終了処理) が動く |
+| 8. 英語の手直し / 9. UpdateInfo | 最新版と同じ (R09) |
+
+実行の順序は 1 → 5 → 6 → 6' → 7 → 8 → 9 です。
+同じ回にサポート版 vXX も出す場合は、6' の後に vXX の R08 を実行してから、vNN.0.0 の R08 を実行します (3-4 参照)。
 
 ## 3. 手順
 
@@ -88,12 +106,14 @@ R02・R03 はリリース PR を経由する最新版だけで動きます。サ
 
 ### 3-3. 公開後 (どの場合も同じ)
 
+新メジャーの最初に公開した Release のときは、3-4 の順序に従う (R07 の後に R12 → R13 が入り、R08 の `end_of_support` を使う)。
+
 1. **R07** を**最新版のタグ**で実行する。
    - まず `apply` を false のまま実行して差分を確認し、問題なければ true で再実行する。
    - サポート版 Release 本文の 🎣 Related Releases が完成する。
 2. **R08** を**サポート版 → 最新版**の順に実行する。
    - `tag`: 対象タグ / `prs`: サポート版のみ必須 (R06 と同じ指定) / `dry_run`: 最初は true。
-   - **新メジャー (`vNN.0.0`) のときだけ `end_of_support` を true にする** (3-4 参照)。それ以外は false のまま。
+   - `end_of_support` は false のまま (新メジャーのときだけ 3-4 に従って true にする)。
    - 差分の要約を確認してから `dry_run` を false にして再実行すると、4 つの Wiki (GitHub 日本語・英語、GitLab Ja・En) へ反映される。
    - Changelog のほかに、SecurityPolicy の Latest Version (GitHub 英語・GitLab Ja・En) も更新される。
    - 最新版の実行時に、先に反映したサポート版エントリへ 🎣 行が補われる。
@@ -105,10 +125,38 @@ R02・R03 はリリース PR を経由する最新版だけで動きます。サ
    - 冒頭の箇条書きは各言語の Changelog の ⭐ 行、Documentation は Release 本文から作る。
    - 実行ログの `::warning::` (英訳が分からないリンク名など) を確認し、必要なら Wiki を直接直す。
 
-### 3-4. 新メジャーのとき (終了処理: R11)
+### 3-4. 新メジャーのとき (R12 / R13 / R11)
 
-新メジャーのリリース (`vNN.0.0`) では、サポートを終了するメジャーが出ます。
-3-3 の手順 2 で R08 の **`end_of_support` を true** にすると、R08 の Changelog 反映のあとに R11 が続けて実行されます。
+新メジャーの最初に公開した Release (`vNN.0.0`。欠番なら `vNN.0.1` など) では、公開後に次の 3 つが必要になります。
+
+| 作業 | workflow | 内容 |
+| :-- | :-- | :-- |
+| 旧メジャーの Release 本文 | R12 | `vXX` の全 Release 本文 (ドラフトを除く) の件数バッジ `/{tag}/master` → `/{tag}/support/vXX`、比較リンク `{tag}...master` → `{tag}...support/vXX`、`Changelog-latest` → `Changelog-vXX` |
+| 旧メジャーのアーカイブ | R13 | `Changelog-latest.md` を `Changelog-vXX.md` として複製し (複製先は `master` → `support/vXX`、新メジャーへの案内リンクも付与)、他の全ページの `Changelog-latest` → `Changelog-vXX` に置換する (SecurityPolicy・HowToUpdate など一部ページは除外)。続けて、新メジャー用のエントリが 0 件の `Changelog-latest.md` に作り直す (メジャー表示・🔖 の件数とリンク・Update Info へのリンク・Files changed の見出しを新メジャーへ変更。GitHub 英語の Documentation 節は日本語版に合わせて除去される) |
+| 終了するメジャーの終了処理 | R11 (R08 から連動) | 下の「R11 が行うこと」を参照 |
+
+`vXX` は新メジャーの 1 つ前のメジャー (例: `v54.0.0` なら `v53`) です。R12・R13 の `major_version` にはこれを指定します。
+
+前提: `support/vXX` ブランチが作成済みであること (R12 が書き換えるバッジのリンク先)。
+
+手順:
+
+1. 3-2 の手順 1〜6 で、新メジャーの Release を **Publish** する。
+   - 同じ回にサポート版 vXX も出す場合は、先に 3-1 を行う。
+2. **R07** を実行する (3-3 の手順 1 と同じ)。
+3. **R12** を実行する。`major_version`: `vXX` / `dry_run` を true で確認してから false で再実行する。
+   - 対象文字列が無い Release は「変更なし」となり、そのまま残る。
+   - R13 とは独立しているため、順序は問わない。
+4. **R13** を実行する。`major_version`: `vXX` / `dry_run` を true で確認してから false で再実行する。
+   - 除外ページを追加したい場合は `exclude_files` に basename を指定する (例: `Home.md`)。
+   - **この後すぐに手順 5 の R08 を行う。** R13 の後は `Changelog-latest` が空になるため、間を空けない。
+5. **R08** を実行する (サポート版 vXX も出した場合は、先に vXX、次に新メジャーの順)。
+   - 新メジャーの回: `tag`: 新メジャーのタグ (例 `v54.0.0`) / **`end_of_support` を true** / `dry_run` は最初 true。
+   - 新メジャーの最初のエントリが、R13 が作り直した `Changelog-latest` に追加される。
+   - R13 を `dry_run` のままにしていたり、未実行だったりすると、R08 は中止する。
+   - 反映後に R11 が続けて実行される (`dry_run` は R08 と同じ値が引き継がれる)。
+   - vXX のサポート版の回: `end_of_support` は false。
+6. 英語版の Changelog を英語に直し、**R09** を実行する (3-3 の手順 3・4 と同じ)。
 
 R11 が行うこと (どれも反映済みなら何もしないので、再実行しても重複しない):
 
@@ -124,8 +172,11 @@ R11 が行うこと (どれも反映済みなら何もしないので、再実�
 
 - 終了するメジャーの最終バージョンの Changelog が、R08 で反映済みであること (3 で必要)。
 - 終了するメジャーと最終タグは、更新後の SecurityPolicy の「Launched vNN」と「(final)」から自動で読む。
-- `dry_run` は R08 と同じ値が R11 に引き継がれる。Release 本文の変更は、dry_run が false のときだけ反映される。
-- **R08 はメジャーバージョンを上げるリリースに未対応** (下の「4. 注意」)。対応するまでは、新メジャーの Changelog を手で作り、`end_of_support` の代わりに **R11 を単独で実行**する (`tag`: 新メジャーのタグ。例 `v54.0.0`)。
+- Release 本文の変更は、`dry_run` が false のときだけ反映される。
+- R12・R13 は**メジャー単位の一括置換**で、パッチごとの実行は不要。再実行しても、置換後の文字列は対象にならないため重複しない。
+- R13 は、`Changelog-latest` が既に新メジャー用に作り直し済みの場合は何もしない (`Changelog-vXX` を上書きしない)。アーカイブをやり直したいときは、Wiki 上で `Changelog-latest` を元に戻してから実行する。
+- R11 (Release 本文の Warning 追加) は R12 の書き換えと干渉しない。
+- R11 は単独でも実行できる (`tag`: 新メジャーのタグ)。R08 の `end_of_support` を使えなかったときの再実行用。
 
 ### 3-5. 終了済みバージョンに及ぶ不具合 (R10)
 
@@ -151,6 +202,6 @@ R11 が行うこと (どれも反映済みなら何もしないので、再実�
 - Release Notes の本文は公開後も修正できる。Changelog は本文を元に作るため、本文を直した後に R08 を実行する。
   - 英語の手直しをした Changelog に R08 を再実行すると、そのエントリは日本語に戻る。再実行するときは、英語の手直しをやり直すこと。
 - R05 の再実行は、既に Release (ドラフトを含む) がある場合はエラーになる。ドラフトを作り直すときは、ドラフト Release を削除してから実行する。
-- メジャーバージョンを上げるリリースは、R08 の Changelog 生成が未対応でエラーになる (Changelog-latest の archive が必要)。対応するまでは、新メジャーの Changelog を手で作り、終了処理は R11 を単独で実行する。
-- R06・R07・R05 は同じ書き込み待ち行列 (`draft-release-writes`) を使うため、同時に実行しても順番に処理される。
-- R08・R09・R10 は同じ Wiki へ書き込むため、同じ待ち行列 (`release-changelog`) で順番に処理される。R11 は別の待ち行列 (R08 から呼び出されるときに固まらないため) なので、R08 と別々に起動したときは重ならないように順に実行すること。
+- メジャーバージョンを上げるリリースは、R08 の前に R13 (3-4) を実行しておく。R08 は R13 が作った空の `Changelog-latest` へ最初のエントリを追加する。
+- R05・R06・R07・R12 は同じ書き込み待ち行列 (`draft-release-writes`) を使うため、同時に実行しても順番に処理される。
+- R08・R09・R10・R13 は同じ Wiki へ書き込むため、同じ待ち行列 (`release-changelog`) で順番に処理される。R11 は別の待ち行列 (R08 から呼び出されるときに固まらないため) なので、R08 と別々に起動したときは重ならないように順に実行すること。
