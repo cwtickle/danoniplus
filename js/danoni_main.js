@@ -2949,7 +2949,7 @@ const g_idInspector = (() => {
 		const pick = (_name, _fallback) => _el.style[_name] || _fallback;
 		const rectValue = (_name, _suffix = ``) => _bounds[_name] == null ? `-`
 			: `(${_bounds[_name].toFixed(0)}px)${_suffix}`;
-		return `x:${pick(`left`, rectValue(`left`, ` [viewport]`))} y:${pick(`top`, rectValue(`top`, ` [viewport]`))}` +
+		return `x:${pick(`left`, rectValue(`left`))} y:${pick(`top`, rectValue(`top`))}` +
 			` w:${pick(`width`, rectValue(`width`))} h:${pick(`height`, rectValue(`height`))}` +
 			` siz:${pick(`fontSize`, cs.fontSize)} align:${pick(`textAlign`, cs.textAlign)}`;
 	};
