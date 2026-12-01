@@ -69,7 +69,7 @@ R02・R03 はリリース PR を経由する最新版だけで動きます。サ
 | 段階 | 内容 |
 | :-- | :-- |
 | 6. 関連リリースの完成 | 最新版と同じ (R07) |
-| **6'. 旧メジャーの付け替え** | **R13 → R12** を、`major_version` に旧メジャー (例 `v53`) を指定して実行する。R13 は `Changelog-latest` を `Changelog-vXX` にアーカイブし、新メジャー用の空の `Changelog-latest` を作り直す |
+| **6'. 旧メジャーの付け替え** | **R12 → R13** を、`major_version` に旧メジャー (例 `v53`) を指定して実行する。R13 は `Changelog-latest` を `Changelog-vXX` にアーカイブし、新メジャー用の空の `Changelog-latest` を作り直す |
 | 7. Changelog | R08 を実行する。`end_of_support` を true にすると、続けて R11 (終了処理) が動く |
 | 8. 英語の手直し / 9. UpdateInfo | 最新版と同じ (R09) |
 
