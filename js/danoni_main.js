@@ -2872,7 +2872,7 @@ const g_idInspector = (() => {
 	/**
 	 * divRoot 配下の表示中のID付き要素を、文書順(=描画順)で取得
 	 * @param {{x: number, y: number}|null} _point 指定時はその位置を含むものだけを対象にする
-	 * @returns {{ el: HTMLElement, rect: object, info: object, idx: number }[]}
+	 * @returns {{ el: HTMLElement, rect: object, bounds: DOMRect, info: object, idx: number }[]}
 	 */
 	const scan = (_point = null) => {
 		cache = new Map();
@@ -2881,17 +2881,15 @@ const g_idInspector = (() => {
 
 		const items = [];
 		[root, ...root.querySelectorAll(`[id]`)].forEach(el => {
-			let rect = el.getBoundingClientRect();
-			if (rect.width <= 0 || rect.height <= 0) return;
-			if (_point !== null && !contains(rect, _point.x, _point.y)) return;
+			const bounds = el.getBoundingClientRect();
+			if (bounds.width <= 0 || bounds.height <= 0) return;
+			if (_point !== null && !contains(bounds, _point.x, _point.y)) return;
 
 			const info = analyze(el);
 			if (info.hidden) return;
-			if (info.clip !== null) {
-				rect = intersect(rect, info.clip);
-			}
+			const rect = info.clip === null ? bounds : intersect(bounds, info.clip);
 			if (isEmpty(rect) || (_point !== null && !contains(rect, _point.x, _point.y))) return;
-			items.push({ el, rect, info, idx: items.length });
+			items.push({ el, rect, bounds, info, idx: items.length });
 		});
 		return items;
 	};
@@ -2945,10 +2943,15 @@ const g_idInspector = (() => {
 		return (ids.length > part.length ? `… > ` : ``) + part.join(` > `);
 	};
 
-	/** ゲーム内座標系 (インラインstyle) での位置・サイズ */
-	const getStyleInfo = _el => {
-		const pick = _name => _el.style[_name] !== `` ? _el.style[_name] : `-`;
-		return `x:${pick(`left`)} y:${pick(`top`)} w:${pick(`width`)} h:${pick(`height`)}`;
+	/** インラインstyleを優先し、未指定なら要素の矩形・計算済みスタイルを表示 */
+	const getStyleInfo = (_el, _bounds) => {
+		const cs = getComputedStyle(_el);
+		const pick = (_name, _fallback) => _el.style[_name] || _fallback;
+		const rectValue = (_name, _suffix = ``) => _bounds[_name] == null ? `-`
+			: `(${_bounds[_name].toFixed(0)}px)${_suffix}`;
+		return `x:${pick(`left`, rectValue(`left`))} y:${pick(`top`, rectValue(`top`))}` +
+			` w:${pick(`width`, rectValue(`width`))} h:${pick(`height`, rectValue(`height`))}` +
+			` siz:${pick(`fontSize`, cs.fontSize)} align:${pick(`textAlign`, cs.textAlign)}`;
 	};
 
 	const updateStatus = () => {
@@ -2970,14 +2973,14 @@ const g_idInspector = (() => {
 			label.style.display = `none`;
 			return;
 		}
-		const { el, rect, info, hits, pos } = hit;
+		const { el, rect, bounds, info, hits, pos } = hit;
 		Object.assign(box.style, {
 			display: `block`,
 			left: wUnit(rect.left), top: wUnit(rect.top),
 			width: wUnit(rect.right - rect.left), height: wUnit(rect.bottom - rect.top),
 		});
 
-		const lines = [`#${el.id}${info.painted ? `` : `  (container)`}`, getStyleInfo(el)];
+		const lines = [`#${el.id}${info.painted ? `` : `  (container)`}`, getStyleInfo(el, bounds)];
 		if (el.classList.length > 0) lines.push(`class: ${[...el.classList].join(` `)}`);
 		const path = getPath(el, PATH_DEPTH);
 		if (path !== ``) lines.push(`path: ${path}`);
