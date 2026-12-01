@@ -2946,9 +2946,11 @@ const g_idInspector = (() => {
 	};
 
 	/** ゲーム内座標系 (インラインstyle) での位置・サイズ */
-	const getStyleInfo = _el => {
-		const pick = _name => _el.style[_name] !== `` ? _el.style[_name] : `-`;
-		return `x:${pick(`left`)} y:${pick(`top`)} w:${pick(`width`)} h:${pick(`height`)}`;
+	const getStyleInfo = (_el, _rectEl) => {
+		const pick = _name => _el.style[_name] !== `` ? _el.style[_name]
+			: (_rectEl[_name] ? `(${_rectEl[_name].toFixed(0)}px)` : `-`);
+		return `x:${pick(`left`)} y:${pick(`top`)} w:${pick(`width`)} h:${pick(`height`)}` +
+			` siz:${pick(`fontSize`)} align:${pick(`textAlign`)}`;
 	};
 
 	const updateStatus = () => {
@@ -2977,7 +2979,8 @@ const g_idInspector = (() => {
 			width: wUnit(rect.right - rect.left), height: wUnit(rect.bottom - rect.top),
 		});
 
-		const lines = [`#${el.id}${info.painted ? `` : `  (container)`}`, getStyleInfo(el)];
+		const rectEl = { left: rect.left, top: rect.top, width: rect.right - rect.left, height: rect.bottom - rect.top };
+		const lines = [`#${el.id}${info.painted ? `` : `  (container)`}`, getStyleInfo(el, rectEl)];
 		if (el.classList.length > 0) lines.push(`class: ${[...el.classList].join(` `)}`);
 		const path = getPath(el, PATH_DEPTH);
 		if (path !== ``) lines.push(`path: ${path}`);
