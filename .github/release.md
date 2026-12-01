@@ -144,12 +144,12 @@ R02・R03 はリリース PR を経由する最新版だけで動きます。サ
 1. 3-2 の手順 1〜6 で、新メジャーの Release を **Publish** する。
    - 同じ回にサポート版 vXX も出す場合は、先に 3-1 を行う。
 2. **R07** を実行する (3-3 の手順 1 と同じ)。
-3. **R13** を実行する。`major_version`: `vXX` / `dry_run` を true のまま差分を確認し、問題なければ false で再実行する。
-   - 除外ページを追加したい場合は `exclude_files` に basename を指定する (例: `Home.md`)。
-   - **この後すぐに手順 5 の R08 を行う。** R13 の後は `Changelog-latest` が空になるため、間を空けない。
-4. **R12** を実行する。`major_version`: `vXX` / こちらも `dry_run` を true で確認してから false で再実行する。
+3. **R12** を実行する。`major_version`: `vXX` / `dry_run` を true で確認してから false で再実行する。
    - 対象文字列が無い Release は「変更なし」となり、そのまま残る。
    - R13 とは独立しているため、順序は問わない。
+4. **R13** を実行する。`major_version`: `vXX` / `dry_run` を true で確認してから false で再実行する。
+   - 除外ページを追加したい場合は `exclude_files` に basename を指定する (例: `Home.md`)。
+   - **この後すぐに手順 5 の R08 を行う。** R13 の後は `Changelog-latest` が空になるため、間を空けない。
 5. **R08** を実行する (サポート版 vXX も出した場合は、先に vXX、次に新メジャーの順)。
    - 新メジャーの回: `tag`: 新メジャーのタグ (例 `v54.0.0`) / **`end_of_support` を true** / `dry_run` は最初 true。
    - 新メジャーの最初のエントリが、R13 が作り直した `Changelog-latest` に追加される。
