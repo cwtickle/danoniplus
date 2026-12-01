@@ -78,8 +78,15 @@ function applyEntry(lines, entry, tag) {
         return 'replaced';
     }
     const first = lines.findIndex((l) => ENTRY_HEAD.test(l));
-    if (first < 0) throw new Error('既存のバージョン見出し (## vX.Y.Z (…) が見つかりません');
-    lines.splice(first, 0, ...entryLines, '');
+    if (first >= 0) {
+        lines.splice(first, 0, ...entryLines, '');
+        return 'inserted';
+    }
+    // 新メジャーの最初のエントリ (R13 が作った骨組み): 末尾のバージョン案内行 (| **vNN** |) の前へ挿入する
+    const footer = lines.findLastIndex((l) => /^\|\s*\*\*v\d+\*\*\s*\|/.test(l));
+    const files = lines.findIndex((l) => /^## 🔃 Files changed/.test(l));
+    if (files < 0 || footer <= files) throw new Error('エントリの挿入位置 (末尾の「| **vNN** |」行) が見つかりません');
+    lines.splice(footer, 0, ...entryLines, '');
     return 'inserted';
 }
 

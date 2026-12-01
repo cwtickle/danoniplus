@@ -18,6 +18,9 @@ on:
         type: string
         default: ''
 
+permissions:
+  contents: read
+
 concurrency:
   group: release-changelog
   cancel-in-progress: false
@@ -35,6 +38,32 @@ jobs:
       DEFAULT_EXCLUDES_GITLAB: "Changelog-latest.md,AboutReleaseInfo.md,AccessMap.md,HowToUpdate.md,MigrationGuide.md,Security-Policy.md,UpdateInfo.md,Release-Procedures.md,Release-Templates.md"
 
     steps:
+      - name: Validate inputs
+        env:
+          EXTRA: ${{ inputs.exclude_files }}
+        run: |
+          set -euo pipefail
+
+          # MAJOR は sed / シェルに埋め込まれるため、形式を厳密に検証する
+          if [[ ! "$MAJOR" =~ ^v[1-9][0-9]*$ ]]; then
+            echo "major_version の形式が不正です (例: v48)" >&2
+            exit 1
+          fi
+
+          # exclude_files は basename のパターン(英数字, ., _, -, *, ?, カンマ, 空白)のみ許可
+          # 改行や ' " $ ` / | などは拒否される
+          re='^[A-Za-z0-9._*?, -]*$'
+          if [[ ! "$EXTRA" =~ $re ]]; then
+            echo "exclude_files に使用できない文字が含まれています" >&2
+            exit 1
+          fi
+
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24.x'
+
       - name: Set up git identity
         run: |
           git config --global user.name "github-actions[bot]"
@@ -100,6 +129,11 @@ jobs:
             echo "コピー元が見つかりません: $SRC"
             exit 1
           fi
+          # 既に新メジャー用に作り直し済みなら、アーカイブを上書きしないよう何もしない (再実行しても安全)
+          if ! grep -qE "^\| \*\*${MAJOR}\*\* \|" "$SRC"; then
+            echo "スキップ(処理済み): $SRC は ${MAJOR} の Changelog ではありません"
+            exit 0
+          fi
           mkdir -p "$(dirname "$DEST")"
           cp "$SRC" "$DEST"
           sed -i \
@@ -110,6 +144,11 @@ jobs:
           echo "=== 新規作成: $DEST ==="
           diff "$SRC" "$DEST" || true
           echo "$DEST" >> /tmp/new_files_$(basename "$DIR").txt
+
+          # 新メジャー用の空の Changelog-latest に作り直す
+          node "$GITHUB_WORKSPACE/.github/scripts/new-changelog-latest.mjs" \
+            --file "$SRC" --major "${MAJOR}" --next "${NEXT_MAJOR}"
+          echo "$SRC" >> /tmp/new_files_$(basename "$DIR").txt
           SCRIPT
           chmod +x archive.sh
 
