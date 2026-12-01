@@ -15,8 +15,7 @@
 # 新メジャーの最初のリリース (vNN.0.0。欠番なら vNN.0.1 など) のときは end_of_support をオンにする。
 #   Changelog の反映のあとに、R11 (End of support) が続けて実行される。
 #   (終了するメジャーの SecurityPolicy 更新・Warning・DeprecatedVersionBugs の節)
-#   ※ メジャーバージョンを上げるリリースは、この workflow の Changelog 生成が未対応でエラーになる。
-#      対応するまでは R11 を単独で実行する。
+#   ※ メジャーバージョンを上げるリリースは、先に R13 (major_version: 旧メジャー) を実行しておくこと。
 name: R08. Release changelog (wiki) [manual]
 
 on:
