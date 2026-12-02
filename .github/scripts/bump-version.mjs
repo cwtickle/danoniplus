@@ -78,6 +78,7 @@ pendingWrites.push({
 
 // 3. SECURITY.md（既存行の更新 or 新メジャー行追加＋直前メジャーの Logs 切替）
 //    サポートバージョン (--no-security) では更新しない
+let securityDelegate = false;
 if (!skipSecurity) {
     let sec = fs.readFileSync('SECURITY.md', 'utf8');
     const rowRe = new RegExp(`^(\\|[ \\t]*v${safeMajor}(?:[ :].*))$`, 'm');
