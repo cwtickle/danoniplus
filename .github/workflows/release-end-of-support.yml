@@ -14,14 +14,14 @@
 #
 # 実行の前提:
 #   - 新メジャーの Release が公開済みであること
-#   - 終了メジャーの最終バージョンの Changelog が、R08 で 4 つの Wiki に反映済みであること (2. で必要)
+#   - 終了メジャーの最終バージョンの Changelog が、R12 で 4 つの Wiki に反映済みであること (2. で必要)
 #   - 英語の手直し済みの Changelog はそのまま残る (2. はブロックの挿入だけで、エントリの他の部分は変更しない)
-# 2. で追加した節に載せる不具合は、別途 R10 (Add deprecated version bug) で追加する。
+# 2. で追加した節に載せる不具合は、別途 R31 (Add deprecated version bug) で追加する。
 #
-# 起動のしかた: R08 の「end_of_support」をオンにする (R08 のあとに続けて実行される) / この workflow を単独で実行する。
+# 起動のしかた: R12 の「end_of_support」をオンにする (R12 のあとに続けて実行される) / この workflow を単独で実行する。
 #
 # dry_run=true (既定) のときは差分を要約に出すだけで、push も Release の更新もしない。
-name: R11. End of support (security policy / warnings / deprecated bugs) [manual]
+name: R23. End of support (security policy / warnings / deprecated bugs) [manual]
 
 on:
   workflow_dispatch:
@@ -40,7 +40,7 @@ on:
         required: true
         type: boolean
         default: true
-  # R08 (Release changelog) の「end_of_support」をオンにしたとき、R08 から呼び出される
+  # R12 (Release changelog) の「end_of_support」をオンにしたとき、R12 から呼び出される
   workflow_call:
     inputs:
       tag:
@@ -57,7 +57,7 @@ on:
 permissions:
   contents: write # Release 本文の更新に必要
 
-# R08 から呼び出されるとき、R08 と同じグループにすると待ち合わせが固まるため、別のグループにする
+# R12 から呼び出されるとき、R12 と同じグループにすると待ち合わせが固まるため、別のグループにする
 concurrency:
   group: release-end-of-support
   cancel-in-progress: false
@@ -129,11 +129,11 @@ jobs:
           set -euo pipefail
           node .github/scripts/end-of-support.mjs list --file wiki-gh-docs/SecurityPolicy.md --new-major "$NEW_MAJOR" > retiring.json
           cat retiring.json
-          # SecurityPolicy の (final) が実際の最新タグと一致するか確認する (最終バージョンの R08 の実行漏れを検知)
+          # SecurityPolicy の (final) が実際の最新タグと一致するか確認する (最終バージョンの R12 の実行漏れを検知)
           while read -r major tag; do
             latest=$(git ls-remote --tags --refs origin "refs/tags/v${major}.*" | sed 's|.*refs/tags/||' | grep -E "^v${major}\.[0-9]+\.[0-9]+$" | sort -V | tail -1)
             if [ "$latest" != "$tag" ]; then
-              echo "::error::v${major} の最終バージョンは、SecurityPolicy では ${tag}、実際の最新タグは ${latest} です。最終バージョンの R08 を先に実行してください"; exit 1
+              echo "::error::v${major} の最終バージョンは、SecurityPolicy では ${tag}、実際の最新タグは ${latest} です。最終バージョンの R12 を先に実行してください"; exit 1
             fi
           done < <(jq -r '.[] | "\(.major) \(.tag)"' retiring.json)
           {
