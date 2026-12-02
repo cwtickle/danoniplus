@@ -1,4 +1,4 @@
-name: R12. Migrate Release Notes to Support Branch
+name: R21. Migrate Release Notes to Support Branch
 
 # 手動実行専用。自動トリガーは一切設定しない。
 on:

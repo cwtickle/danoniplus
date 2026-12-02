@@ -1,4 +1,4 @@
-name: R13. Migrate Wiki Changelog Links to Support Branch
+name: R22. Migrate Wiki Changelog Links to Support Branch
 
 on:
   workflow_dispatch:
