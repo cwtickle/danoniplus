@@ -167,24 +167,35 @@ jobs:
             node "$E" changelog-warning --dir wiki-gitlab/En   --tag "$tag" --major "$major" --lang en
           done < <(jq -r '.[] | "\(.major) \(.tag)"' retiring.json)
 
-      # ---------- 3. 最終バージョンの Release 本文へ Warning ----------
+      # ---------- 3. 最終バージョンの Release 本文へ Warning / タイトルへ (final) ----------
       - name: Prepare Warning for final releases
         run: |
           set -euo pipefail
           mkdir -p eos
           : > eos/summary.md
           while read -r major tag; do
-            gh release view "$tag" --json isDraft,body > "eos/${tag}.json"
+            gh release view "$tag" --json isDraft,body,name > "eos/${tag}.json"
             if [ "$(jq -r .isDraft "eos/${tag}.json")" = "true" ]; then
               echo "::error::${tag} はドラフトです。公開済みの Release が必要です"; exit 1
             fi
             jq -r .body "eos/${tag}.json" > "eos/${tag}.before.md"
             node .github/scripts/end-of-support.mjs warn --body "eos/${tag}.before.md" --major "$major" --out "eos/${tag}.after.md" | sed "s/^/${tag}: /"
+            # タイトル: 空なら tag を使い、末尾に " (final)" が無いときだけ付ける (再実行しても重複しない)
+            title=$(jq -r .name "eos/${tag}.json")
+            title=${title:-$tag}
+            printf '%s' "$title" > "eos/${tag}.title.before"
+            case "$title" in
+              *" (final)") ;;
+              *) title="${title} (final)" ;;
+            esac
+            printf '%s' "$title" > "eos/${tag}.title.after"
             {
               echo "### Release ${tag} の本文 (差分)"
               echo '```diff'
               diff -u "eos/${tag}.before.md" "eos/${tag}.after.md" | head -c 5000 || true
               echo '```'
+              echo "### Release ${tag} のタイトル"
+              echo "- $(cat "eos/${tag}.title.before") -> $(cat "eos/${tag}.title.after")"
             } >> eos/summary.md
           done < <(jq -r '.[] | "\(.major) \(.tag)"' retiring.json)
           cat eos/summary.md >> "$GITHUB_STEP_SUMMARY"
@@ -207,11 +218,18 @@ jobs:
         run: |
           set -euo pipefail
           for tag in $(jq -r '.[].tag' retiring.json); do
-            if cmp -s "eos/${tag}.before.md" "eos/${tag}.after.md"; then
-              echo "${tag}: Release 本文は変更なし"
+            args=()
+            if ! cmp -s "eos/${tag}.before.md" "eos/${tag}.after.md"; then
+              args+=(--notes-file "eos/${tag}.after.md")
+            fi
+            if ! cmp -s "eos/${tag}.title.before" "eos/${tag}.title.after"; then
+              args+=(--title "$(cat "eos/${tag}.title.after")")
+            fi
+            if [ "${#args[@]}" -eq 0 ]; then
+              echo "${tag}: Release の本文・タイトルは変更なし"
             else
-              gh release edit "$tag" --notes-file "eos/${tag}.after.md"
-              echo "${tag}: Release 本文を更新"
+              gh release edit "$tag" "${args[@]}"
+              echo "${tag}: Release を更新 (${args[*]%% *}...)"
             fi
           done
           for d in wiki-gh-main wiki-gh-docs wiki-gitlab; do
