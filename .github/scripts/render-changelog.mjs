@@ -308,12 +308,12 @@ try {
 }
 if (facts.schema !== 1 || !facts.version || !facts.filesChanged) fail('release-facts.json の形式が想定と異なります (schema: 1)');
 if (facts.version.majorBumped) {
-    // 新メジャーの最初のリリース: R13 で旧メジャーのアーカイブと Changelog-latest の作り直しが済んでいること
+    // 新メジャーの最初のリリース: R22 で旧メジャーのアーカイブと Changelog-latest の作り直しが済んでいること
     const prev = facts.version.prevMajor; // 例: v53
     const latestPage = path.join(o.wikiDir, 'Changelog-latest.md');
     const archived = fs.existsSync(path.join(o.wikiDir, `Changelog-${prev}.md`));
     const reset = fs.existsSync(latestPage) && !new RegExp(`^## ${prev}\\.\\d+\\.\\d+ \\(`, 'm').test(fs.readFileSync(latestPage, 'utf8'));
-    if (!archived || !reset) fail(`${facts.version.major} は新メジャーの最初のリリースです。先に R13 (major_version: ${prev}) を実行し、Changelog-latest を作り直してください`);
+    if (!archived || !reset) fail(`${facts.version.major} は新メジャーの最初のリリースです。先に R22 (major_version: ${prev}) を実行し、Changelog-latest を作り直してください`);
 }
 const body = fs.readFileSync(o.body, 'utf8');
 const v = facts.version;

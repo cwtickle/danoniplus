@@ -88,7 +88,7 @@ if (cmd === 'list') {
     const file = [`Changelog-v${o.major}`, 'Changelog-latest']
         .map((page) => `${o.dir}/${page}.md`)
         .find((f) => fs.existsSync(f) && fs.readFileSync(f, 'utf8').split('\n').some((l) => headRe.test(l)));
-    if (!file) fail(`${o.dir} に ${o.tag} の Changelog エントリがありません。先に Changelog (R08) を反映してください`);
+    if (!file) fail(`${o.dir} に ${o.tag} の Changelog エントリがありません。先に Changelog (R12) を反映してください`);
     const raw = fs.readFileSync(file, 'utf8');
     const crlf = raw.includes('\r\n');
     const lines = raw.replace(/\r\n/g, '\n').split('\n');

@@ -8,7 +8,7 @@
 # 追加先の節 (## vNN) は、原因バージョン・修正済みバージョンから自動で決める (詳細は update-wiki-deprecated-bugs.mjs)。
 #
 # dry_run=true (既定) のときは差分を要約に出すだけで、push しない。
-name: R10. Add deprecated version bug (wiki) [manual]
+name: R31. Add deprecated version bug (wiki) [manual]
 
 on:
   workflow_dispatch:

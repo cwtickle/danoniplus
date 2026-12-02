@@ -261,7 +261,7 @@ function bulletsFromChangelog(dir) {
             .filter(Boolean)
             .map((t) => t.replace(/\s*\(\s*PR\s.*\)\s*$/, '').trim());
     }
-    return fail(`${dir} に ${o.tag} の Changelog エントリがありません。先に Changelog (R08) を反映してください`);
+    return fail(`${dir} に ${o.tag} の Changelog エントリがありません。先に Changelog (R12) を反映してください`);
 }
 
 function newFeatureBullets() {
