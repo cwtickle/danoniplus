@@ -36,14 +36,16 @@ const fail = (msg) => {
 
 // ---------------------------------------------------------------- 引数
 const o = {};
-const valued = { '--file': 'file', '--variant': 'variant', '--lang': 'lang', '--tag': 'tag', '--date': 'date' };
+const valued = { '--file': 'file', '--variant': 'variant', '--lang': 'lang', '--tag': 'tag', '--date': 'date', '--logs-base': 'logsBase' };
 const argv = process.argv.slice(2);
 for (let i = 0; i < argv.length; i++) {
     const key = valued[argv[i]];
     if (!key) fail(`未知の引数: ${argv[i]}`);
     o[key] = argv[++i];
 }
-for (const k of Object.keys(valued).map((a) => valued[a])) if (!o[k]) fail(`--${k} を指定してください`);
+for (const k of ['file', 'variant', 'lang', 'tag', 'date']) if (!o[k]) fail(`--${k} を指定してください`);
+// Logs 列のリンク基点。Wiki 内は '.' (./Changelog-latest)、SECURITY.md は Wiki の絶対 URL を指定する
+const LOGS_BASE = (o.logsBase ?? '.').replace(/\/$/, '');
 if (!['gh', 'gl'].includes(o.variant)) fail('--variant は gh か gl を指定してください');
 if (!['ja', 'en'].includes(o.lang)) fail('--lang は ja か en を指定してください');
 if (!/^v\d+\.\d+\.\d+$/.test(o.tag)) fail('--tag は vX.Y.Z 形式で指定してください');
@@ -131,8 +133,8 @@ if (inMain >= 0 || inDetails >= 0) {
     const link = `[${o.tag}](https://github.com/cwtickle/danoniplus/releases${GL ? `?q=tag%3Av${m}` : `/tag/${o.tag}`})`;
     const eosText = GL && extended ? `(At Release **v${eos}**)` : `(At Release v${eos})`;
     const newCells = GL
-        ? [`v${m}${extended ? ' :anchor:' : ''}`, ':heavy_check_mark:', link, `[▶](https://danonicw.skr.jp/?v=${o.tag})`, '[:memo:](./Changelog-latest)', o.date, eosText]
-        : [`v${m}${extended ? ' :anchor:' : ''}`, ':heavy_check_mark:', link, '[:memo:](./Changelog-latest)', o.date, eosText];
+        ? [`v${m}${extended ? ' :anchor:' : ''}`, ':heavy_check_mark:', link, `[▶](https://danonicw.skr.jp/?v=${o.tag})`, `[:memo:](${LOGS_BASE}/Changelog-latest)`, o.date, eosText]
+        : [`v${m}${extended ? ' :anchor:' : ''}`, ':heavy_check_mark:', link, `[:memo:](${LOGS_BASE}/Changelog-latest)`, o.date, eosText];
     const pad = (cells) => cells.map((c) => ` ${c} `);
 
     // 1. 先頭に追加 (メイン表は降順で並べる)
