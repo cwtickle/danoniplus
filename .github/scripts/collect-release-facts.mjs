@@ -15,7 +15,11 @@
  *   --pr-spec "2333:2+3,2340"  対象の PR と項目番号 ("PR番号:項目番号+項目番号" をカンマ区切り)。
  *     項目番号を省略した PR は全項目が対象。項目番号は PR 本文の「### N.」の N。
  *     サポート版は develop の PR を丸ごと取り込まない/cherry-pick できない場合があるため必須
- *     (未指定ならスキップして何も出力しない)。最新版でも指定すれば git log からの検出より優先する。
+ *     (未指定で --release-body も無ければスキップして何も出力しない)。最新版でも指定すれば git log からの検出より優先する。
+ *
+ *   --release-body <file>  公開済み Release 本文。サポート版で --pr-spec が未指定のときに限り、
+ *     箇条書き末尾の「( PR #N )」と「<!-- fix-items: N-M -->」から --pr-spec 相当を復元する。
+ *     (Changelog が使うのは New / Improvements / Bug Fixes の PR と、不具合修正の項目番号のみ)
  *
  * テスト用オプション (API を呼ばずに固定データで実行):
  *   --prs-dir <dir>     <dir>/<番号>.json (GitHub REST の pulls レスポンス形式) を PR 情報として使う
@@ -73,6 +77,7 @@ function parseArgs(argv) {
     const valued = {
         '--tag': 'tag', '--base': 'base', '--out': 'out', '--repo': 'repo', '--owner': 'owner',
         '--prs-dir': 'prsDir', '--prev-body': 'prevBody', '--releases-file': 'releasesFile', '--pr-numbers': 'prNumbers', '--pr-spec': 'prSpec', '--releases-json': 'releasesJson',
+        '--release-body': 'releaseBody',
     };
     for (let i = 0; i < argv.length; i++) {
         const key = valued[argv[i]];
@@ -142,6 +147,45 @@ function parsePrSpec(spec) {
     }
     if (map.size === 0) fail('--pr-spec が空です');
     return map;
+}
+
+/**
+ * 公開済み Release 本文から --pr-spec 形式の文字列を復元する (復元できなければ '')。
+ *  - 対象は New Features / Improvements / Bug Fixes の箇条書き末尾「( PR #N, #M )」
+ *  - 不具合修正の項目番号は「<!-- fix-items: 2333-2, 2340-1 -->」から取る (render-release-notes.mjs が出力)
+ *  - fix-items がある PR は、その項目だけに絞る
+ *  - Bug Fixes の行に fix-items が無い PR (古い Release) は全項目 (番号なし) とし、
+ *    後段の fixCandidates 照合 (PR に修正が 1 件のときのみ特定) に任せる
+ *  - 非 fix の項目番号は Changelog に影響しないため復元しない
+ */
+function prSpecFromBody(body) {
+    const spec = new Map(); // PR 番号 -> { nums: Set<number>, whole: boolean }
+    let inTarget = false;
+    for (const { line, fixIds, outsideFence } of markdownLines(body, { hideComments: true })) {
+        if (!outsideFence) continue;
+        const heading = /^ {0,3}##[ \t]+(.+?)\s*$/.exec(line);
+        if (heading) {
+            inTarget = /New Features|Improvements|Bug Fixes/i.test(heading[1]);
+            var inBugFixes = /Bug Fixes/i.test(heading[1]); // eslint-disable-line no-var
+            continue;
+        }
+        if (!inTarget) continue;
+        const m = line.match(/^ {0,3}[-*][ \t]+.+?\s+\(\s*PR\s+(#\d+(?:\s*,\s*#\d+)*)\s*\)\s*$/i);
+        if (!m) continue;
+        const prs = m[1].match(/\d+/g).map(Number);
+        for (const pr of prs) if (!spec.has(pr)) spec.set(pr, { nums: new Set(), whole: false });
+        if (fixIds) {
+            for (const id of fixIds) {
+                const [pr, num] = id.split('-').map(Number);
+                if (spec.has(pr) && prs.includes(pr) && Number.isInteger(num)) spec.get(pr).nums.add(num);
+            }
+        } else if (inBugFixes) {
+            for (const pr of prs) spec.get(pr).whole = true;
+        }
+    }
+    return [...spec].sort(([a], [b]) => a - b)
+        .map(([pr, { nums, whole }]) => (whole || !nums.size ? `${pr}` : `${pr}:${[...nums].sort((a, b) => a - b).join('+')}`))
+        .join(',');
 }
 
 function detectPrNumbers(o) {
@@ -765,8 +809,14 @@ for (const ref of [o.tag, o.base]) {
 const allTags = listTags(o);
 const version = versionInfo(o, allTags);
 
+if (!version.isLatestMajor && !o.prSpec && o.releaseBody) {
+    o.prSpec = prSpecFromBody(fs.readFileSync(o.releaseBody, 'utf8'));
+    if (o.prSpec) review('prs', `--pr-spec を Release 本文から復元しました: ${o.prSpec} (PR 番号が本文に無い項目は含まれません)`);
+}
+
 if (!version.isLatestMajor && !o.prSpec) {
-    const msg = `${o.tag} はサポート版です。取り込む PR・項目を --pr-spec で指定してください (例: --pr-spec "2333:2+3,2340")。Release facts の収集をスキップしました`;
+    const msg = `${o.tag} はサポート版です。取り込む PR・項目を --pr-spec で指定してください (例: --pr-spec "2333:2+3,2340")。` +
+        `--release-body の本文からも PR を復元できませんでした。Release facts の収集をスキップしました`;
     console.log(`::notice::${msg}`);
     if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${msg}\n`);
     process.exit(0);
