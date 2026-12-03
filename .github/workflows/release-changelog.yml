@@ -26,7 +26,7 @@ on:
         required: true
         type: string
       prs:
-        description: 'サポート版のみ必須: 対象 PR と項目 (例: 2333:2+3,2340)。最新版は空欄'
+        description: '[サポート版のみ] 対象 PR と項目 (例: 2333:2+3,2340)。空欄なら公開済み Release 本文から復元。最新版は空欄'
         required: false
         type: string
         default: ''
@@ -152,9 +152,10 @@ jobs:
           set -euo pipefail
           ARGS=(--tag "$TAG" --base "$BASE" --out release-facts.json)
           if [ -n "$PRS" ]; then ARGS+=(--pr-spec "$PRS"); fi
+          ARGS+=(--release-body release-body.md)
           node .github/scripts/collect-release-facts.mjs "${ARGS[@]}"
           if [ ! -f release-facts.json ]; then
-            echo "::error::release-facts.json が作られませんでした。サポート版は prs (例: 2333:2+3) の指定が必要です"
+            echo "::error::release-facts.json が作られませんでした。Release 本文に ( PR #N ) の行が無いため復元できません。prs (例: 2333:2+3) を指定してください"
             exit 1
           fi
 
