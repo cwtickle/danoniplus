@@ -63,7 +63,7 @@ R02・R03 はリリース PR を経由する最新版だけで動きます。サ
 | 4. Release Notes | R06 を実行 (`prs` 必須、`update_draft` を true) → 本文を確認・修正 | 本文を確認・修正 (やり直したいときだけ R06) |
 | 5. 公開 | ドラフトを **Publish** (最新版より先) | ドラフトを **Publish** (最後。「Set as latest」はここだけ) |
 | 6. 関連リリースの完成 | − | R11 を最新版のタグで実行 |
-| 7. Changelog | R12 を実行 (`prs` 必須) | R12 を実行 (サポート版の 🎣 行を後追いで補う)。**新メジャーのときは `end_of_support` を true** |
+| 7. Changelog | R12 を実行 (`prs` は省略可。空欄なら Release 本文から復元) | R12 を実行 (サポート版の 🎣 行を後追いで補う)。**新メジャーのときは `end_of_support` を true** |
 | 8. 英語の手直し | − | 英語版 (GitHub EN / GitLab En) の Changelog を英語に直す |
 | 9. UpdateInfo | − | R13 を最新版のタグで実行 |
 
@@ -121,7 +121,7 @@ R02・R03 はリリース PR を経由する最新版だけで動きます。サ
    - まず `apply` を false のまま実行して差分を確認し、問題なければ true で再実行する。
    - サポート版 Release 本文の 🎣 Related Releases が完成する。
 2. **R12** を**サポート版 → 最新版**の順に実行する。
-   - `tag`: 対象タグ / `prs`: サポート版のみ必須 (R06 と同じ指定) / `dry_run`: 最初は true。
+   - `tag`: 対象タグ / `prs`: サポート版のみ (R06 と同じ指定)。指定が無ければ公開済み Release 本文から復元。/ `dry_run`: 最初は true。
    - `end_of_support` は false のまま (新メジャーのときだけ 3-4 に従って true にする)。
    - 差分の要約を確認してから `dry_run` を false にして再実行すると、4 つの Wiki (GitHub 日本語・英語、GitLab Ja・En) へ反映される。
    - Changelog のほかに、SecurityPolicy の Latest Version (GitHub 英語・GitLab Ja・En) も更新される。
