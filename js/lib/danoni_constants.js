@@ -443,6 +443,13 @@ const updateWindowSiz = () => {
             x: 70, y: 65, w: g_btnWidth() - 120, h: 20, siz: 12, align: C_ALIGN_LEFT,
         },
 
+        lblGuideCount: {
+            x: 72, y: 7, w: 60, h: 20, siz: 12, align: C_ALIGN_LEFT,
+        },
+        btnGuideBase: {
+            y: 4, w: 70, h: 26, siz: 14,
+        },
+
         btnKeymodeHelp: {
             x: 150, y: -10, w: 15, h: 30, siz: 16, title: g_msgObj.keymodeHelp,
             border: `solid 1px #666666`, borderRadius: 5,

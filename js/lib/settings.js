@@ -2435,7 +2435,7 @@ const openSettingsGuide = () => {
 		const step = steps[idx];
 		const lastFlg = idx === steps.length - 1;
 		const rect = getRectInRoot(document.getElementById(step.getId()));
-		const pad = 4;
+		const pad = 1;
 		changeStyle(`guideSpot`, {
 			x: rect.x - pad, y: rect.y - pad, w: rect.w + pad * 2, h: rect.h + pad * 2,
 		});
@@ -2455,24 +2455,22 @@ const openSettingsGuide = () => {
 		// 最終ステップはSkipを不可視にして、Escでも閉じられるようにする
 		const skipPos = lastFlg
 			? { x: 0, y: 0, w: 0, h: 0, opacity: 0 }
-			: { x: 10, y: 4, w: 50, h: 26, siz: 14 };
+			: { ...g_lblPosObj.btnGuideBase, x: 10, w: 50 };
 		multiAppend(row,
-			createDivCss2Label(`guideCount`, `${idx + 1} / ${steps.length}`, {
-				x: 72, y: 7, w: 60, h: 20, siz: 12, align: C_ALIGN_LEFT, color: popColor,
+			createDivCss2Label(`lblGuideCount`, `${idx + 1} / ${steps.length}`, {
+				...g_lblPosObj.lblGuideCount, color: popColor,
 			}),
 			createCss2Button(`btnGuideSkip`, g_lblNameObj.b_skip, () => closeSettingsGuide(),
 				{ ...skipPos, initDisabledFlg: false }, g_cssObj.button_Default),
-			createCss2Button(`btnGuideBack`, g_lblNameObj.b_back,
-				() => {
-					if (idx > 0) showStep(idx - 1);
-				},
-				{
-					x: popW - 160, y: 4, w: 70, h: 26, siz: 14,
-					initDisabledFlg: false, visibility: idx === 0 ? `hidden` : `visible`,
-				}, g_cssObj.button_Back),
+			createCss2Button(`btnGuideBack`, g_lblNameObj.b_back, () => {
+				if (idx > 0) showStep(idx - 1);
+			}, {
+				...g_lblPosObj.btnGuideBase, x: popW - 160, initDisabledFlg: false,
+				visibility: idx === 0 ? `hidden` : `visible`,
+			}, g_cssObj.button_Back),
 			createCss2Button(`btnGuideNext`, lastFlg ? g_lblNameObj.b_gotIt : g_lblNameObj.b_next,
 				() => lastFlg ? closeSettingsGuide() : showStep(idx + 1),
-				{ x: popW - 80, y: 4, w: 70, h: 26, siz: 14, initDisabledFlg: false }, g_cssObj.button_Next),
+				{ ...g_lblPosObj.btnGuideBase, x: popW - 80, initDisabledFlg: false }, g_cssObj.button_Next),
 		);
 
 		// 対象の下に配置し、収まらない場合は上へ。吹き出しの先端は対象の中央へ向ける
