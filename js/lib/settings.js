@@ -158,6 +158,9 @@ const optionInit = () => {
 	g_currentPage = `option`;
 	g_stateObj.filterKeys = ``;
 
+	// 初回のみガイドを表示 (g_initialFlg が true になる前に判定。保存先は言語設定と同じ danoni-locale)
+	const guideFlg = !g_initialFlg && g_langStorage[`guideSeen${g_localeObj.val}`] !== true;
+
 	// 楽曲データの表示
 	const text = getMusicInfoView();
 	divRoot.appendChild(createDivCss2Label(`lblMusicInfo`, text,
@@ -175,12 +178,22 @@ const optionInit = () => {
 	// ボタン描画
 	commonSettingBtn();
 
+	// ガイド
+	divRoot.appendChild(createCss2Button(`btnGuide`, g_lblNameObj.b_guide,
+		() => openSettingsGuide(), g_lblPosObj.btnGuide, g_cssObj.button_Setting)
+	);
+
 	// キー操作イベント（デフォルト）
 	setShortcutEvent(g_currentPage, () => true, { dfEvtFlg: true });
 	document.oncontextmenu = () => true;
 	g_initialFlg = true;
 
 	safeExecuteCustomHooks(`g_skinJsObj.option`, g_skinJsObj.option);
+
+	// スキン側で位置が動く場合があるため、最後に表示
+	if (guideFlg) {
+		openSettingsGuide();
+	}
 };
 
 /**
@@ -2318,6 +2331,180 @@ const closeHelpOverlay = () => {
 	});
 };
 
+/*-----------------------------------------------------------*/
+/* 初回ガイド */
+/*-----------------------------------------------------------*/
+
+/**
+ * ガイドで指す対象が、表示中かつ有効かどうか
+ * @param {string} _id 設定名ラベルのid
+ * @returns {boolean}
+ */
+const isGuideTargetUsable = _id => {
+	const el = document.getElementById(_id);
+	return el !== null && el.getBoundingClientRect().width > 0 &&
+		!el.classList.contains(g_cssObj.settings_Disabled);
+};
+
+/**
+ * 要素の位置・大きさを divRoot 内の座標へ変換 (疑似フルスクリーン等の拡縮を除去)
+ * @param {HTMLElement} _el
+ * @returns {{ x: number, y: number, w: number, h: number }}
+ */
+const getRectInRoot = _el => {
+	const root = document.getElementById(`divRoot`);
+	const rootRect = root.getBoundingClientRect();
+	const sx = root.offsetWidth > 0 && rootRect.width > 0 ? rootRect.width / root.offsetWidth : 1;
+	const sy = root.offsetHeight > 0 && rootRect.height > 0 ? rootRect.height / root.offsetHeight : 1;
+	const r = _el.getBoundingClientRect();
+	return { x: (r.left - rootRect.left) / sx, y: (r.top - rootRect.top) / sy, w: r.width / sx, h: r.height / sy };
+};
+
+/**
+ * 初回ガイドのステップ定義
+ * - getId: 指す設定名ラベルのid (使えない場合はそのステップを飛ばす)
+ * - getMsg: 説明文
+ */
+const g_guideSteps = [
+	{ getId: () => `lblDifficulty`, getMsg: () => g_msgObj.guideDifficulty },
+	{
+		// Scrollパターンがあるキーでは Scroll、それ以外は Reverse を指す
+		getId: () => isGuideTargetUsable(`lblScroll`) ? `lblScroll` : `lblReverse`,
+		getMsg: () => isGuideTargetUsable(`lblScroll`) ? g_msgObj.guideScroll : g_msgObj.guideReverse,
+	},
+	{ getId: () => `lblAdjustment`, getMsg: () => g_msgObj.guideAdjustment },
+	{ getId: () => `btnKeyConfig`, getMsg: () => g_msgObj.guideKeyConfig },
+	{
+		// 詳細ヘルプを持つラベルのうち、使えるものを指す
+		getId: () => [`lblMotion`, `lblShuffle`, `lblGauge`].find(id => isGuideTargetUsable(id)),
+		getMsg: () => g_msgObj.guideLabels,
+	},
+	{ getId: () => `btnPlay`, getMsg: () => g_msgObj.guidePlay },
+];
+
+/**
+ * 設定画面の初回ガイドを開く
+ */
+const openSettingsGuide = () => {
+	const divRoot = document.getElementById(`divRoot`);
+	if (divRoot === null || document.getElementById(`settingsGuide`) !== null) return;
+
+	const steps = g_guideSteps.filter(step => isGuideTargetUsable(step.getId()));
+	if (steps.length === 0) return;
+
+	const prevPage = g_currentPage;
+	const prevKeyDown = document.onkeydown;
+	const prevKeyUp = document.onkeyup;
+	const prevFocus = document.activeElement;
+	g_currentPage = `settingsGuide`;
+	const popW = Math.min(320, g_sWidth - 20);
+	const popBg = `#ccccff`;
+	const popColor = `#000066`;
+
+	// 背景は透明のオーバーレイとし、暗転はスポットライト枠の box-shadow で行う
+	const overlay = createEmptySprite(divRoot, `settingsGuide`, {
+		w: g_sWidth, h: g_sHeight, pointerEvents: C_DIS_AUTO, overflow: `hidden`,
+	});
+	createEmptySprite(overlay, `guideSpot`, {
+		w: 0, h: 0, border: `2px solid #ffcc00`, borderRadius: `6px`, boxSizing: `border-box`,
+		boxShadow: `0 0 0 3000px rgba(0, 0, 0, 0.75)`, transition: `all 0.2s`,
+	});
+	const popup = createEmptySprite(overlay, `guidePopup`, {
+		w: popW, h: 10, background: popBg, borderRadius: `6px`, boxSizing: `border-box`,
+		pointerEvents: C_DIS_AUTO,
+	});
+	popup.style.height = `auto`;
+	popup.setAttribute(`role`, `dialog`);
+	popup.setAttribute(`aria-label`, g_lblNameObj.b_guide);
+	popup.setAttribute(`aria-describedby`, `guideMessage`);
+	popup.tabIndex = -1;
+
+	// ステップ移動で本文を読み上げられるよう、ライブリージョンを維持する
+	const msgDiv = document.createElement(`div`);
+	msgDiv.id = `guideMessage`;
+	msgDiv.setAttribute(`aria-live`, `polite`);
+	msgDiv.setAttribute(`aria-atomic`, `true`);
+	Object.assign(msgDiv.style, {
+		fontFamily: getBasicFont(), fontSize: wUnit(14), lineHeight: `1.4`, textAlign: `left`,
+		whiteSpace: `pre-line`, wordBreak: `break-word`, padding: `10px 12px 4px`, color: popColor,
+	});
+	const row = document.createElement(`div`);
+	row.id = `guideControls`;
+	Object.assign(row.style, { position: `relative`, height: wUnit(34) });
+	const tail = document.createElement(`div`);
+	popup.append(msgDiv, row, tail);
+
+	/** 初回ガイドを閉じ、元の画面のショートカットを復帰する */
+	const closeSettingsGuide = () => {
+		// 言語設定と同じ保存先 (セーフモード・Data Save OFFの影響を受けない)
+		g_langStorage[`guideSeen${g_localeObj.val}`] = true;
+		try {
+			localStorage.setItem(`danoni-locale`, JSON.stringify(g_langStorage));
+		} catch (e) {
+			console.warn(`Could not save settings guide completion:`, e);
+		} finally {
+			deleteChildspriteAll(`settingsGuide`);
+			overlay.remove();
+			g_currentPage = prevPage;
+			document.onkeydown = prevKeyDown;
+			document.onkeyup = prevKeyUp;
+			if (prevFocus?.isConnected) prevFocus.focus({ preventScroll: true });
+		}
+	};
+
+	const showStep = idx => {
+		const step = steps[idx];
+		const lastFlg = idx === steps.length - 1;
+		const rect = getRectInRoot(document.getElementById(step.getId()));
+		const pad = 1;
+		changeStyle(`guideSpot`, {
+			x: rect.x - pad, y: rect.y - pad, w: rect.w + pad * 2, h: rect.h + pad * 2,
+		});
+
+		deleteChildspriteAll(`guideControls`);
+		msgDiv.textContent = step.getMsg();
+
+		// 最終ステップはSkipを不可視にして、Escでも閉じられるようにする
+		const skipPos = lastFlg
+			? { x: 0, y: 0, w: 0, h: 0, opacity: 0 }
+			: { ...g_lblPosObj.btnGuideBase, x: 10, w: 50 };
+		multiAppend(row,
+			createDivCss2Label(`lblGuideCount`, `${idx + 1} / ${steps.length}`, {
+				...g_lblPosObj.lblGuideCount, color: popColor,
+			}),
+			createCss2Button(`btnGuideSkip`, g_lblNameObj.b_skip, () => closeSettingsGuide(),
+				{ ...skipPos, initDisabledFlg: false }, g_cssObj.button_Default),
+			createCss2Button(`btnGuideBack`, g_lblNameObj.b_back, () => {
+				if (idx > 0) showStep(idx - 1);
+			}, {
+				...g_lblPosObj.btnGuideBase, x: popW - 160, initDisabledFlg: false,
+				visibility: idx === 0 ? `hidden` : `visible`,
+			}, g_cssObj.button_Back),
+			createCss2Button(`btnGuideNext`, lastFlg ? g_lblNameObj.b_gotIt : g_lblNameObj.b_next,
+				() => lastFlg ? closeSettingsGuide() : showStep(idx + 1),
+				{ ...g_lblPosObj.btnGuideBase, x: popW - 80, initDisabledFlg: false }, g_cssObj.button_Next),
+		);
+
+		// 対象の下に配置し、収まらない場合は上へ。吹き出しの先端は対象の中央へ向ける
+		const popH = popup.offsetHeight;
+		const gap = pad + 12;
+		const belowFlg = rect.y + rect.h + gap + popH <= g_sHeight - 10;
+		const popX = Math.min(Math.max(rect.x - 10, 10), g_sWidth - popW - 10);
+		popup.style.left = wUnit(popX);
+		popup.style.top = wUnit(belowFlg ? rect.y + rect.h + gap : rect.y - gap - popH);
+
+		Object.assign(tail.style, {
+			position: `absolute`, width: wUnit(12), height: wUnit(12), background: popBg,
+			transform: `rotate(45deg)`, top: belowFlg ? wUnit(-6) : ``, bottom: belowFlg ? `` : wUnit(-6),
+			left: wUnit(Math.min(Math.max(rect.x + rect.w / 2 - popX - 6, 12), popW - 24)),
+		});
+	};
+
+	showStep(0);
+	setShortcutEvent(g_currentPage, () => true, { displayFlg: false });
+	popup.focus({ preventScroll: true });
+};
+
 /** 詳細ヘルプを開く直前のページ名 */
 let g_helpPrevPage = ``;
 
@@ -2344,19 +2531,21 @@ const isLongHelp = _msg =>
  * - shuffle   : 選択中のキーのシャッフルグループを使い、元レーンの流れ込み先を表示する
  * - frzUse    : サンプルでフリーズアローを使用するかどうか
  * - sub       : 派生する設定 (Typeなど)。選択肢の列を2列目に追加する
+ * - mustMain  : 派生設定を選択した場合、メイン設定をOFF/Default以外にする
  * - keyLabel  : 対応するキーの表示（実際のキー限定）
  * - ring      : リングのプレビューを出す
  * - withRing  : リングノートがある譜面では、矢印のプレビューにリングも重ねて表示する
  */
 const g_helpPreviewDefs = {
 	motion: { withRing: true },
-	scroll: { currentKey: true },
+	scroll: { currentKey: true, sub: `reverse` },
+	reverse: { currentKey: true },
 	shuffle: { currentKey: true, shuffle: true },
 	appearance: { splitLayer: true },
-	playWindow: { sub: `playWindowType`, withRing: true },
+	playWindow: { sub: `playWindowType`, mustMain: true, withRing: true },
 	stepArea: {},
 	shaking: { splitLayer: true, withRing: true },
-	frzReturn: { sub: `frzReturnType` },
+	frzReturn: { sub: `frzReturnType`, mustMain: true, subDefault: false, },
 	effect: { frzUse: true, splitLayer: true, withRing: true },
 	camoufrage: { currentKey: true, frzUse: true, sub: `camoufrageType`, keyLabel: true },
 	swapping: { currentKey: true, frzUse: true, keyLabel: true },
@@ -2635,10 +2824,10 @@ const makeHelpPreview = (_parent, _key, _top, _height) => {
 	);
 
 	/** Scroll: 選択中のキー・パターンのスクロール方向 (1: 通常、-1: 逆) をレイヤー番号 (0, 1) へ変換 */
-	const getScrollLayout = opt => {
+	const getScrollLayout = (opt, reverse = g_stateObj.reverse) => {
 		const dirs = g_keyObj[`scrollDir${keyCtrlPtn}`]?.[opt] ?? Array(laneNum).fill(1);
 		return [...Array(laneNum).keys()].map(j => (baseLayers[j] || 0) * 2 +
-			((laneLower[j] ? 1 : 0) + (dirs[j] === 1 ? 0 : 1) + (g_stateObj.reverse === C_FLG_OFF ? 0 : 1)) % 2);
+			((laneLower[j] ? 1 : 0) + (dirs[j] === 1 ? 0 : 1) + (reverse === C_FLG_OFF ? 0 : 1)) % 2);
 	};
 
 	/** 各レーンのステップゾーンX座標 (Swapping: getSwappingStyle で入れ替え、Mirror+: 全体を左右反転) */
@@ -2730,7 +2919,7 @@ const makeHelpPreview = (_parent, _key, _top, _height) => {
 	/** layerTrans: ゲーム側 mainInit / getArrowSettings と同じ添字・Reverse反転でレイヤーへ適用 */
 	const applyLayerTrans = opt => {
 		if (layerTransList.length === 0) return;
-		const revFlg = g_stateObj.reverse === C_FLG_ON;
+		const revFlg = (_key === `reverse` ? opt : (def.sub === `reverse` ? subSelected : g_stateObj.reverse)) === C_FLG_ON;
 		const mirrorY = _key === `swapping` && opt === `Mirror+`;
 		const list = layerTransList.map(val => {
 			let v = revFlg ? invertSpecificTransforms(val, [`translateX`]) : val;
@@ -2987,7 +3176,9 @@ const makeHelpPreview = (_parent, _key, _top, _height) => {
 		const swapOpt = _key === `swapping` ? opt : C_FLG_OFF;
 		assignSwapping(getLaneXs(swapOpt), swapOpt);
 		// レーンのレイヤー配置 (StepAreaは選択肢ごと、Shakingは右半分を逆スクロール側へ)
-		assignLanes((g_helpPreviewDefs[_key]?.currentKey ? getScrollLayout(_key === `scroll` ? opt : g_stateObj.scroll) : null)
+		assignLanes((g_helpPreviewDefs[_key]?.currentKey
+			? getScrollLayout(_key === `scroll` ? opt : g_stateObj.scroll,
+				_key === `reverse` ? opt : (def.sub === `reverse` ? subSelected : g_stateObj.reverse)) : null)
 			?? (_key === `stepArea` ? g_helpStepAreaLayouts[opt] : null)
 			?? (def.splitLayer ? [0, 0, 1, 1] : [0, 0, 0, 0])
 				.map(val => g_stateObj.reverse === C_FLG_OFF ? val : val ^ 1));
@@ -3268,12 +3459,12 @@ const makeHelpPreview = (_parent, _key, _top, _height) => {
 		markChips();
 	};
 
-	// Typeの選択 (本体がOFF/Defaultのときは、効果が見える基準の選択肢へ切り替える)
+	// Typeの選択 (mustMainがtrueの場合は、メイン側の設定をOFF/Default以外にする)
 	const selectSub = opt => {
 		autoCnt = -g_limitObj.helpPreviewAutoFrames;
 		activeCol = 1;
 		subSelected = opt;
-		const base = optList[1];
+		const base = g_helpPreviewDefs[_key]?.mustMain ? optList[1] : optList[0];
 		applyOption(selected === optList[0] && optList.includes(base) ? base : selected);
 		markChips();
 	};
