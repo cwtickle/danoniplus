@@ -5317,7 +5317,7 @@ const g_lang_msgObj = {
         guideScroll: `矢印の流れる向きを設定します。\nScrollで各レーンの向きのパターンを選び、Reverseで全体を反転します。\n実際の向きは、設定名をクリックして確認できます。`,
         guideAdjustment: `曲と矢印のタイミングがズレて感じるときに、\nフレーム単位で補正します。\nリザルト画面の「推定Adj」も参考になります。`,
         guideLabels: `設定名（Motion、Shuffle など）をクリックすると、\nその設定の詳細説明が開きます。`,
-        guideKeyConfig: `KeyConfigボタンでプレイするキーモードの見た目や\nキーアサインを確認できます。`,
+        guideKeyConfig: `KeyConfigでプレイするキーモードの見た目や\n対応キーを確認できます。`,
         guidePlay: `Playボタンでゲームを開始します！`,
 
         difficulty: `譜面を選択します。`,
@@ -5519,7 +5519,7 @@ const g_lang_msgObj = {
         guideScroll: `Sets the flow direction of the sequences.\nChoose a per-lane direction pattern with "Scroll", and flip everything with "Reverse".\nClick the setting name to check the actual direction.`,
         guideAdjustment: `Corrects the timing in frames if the sequences feel out of sync with the music.\n"Est-Adj." on the result screen can also help.`,
         guideLabels: `Click a setting name (Motion, Shuffle, etc.) to open a detailed explanation.`,
-        guideKeyConfig: `The KeyConfig button allows you to check the appearance and key assignments of the keymode you are playing.`,
+        guideKeyConfig: `The KeyConfig allows you to check the appearance and key assignments of the keymode you are playing.`,
         guidePlay: `Press the Play button to start the game!`,
 
         difficulty: `Select a chart.`,
