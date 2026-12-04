@@ -687,16 +687,19 @@ function buildFunctionsVariables(o) {
 
 // ---------------------------------------------------------------- Recent Changes / Related Releases
 function buildRecentChanges(o, allTags) {
-    const [major, minor] = parseVer(o.tag);
     const firstOfMinor = new Map(); // "M.m" -> 最初にリリースされたバージョン (X.Y.0 が欠番なら最初のパッチ)
     for (const t of allTags) {
         const [M, m] = parseVer(t);
         const k = `${M}.${m}`;
         if (!firstOfMinor.has(k)) firstOfMinor.set(k, t);
     }
-    const keys = [...firstOfMinor.keys()]
-        .map((k) => k.split('.').map(Number))
-        .filter(([M, m]) => M < major || (M === major && m <= minor))
+    // 今回のタグ自身のマイナーは含めない (次のバージョンの Release Notes から載る)。
+    // 判定はマイナーの最初のバージョンが今回のタグより古いかどうか。
+    // 例: v53.5.0 -> v53.5.0 は除外 / v53.5.1 -> v53.5.0 は含める
+    //     v53.5.0 が欠番で v53.5.1 が最初なら、v53.5.1 では除外
+    const keys = [...firstOfMinor]
+        .filter(([, first]) => cmpVer(first, o.tag) < 0)
+        .map(([k]) => k.split('.').map(Number))
         .sort((a, b) => b[0] - a[0] || b[1] - a[1])
         .slice(0, 5);
     const versions = keys.map(([M, m]) => firstOfMinor.get(`${M}.${m}`));
