@@ -409,6 +409,9 @@ const updateWindowSiz = () => {
             x: g_btnX(), y: 5, w: g_btnWidth(1 / 5), h: 16, siz: 12,
             title: g_msgObj.dataSave, borderStyle: `solid`,
         },
+        btnGuide: {
+            x: g_btnX(), y: g_sHeight - 50, w: 50, h: 30, siz: 14,
+        },
         btnSettingSummary: {
             x: g_btnX(), y: g_sHeight - 200, w: g_limitObj.setMiniWidth / 2, h: 100,
         },
@@ -1115,6 +1118,7 @@ const g_emojiObj = {
 
     Motion: `&#x1f680;`,
     Scroll: `↑↓`,
+    Reverse: `↑↓`,
     Shuffle: `&#x1f500;`,
     Gauge: `&#x1f49e;`,
     Appearance: `&#x1f313;`,
@@ -3348,6 +3352,12 @@ const g_shortcutObj = {
         ArrowLeft: { id: `btnHelpLeft` },
         ArrowRight: { id: `btnHelpRight` },
     },
+    settingsGuide: {
+        Enter: { id: `btnGuideNext` },
+        NumpadEnter: { id: `btnGuideNext` },
+        ArrowRight: { id: `btnGuideNext` },
+        Escape: { id: `btnGuideSkip` },
+    },
     keyConfig: {
         //Escape: { id: `btnBack` },  // Escapeを別用途でも使用するため、ここではコメントアウト
         Backspace_Enter: { id: `btnPlay` },
@@ -4848,6 +4858,10 @@ const g_lblNameObj = {
     b_gitter: `Discord`,
     b_retry: `Retry`,
     b_close: `Close`,
+    b_guide: `Guide`,
+    b_next: `Next`,
+    b_skip: `Skip`,
+    b_gotIt: `Got it`,
     b_pause: `Pause`,
     b_resume: `Resume`,
     b_fullscreen: `Full Screen`,
@@ -5289,6 +5303,14 @@ const g_lang_msgObj = {
         colorCopyConfirm: `フリーズアローの配色を矢印色に置き換えます\n(通常・ヒット時双方を置き換えます)。よろしいですか？`,
         colorResetConfirm: `矢印・フリーズアローの配色を元に戻します。よろしいですか？`,
 
+        guideDifficulty: `譜面（キー数・難易度）を選びます。\n「?」ボタンがある場合は、選択中のキーの説明ページを開けます。`,
+        guideReverse: `矢印の流れる向きを反転する設定です。\nOFFが基準の向きで、ONにすると逆向きになります。\n実際の向きは、設定名をクリックして確認できます。`,
+        guideScroll: `矢印の流れる向きを設定します。\nScrollで各レーンの向きのパターンを選び、Reverseで全体を反転します。\n実際の向きは、設定名をクリックして確認できます。`,
+        guideAdjustment: `曲と矢印のタイミングがズレて感じるときに、\nフレーム単位で補正します。\nリザルト画面の「推定Adj」も参考になります。`,
+        guideLabels: `設定名（Motion、Shuffle など）をクリックすると、\nその設定の詳細説明が開きます。`,
+        guideKeyConfig: `KeyConfigボタンでプレイするキーモードの見た目や\nキーアサインを確認できます。`,
+        guidePlay: `Playボタンでゲームを開始します！`,
+
         difficulty: `譜面を選択します。`,
         speed: `矢印の流れる速度を設定します。\n外側のボタンは1x単位、内側は0.25x単位で変更できます。`,
         motion: `矢印の速度を一定ではなく、変動させるモーションをつけるか設定します。\n` +
@@ -5298,7 +5320,9 @@ const g_lang_msgObj = {
             `[Compress] 初めは初速、ステップゾーンに近づくにつれて徐々に遅くなります。\n` +
             `[Fountain] 矢印・フリーズアローが流れる反対側から出現し、画面奥で折り返してステップゾーンへ向かう動きをします。\n` +
             `[Magnet] Fountainに似ていますが、画面中央で折り返します。\n`,
-        reverse: `矢印の流れる向きを設定します。`,
+        reverse: `矢印の流れる向きを設定します。\n` +
+            `[Reverse/OFF] 通常の向きで流れます。\n` +
+            `[Reverse/ON] 通常と逆向きに流れます。レーンごとに向きが異なるキーでも、すべてのレーンの向きがそれぞれ反転します。`,
         scroll: `各レーンのスクロール方向をパターンに沿って設定します。\nReverse:ONでスクロール方向を反転します。\n` +
             `[Cross] 正、逆、正の順に流れるよう設定します。\n` +
             `[Split] 中央を境界として、スクロール方向を反転します。 \n` +
@@ -5481,6 +5505,14 @@ const g_lang_msgObj = {
         colorCopyConfirm: `Replace freeze arrow color scheme with arrow color\n(replace both normal and hit). Is this OK?`,
         colorResetConfirm: `Restore the color scheme for arrows and freeze arrows. Is this OK?`,
 
+        guideDifficulty: `Select a chart (key type and difficulty).\nIf a "?" button is shown, it opens the explanation page for the selected key type.`,
+        guideReverse: `Reverses the flow direction of the sequences.\n"OFF" is the default direction, and "ON" flips it.\nClick the setting name to check the actual direction.`,
+        guideScroll: `Sets the flow direction of the sequences.\nChoose a per-lane direction pattern with "Scroll", and flip everything with "Reverse".\nClick the setting name to check the actual direction.`,
+        guideAdjustment: `Corrects the timing in frames if the sequences feel out of sync with the music.\n"Est-Adj." on the result screen can also help.`,
+        guideLabels: `Click a setting name (Motion, Shuffle, etc.) to open a detailed explanation.`,
+        guideKeyConfig: `The KeyConfig button allows you to check the appearance and key assignments of the keymode you are playing.`,
+        guidePlay: `Press the Play button to start the game!`,
+
         difficulty: `Select a chart.`,
         speed: `Set the speed of the sequences.\nThe outer button can be changed in 1x increments and the inner button in 0.25x increments.`,
         motion: `Set whether to turn on acceleration or deceleration in the middle of the sequence.\n` +
@@ -5490,7 +5522,9 @@ const g_lang_msgObj = {
             `[Compress] The speed starts at the initial speed and gradually slows down as it approaches the step zone.\n` +
             `[Fountain] The sequences appear from the opposite side of the flow and turn back at the back of the screen to head towards the step zone.\n` +
             `[Magnet] Similar to Fountain, but turns back at the center of the screen.\n`,
-        reverse: `Set the flow direction of the sequences.`,
+        reverse: `Set the flow direction of the sequences.\n` +
+            `[Reverse/OFF] Flows in the default direction.\n` +
+            `[Reverse/ON] Flows in the opposite direction. Even for keymodes whose lanes scroll in different directions, every lane is reversed.`,
         scroll: `Set the scroll direction for each lane according to the pattern.\nIf "Reverse:ON" sets, reverse the scroll direction.\n` +
             `[Cross] Generally, set the flow to be default, reverse, and default.\n` +
             `[Split] Reverses the scroll direction with the center as the boundary.\n` +
