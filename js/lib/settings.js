@@ -2392,6 +2392,9 @@ const openSettingsGuide = () => {
 	const steps = g_guideSteps.filter(step => isGuideTargetUsable(step.getId()));
 	if (steps.length === 0) return;
 
+	const prevPage = g_currentPage;
+	const prevKeyDown = document.onkeydown;
+	const prevKeyUp = document.onkeyup;
 	g_currentPage = `settingsGuide`;
 	const popW = Math.min(320, g_sWidth - 20);
 	const popBg = `#ccccff`;
@@ -2410,6 +2413,23 @@ const openSettingsGuide = () => {
 		pointerEvents: C_DIS_AUTO,
 	});
 	popup.style.height = `auto`;
+
+	/** 初回ガイドを閉じ、元の画面のショートカットを復帰する */
+	const closeSettingsGuide = () => {
+		// 言語設定と同じ保存先 (セーフモード・Data Save OFFの影響を受けない)
+		g_langStorage[`guideSeen${g_localeObj.val}`] = true;
+		try {
+			localStorage.setItem(`danoni-locale`, JSON.stringify(g_langStorage));
+		} catch (e) {
+			console.warn(`Could not save settings guide completion:`, e);
+		} finally {
+			deleteChildspriteAll(`settingsGuide`);
+			overlay.remove();
+			g_currentPage = prevPage;
+			document.onkeydown = prevKeyDown;
+			document.onkeyup = prevKeyUp;
+		}
+	};
 
 	const showStep = idx => {
 		const step = steps[idx];
@@ -2442,14 +2462,9 @@ const openSettingsGuide = () => {
 			}),
 			createCss2Button(`btnGuideSkip`, g_lblNameObj.b_skip, () => closeSettingsGuide(),
 				{ ...skipPos, initDisabledFlg: false }, g_cssObj.button_Default),
-			createCss2Button(`btnGuideSkip`, g_lblNameObj.b_back,
-				_evt => {
-					if (idx === 0) {
-						_evt.target.style.visibility = `hidden`;
-					} else {
-						_evt.target.style.visibility = `visible`;
-						showStep(idx - 1);
-					}
+			createCss2Button(`btnGuideBack`, g_lblNameObj.b_back,
+				() => {
+					if (idx > 0) showStep(idx - 1);
 				},
 				{
 					x: popW - 160, y: 4, w: 70, h: 26, siz: 14,
@@ -2479,23 +2494,6 @@ const openSettingsGuide = () => {
 
 	showStep(0);
 	setShortcutEvent(g_currentPage, () => true, { displayFlg: false });
-};
-
-/**
- * 初回ガイドを閉じ、見たことを保存して設定画面のショートカットを復帰する
- */
-const closeSettingsGuide = () => {
-	const overlay = document.getElementById(`settingsGuide`);
-	if (overlay === null) return;
-
-	// 言語設定と同じ保存先 (セーフモード・Data Save OFFの影響を受けない)
-	g_langStorage[`guideSeen${g_localeObj.val}`] = true;
-	localStorage.setItem(`danoni-locale`, JSON.stringify(g_langStorage));
-
-	deleteChildspriteAll(`settingsGuide`);
-	overlay.remove();
-	g_currentPage = `option`;
-	setShortcutEvent(g_currentPage, () => true, { displayFlg: false, dfEvtFlg: true });
 };
 
 /** 詳細ヘルプを開く直前のページ名 */
@@ -2912,7 +2910,7 @@ const makeHelpPreview = (_parent, _key, _top, _height) => {
 	/** layerTrans: ゲーム側 mainInit / getArrowSettings と同じ添字・Reverse反転でレイヤーへ適用 */
 	const applyLayerTrans = opt => {
 		if (layerTransList.length === 0) return;
-		const revFlg = _key === `reverse` ? opt : (def.sub === `reverse` ? subSelected : g_stateObj.reverse === C_FLG_ON);
+		const revFlg = (_key === `reverse` ? opt : (def.sub === `reverse` ? subSelected : g_stateObj.reverse)) === C_FLG_ON;
 		const mirrorY = _key === `swapping` && opt === `Mirror+`;
 		const list = layerTransList.map(val => {
 			let v = revFlg ? invertSpecificTransforms(val, [`translateX`]) : val;

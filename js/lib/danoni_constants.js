@@ -2989,6 +2989,7 @@ const g_shortcutObj = {
         ShiftRight_Tab: { id: `btnBack` },
     },
     option: {
+        KeyH: { id: `btnGuide` },
         ShiftLeft_KeyD: { id: `lnkDifficultyL` },
         ShiftRight_KeyD: { id: `lnkDifficultyL` },
         KeyD: { id: `lnkDifficultyR` },
@@ -3356,6 +3357,7 @@ const g_shortcutObj = {
         Enter: { id: `btnGuideNext` },
         NumpadEnter: { id: `btnGuideNext` },
         ArrowRight: { id: `btnGuideNext` },
+        ArrowLeft: { id: `btnGuideBack` },
         Escape: { id: `btnGuideSkip` },
     },
     keyConfig: {
