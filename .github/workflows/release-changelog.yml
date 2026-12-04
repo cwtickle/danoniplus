@@ -13,10 +13,10 @@
 #   (最新版の実行時に、サポート版エントリへ 🎣 Related Releases の行を後追いで追記する)。
 #
 # 新メジャーの最初のリリース (vNN.0.0。欠番なら vNN.0.1 など) のときは end_of_support をオンにする。
-#   Changelog の反映のあとに、R11 (End of support) が続けて実行される。
+#   Changelog の反映のあとに、R23 (End of support) が続けて実行される。
 #   (終了するメジャーの SecurityPolicy 更新・Warning・DeprecatedVersionBugs の節)
-#   ※ メジャーバージョンを上げるリリースは、先に R13 (major_version: 旧メジャー) を実行しておくこと。
-name: R08. Release changelog (wiki) [manual]
+#   ※ メジャーバージョンを上げるリリースは、先に R22 (major_version: 旧メジャー) を実行しておくこと。
+name: R12. Release changelog (wiki) [manual]
 
 on:
   workflow_dispatch:
@@ -26,7 +26,7 @@ on:
         required: true
         type: string
       prs:
-        description: 'サポート版のみ必須: 対象 PR と項目 (例: 2333:2+3,2340)。最新版は空欄'
+        description: '[サポート版のみ] 対象 PR と項目 (例: 2333:2+3,2340)。空欄なら公開済み Release 本文から復元。最新版は空欄'
         required: false
         type: string
         default: ''
@@ -41,7 +41,7 @@ on:
         type: string
         default: ''
       end_of_support:
-        description: '新メジャーの最初のリリース (vNN.0.0。欠番なら vNN.0.1 など) のとき true: 終了処理 (R11) を続けて実行する'
+        description: '新メジャーの最初のリリース (vNN.0.0。欠番なら vNN.0.1 など) のとき true: 終了処理 (R23) を続けて実行する'
         required: false
         type: boolean
         default: false
@@ -152,9 +152,10 @@ jobs:
           set -euo pipefail
           ARGS=(--tag "$TAG" --base "$BASE" --out release-facts.json)
           if [ -n "$PRS" ]; then ARGS+=(--pr-spec "$PRS"); fi
+          ARGS+=(--release-body release-body.md)
           node .github/scripts/collect-release-facts.mjs "${ARGS[@]}"
           if [ ! -f release-facts.json ]; then
-            echo "::error::release-facts.json が作られませんでした。サポート版は prs (例: 2333:2+3) の指定が必要です"
+            echo "::error::release-facts.json が作られませんでした。Release 本文に ( PR #N ) の行が無いため復元できません。prs (例: 2333:2+3) を指定してください"
             exit 1
           fi
 
@@ -230,7 +231,7 @@ jobs:
 
       - name: Upload changelog files
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: changelog-${{ inputs.tag }}
           path: |
@@ -238,12 +239,12 @@ jobs:
             release-facts.json
           if-no-files-found: warn
 
-  # ---------- 新メジャーのとき: 終了処理 (R11) を続けて実行する ----------
+  # ---------- 新メジャーのとき: 終了処理 (R23) を続けて実行する ----------
   end-of-support:
     needs: changelog
     if: ${{ inputs.end_of_support }}
     permissions:
-      contents: write # R11 が終了バージョンの Release 本文を更新する
+      contents: write # R23 が終了バージョンの Release 本文を更新する
     uses: ./.github/workflows/release-end-of-support.yml
     with:
       tag: ${{ inputs.tag }}

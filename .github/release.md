@@ -1,25 +1,35 @@
 # リリース手順 (最新版 / サポート版)
 
 GitHub Actions の `R*` から始まる workflow が、リリース作業の一式です。
-Actions 画面の左の一覧は名前順に並ぶため、**番号の順がそのままリリース作業の流れ**になります。
+Actions 画面の左の一覧は名前順に並ぶため、**番号の順がそのまま各系統の作業の流れ**になります。
+番号は役割ごとに帯を分けています (帯の中は実行順)。
+
+| 番号帯 | 役割 |
+| :-- | :-- |
+| **R01～** | リリース準備〜公開 (バージョン更新・検査・タグ付け・npm・ドラフト Release・Release Notes) |
+| **R11～** | 公開後の Release 整備・Wiki 反映 (関連リリース・Changelog・UpdateInfo) |
+| **R21～** | 新メジャーへの切り替え・サポート終了 (旧メジャーの付け替え・終了処理) |
+| **R31～** | 随時実行 (終了済みバージョンの不具合情報) |
+
 
 - **[manual]** … 人が「Run workflow」を押す
 - **[auto]** … 条件を満たすと自動で動く (押す必要なし)
 - **最新版** … `develop` → `master` のリリース (`vXX.Y.Z`、最新メジャー)
 - **サポート版** … `support/vXX` ブランチへのリリース
 
-## 0. まず全体像 (公開後の流れは 1 本)
+## 0. 全体像 (公開後の流れは 1 本)
 
 公開後にやることは、**最新版・サポート版・新メジャーのどれでも同じ順序**です。  
-新メジャーのみ、`[]`の部分が増えます。
+新メジャーのみ、`[]`の部分が増えます。  
+R11はサポート版と最新版をセットにリリースする場合のみ必要で、最新版のみの場合は実行不要です。
 ```
-R07 [→ R12 → R13] → R08 (サポート版 → 最新版) → 英語版 Changelog を英語に直す → R09
+R11 [→ R21 → R22] → R12 (サポート版 → 最新版) → 英語版 Changelog を英語に直す → R13
 ```
 
-- 新メジャーの最初に公開した Release のときだけ、R08 の **`end_of_support` を true** にします。R08 のあとに R11 が自動で続き、終了するメジャーの終了処理まで行います。
-- 終了済みのバージョンに及ぶ不具合を見つけたときだけ、**R10** を別途実行します。
-- R11 は単独でも実行できます (R08 の `end_of_support` を使えないとき用)。
-- 最新メジャーが新メジャーに切り替わり、旧メジャーが `support/vXX` に移るときだけ、**R12 → R13 → R08 (`end_of_support` を true)** の順で実行します (3-4 参照。通常の公開後の流れとは異なります)。
+- 新メジャーの最初に公開した Release のときだけ、R12 の **`end_of_support` を true** にします。R12 のあとに R23 が自動で続き、終了するメジャーの終了処理まで行います。
+- 終了済みのバージョンに及ぶ不具合を見つけたときだけ、**R31** を別途実行します。
+- R23 は単独でも実行できます (R12 の `end_of_support` を使えないとき用)。
+- 最新メジャーが新メジャーに切り替わり、旧メジャーが `support/vXX` に移るときだけ、**R21 → R22 → R12 (`end_of_support` を true)** の順で実行します (3-4 参照。通常の公開後の流れとは異なります)。
 
 ## 1. workflow 一覧
 
@@ -31,13 +41,13 @@ R07 [→ R12 → R13] → R08 (サポート版 → 最新版) → 英語版 Chan
 | R04 | Publish Package<br>(`publish-to-npm.yml`) | **[auto]** タグ作成時 | ○ | ○ | npm へ公開する (過去バージョンは `legacy` タグ) |
 | R05 | Release assets (draft)<br>(`release-assets.yml`) | **[auto]** タグ作成時 / 再実行は **[manual]** | ○ | ○ | Assets を生成・検証し、**ドラフト**の Release を作る。最新版は Release Notes 本文も自動で書き込む |
 | R06 | Release facts<br>(`release-facts.yml`) | **[manual]** | 再実行時のみ | ○ (必須) | Release Notes の下書きを作り直す。サポート版は取り込む PR を指定して本文を作る |
-| R07 | Sync related releases<br>(`sync-related-releases.yml`) | **[manual]** | ○ | − | 最新版の公開後に、サポート版 Release 本文の 🎣 Related Releases を完成させる |
-| R08 | Release changelog (wiki)<br>(`release-changelog.yml`) | **[manual]** | ○ | ○ | 公開済みの Release から Changelog を作り、4 つの Wiki へ反映する。あわせて SecurityPolicy の Latest Version を更新する。新メジャーのときは `end_of_support` で R11 を続けて実行する |
-| R09 | Release UpdateInfo (wiki)<br>(`release-updateinfo.yml`) | **[manual]** | ○ | − | UpdateInfo を 4 つの Wiki へ反映する (マイナーが上がったときだけ変更される)。R08 の反映と、英語版 Changelog の手直しのあとに実行する |
-| R10 | Add deprecated version bug (wiki)<br>(`release-deprecated-bugs.yml`) | **[manual]** | 随時 | 随時 | 終了済みバージョンに及ぶ不具合を DeprecatedVersionBugs (4 つの Wiki) へ追加する |
-| R11 | End of support<br>(`release-end-of-support.yml`) | R08 から連動 / **[manual]** | 新メジャーのみ | − | 終了するメジャーの終了処理を一括で行う (3-4 参照) |
-| R12 | Migrate release notes to support branch<br>(`mig-release-notes-to-support.yml`) | **[manual]** | 新メジャーのみ | − | 旧メジャーの全 Release 本文の `master` / `Changelog-latest` 参照を `support/vXX` / `Changelog-vXX` へ書き換える (3-4 参照) |
-| R13 | Migrate wiki changelog links to support branch<br>(`mig-wiki-changelog-links.yml`) | **[manual]** | 新メジャーのみ | − | `Changelog-latest` を `Changelog-vXX` としてアーカイブし、Wiki 全ページ (3 リポジトリ) の `Changelog-latest` リンクを `Changelog-vXX` へ置換する。続けて、新メジャー用の空の `Changelog-latest` を作り直す (3-4 参照。R08 の前に実行) |
+| R11 | Sync related releases<br>(`sync-related-releases.yml`) | **[manual]** | ○ | − | 最新版の公開後に、サポート版 Release 本文の 🎣 Related Releases を完成させる |
+| R12 | Release changelog (wiki)<br>(`release-changelog.yml`) | **[manual]** | ○ | ○ | 公開済みの Release から Changelog を作り、4 つの Wiki へ反映する。あわせて SecurityPolicy の Latest Version を更新する。新メジャーのときは `end_of_support` で R23 を続けて実行する |
+| R13 | Release UpdateInfo (wiki)<br>(`release-updateinfo.yml`) | **[manual]** | ○ | − | UpdateInfo を 4 つの Wiki へ反映する (マイナーが上がったときだけ変更される)。R12 の反映と、英語版 Changelog の手直しのあとに実行する |
+| R21 | Migrate release notes to support branch<br>(`mig-release-notes-to-support.yml`) | **[manual]** | 新メジャーのみ | − | 旧メジャーの全 Release 本文の `master` / `Changelog-latest` 参照を `support/vXX` / `Changelog-vXX` へ書き換える (3-4 参照) |
+| R22 | Migrate wiki changelog links to support branch<br>(`mig-wiki-changelog-links.yml`) | **[manual]** | 新メジャーのみ | − | `Changelog-latest` を `Changelog-vXX` としてアーカイブし、Wiki 全ページ (3 リポジトリ) の `Changelog-latest` リンクを `Changelog-vXX` へ置換する。続けて、新メジャー用の空の `Changelog-latest` を作り直す (3-4 参照。R12 の前に実行) |
+| R23 | End of support<br>(`release-end-of-support.yml`) | R12 から連動 / **[manual]** | 新メジャーのみ | − | 終了するメジャーの終了処理を一括で行う (3-4 参照) |
+| R31 | Add deprecated version bug (wiki)<br>(`release-deprecated-bugs.yml`) | **[manual]** | 随時 | 随時 | 終了済みバージョンに及ぶ不具合を DeprecatedVersionBugs (4 つの Wiki) へ追加する |
 
 R02・R03 はリリース PR を経由する最新版だけで動きます。サポート版は R01 がコミットとタグ付けまで直接行うため、R02・R03 は動きません。
 
@@ -53,10 +63,10 @@ R02・R03 はリリース PR を経由する最新版だけで動きます。サ
 | 3. 自動で動くもの | タグ作成で R04 (npm) と R05 (ドラフト Release) | タグ作成で R04 (npm) と R05 (ドラフト Release + Release Notes 本文) |
 | 4. Release Notes | R06 を実行 (`prs` 必須、`update_draft` を true) → 本文を確認・修正 | 本文を確認・修正 (やり直したいときだけ R06) |
 | 5. 公開 | ドラフトを **Publish** (最新版より先) | ドラフトを **Publish** (最後。「Set as latest」はここだけ) |
-| 6. 関連リリースの完成 | − | R07 を最新版のタグで実行 |
-| 7. Changelog | R08 を実行 (`prs` 必須) | R08 を実行 (サポート版の 🎣 行を後追いで補う)。**新メジャーのときは `end_of_support` を true** |
+| 6. 関連リリースの完成 | − | R11 を最新版のタグで実行 |
+| 7. Changelog | R12 を実行 (`prs` は省略可。空欄なら Release 本文から復元) | R12 を実行 (サポート版の 🎣 行を後追いで補う)。**新メジャーのときは `end_of_support` を true** |
 | 8. 英語の手直し | − | 英語版 (GitHub EN / GitLab En) の Changelog を英語に直す |
-| 9. UpdateInfo | − | R09 を最新版のタグで実行 |
+| 9. UpdateInfo | − | R13 を最新版のタグで実行 |
 
 実行の順序は 1. サポート版 → 1. 最新版 → 5. サポート版 → 5. 最新版 → 6 → 7. サポート版 → 7. 最新版 → 8 → 9 です。
 サポート版が無い回は、最新版の列だけを上から順に行います。
@@ -68,13 +78,13 @@ R02・R03 はリリース PR を経由する最新版だけで動きます。サ
 
 | 段階 | 内容 |
 | :-- | :-- |
-| 6. 関連リリースの完成 | 最新版と同じ (R07) |
-| **6'. 旧メジャーの付け替え** | **R12 → R13** を、`major_version` に旧メジャー (例 `v53`) を指定して実行する。R13 は `Changelog-latest` を `Changelog-vXX` にアーカイブし、新メジャー用の空の `Changelog-latest` を作り直す |
-| 7. Changelog | R08 を実行する。`end_of_support` を true にすると、続けて R11 (終了処理) が動く |
-| 8. 英語の手直し / 9. UpdateInfo | 最新版と同じ (R09) |
+| 6. 関連リリースの完成 | 最新版と同じ (R11) |
+| **6'. 旧メジャーの付け替え** | **R21 → R22** を、`major_version` に旧メジャー (例 `v53`) を指定して実行する。R22 は `Changelog-latest` を `Changelog-vXX` にアーカイブし、新メジャー用の空の `Changelog-latest` を作り直す |
+| 7. Changelog | R12 を実行する。`end_of_support` を true にすると、続けて R23 (終了処理) が動く |
+| 8. 英語の手直し / 9. UpdateInfo | 最新版と同じ (R13) |
 
 実行の順序は 1 → 5 → 6 → 6' → 7 → 8 → 9 です。
-同じ回にサポート版 vXX も出す場合は、6' の後に vXX の R08 を実行してから、vNN.0.0 の R08 を実行します (3-4 参照)。
+同じ回にサポート版 vXX も出す場合は、6' の後に vXX の R12 を実行してから、vNN.0.0 の R12 を実行します (3-4 参照)。
 
 ## 3. 手順
 
@@ -100,65 +110,65 @@ R02・R03 はリリース PR を経由する最新版だけで動きます。サ
 3. リリース PR をマージする。
 4. **自動**: R03 が develop へ逆マージし、master にタグを付ける。続けて R04 (npm) と R05 (ドラフト Release + Release Notes 本文) が動く。
 5. ドラフト Release の本文と Assets を確認する。
-   - 重要度・原因バージョン・Backport は、リリース PR の承認時に記入した内容が本文に反映される。
+   - 重要度・原因バージョンは、各 PR 本文に記入した内容が本文に反映される (3-6 参照)。Backport は、サポート版の Release 本文から自動検出される。
    - 本文を作り直したいときは **R06** を実行する (`update_draft` を true)。
 6. 最後に Release を **Publish** する。「Set as latest」はこの最新版だけに付ける。
 
 ### 3-3. 公開後 (どの場合も同じ)
 
-新メジャーの最初に公開した Release のときは、3-4 の順序に従う (R07 の後に R12 → R13 が入り、R08 の `end_of_support` を使う)。
+新メジャーの最初に公開した Release のときは、3-4 の順序に従う (R11 の後に R21 → R22 が入り、R12 の `end_of_support` を使う)。
 
-1. **R07** を**最新版のタグ**で実行する。
-   - まず `apply` を false のまま実行して差分を確認し、問題なければ true で再実行する。
+1. 対応するサポート版が存在するときは、**R11** を**最新版のタグ**で実行する。（最新版のみの場合は不要）
+   - まず `dry_run` を true のまま実行して差分を確認し、問題なければ false で再実行する。
    - サポート版 Release 本文の 🎣 Related Releases が完成する。
-2. **R08** を**サポート版 → 最新版**の順に実行する。
-   - `tag`: 対象タグ / `prs`: サポート版のみ必須 (R06 と同じ指定) / `dry_run`: 最初は true。
+2. **R12** を**サポート版 → 最新版**の順に実行する。
+   - `tag`: 対象タグ / `prs`: サポート版のみ (R06 と同じ指定)。指定が無ければ公開済み Release 本文から復元。/ `dry_run`: 最初は true。
    - `end_of_support` は false のまま (新メジャーのときだけ 3-4 に従って true にする)。
    - 差分の要約を確認してから `dry_run` を false にして再実行すると、4 つの Wiki (GitHub 日本語・英語、GitLab Ja・En) へ反映される。
    - Changelog のほかに、SecurityPolicy の Latest Version (GitHub 英語・GitLab Ja・En) も更新される。
    - 最新版の実行時に、先に反映したサポート版エントリへ 🎣 行が補われる。
 3. 英語版 (GitHub EN / GitLab En) の Changelog を**英語に直す**。
-   - R08 は本文を日本語のまま反映する。UpdateInfo の英語はここで直した内容を使う。
-4. **R09** を**最新版のタグ**で実行する。
+   - R12 は本文を日本語のまま反映する。UpdateInfo の英語はここで直した内容を使う。
+4. **R13** を**最新版のタグ**で実行する。
    - `dry_run` を true のまま実行して差分を確認し、問題なければ false で再実行する。
    - マイナーバージョンが上がったときだけ UpdateInfo が変更される (パッチは「変更なし」で終わる)。
    - 冒頭の箇条書きは各言語の Changelog の ⭐ 行、Documentation は Release 本文から作る。
    - 実行ログの `::warning::` (英訳が分からないリンク名など) を確認し、必要なら Wiki を直接直す。
 
-### 3-4. 新メジャーのとき (R12 / R13 / R11)
+### 3-4. 新メジャーのとき (R21 / R22 / R23)
 
 新メジャーの最初に公開した Release (`vNN.0.0`。欠番なら `vNN.0.1` など) では、公開後に次の 3 つが必要になります。
 
 | 作業 | workflow | 内容 |
 | :-- | :-- | :-- |
-| 旧メジャーの Release 本文 | R12 | `vXX` の全 Release 本文 (ドラフトを除く) の件数バッジ `/{tag}/master` → `/{tag}/support/vXX`、比較リンク `{tag}...master` → `{tag}...support/vXX`、`Changelog-latest` → `Changelog-vXX` |
-| 旧メジャーのアーカイブ | R13 | `Changelog-latest.md` を `Changelog-vXX.md` として複製し (複製先は `master` → `support/vXX`、新メジャーへの案内リンクも付与)、他の全ページの `Changelog-latest` → `Changelog-vXX` に置換する (SecurityPolicy・HowToUpdate など一部ページは除外)。続けて、新メジャー用のエントリが 0 件の `Changelog-latest.md` に作り直す (メジャー表示・🔖 の件数とリンク・Update Info へのリンク・Files changed の見出しを新メジャーへ変更。GitHub 英語の Documentation 節は日本語版に合わせて除去される) |
-| 終了するメジャーの終了処理 | R11 (R08 から連動) | 下の「R11 が行うこと」を参照 |
+| 旧メジャーの Release 本文 | R21 | `vXX` の全 Release 本文 (ドラフトを除く) の件数バッジ `/{tag}/master` → `/{tag}/support/vXX`、比較リンク `{tag}...master` → `{tag}...support/vXX`、`Changelog-latest` → `Changelog-vXX` |
+| 旧メジャーのアーカイブ | R22 | `Changelog-latest.md` を `Changelog-vXX.md` として複製し (複製先は `master` → `support/vXX`、新メジャーへの案内リンクも付与)、他の全ページの `Changelog-latest` → `Changelog-vXX` に置換する (SecurityPolicy・HowToUpdate など一部ページは除外)。続けて、新メジャー用のエントリが 0 件の `Changelog-latest.md` に作り直す (メジャー表示・🔖 の件数とリンク・Update Info へのリンク・Files changed の見出しを新メジャーへ変更。GitHub 英語の Documentation 節は日本語版に合わせて除去される) |
+| 終了するメジャーの終了処理 | R23 (R12 から連動) | 下の「R23 が行うこと」を参照 |
 
-`vXX` は新メジャーの 1 つ前のメジャー (例: `v54.0.0` なら `v53`) です。R12・R13 の `major_version` にはこれを指定します。
+`vXX` は新メジャーの 1 つ前のメジャー (例: `v54.0.0` なら `v53`) です。R21・R22 の `major_version` にはこれを指定します。
 
-前提: `support/vXX` ブランチが作成済みであること (R12 が書き換えるバッジのリンク先)。
+前提: `support/vXX` ブランチが作成済みであること (R21 が書き換えるバッジのリンク先)。
 
 手順:
 
 1. 3-2 の手順 1〜6 で、新メジャーの Release を **Publish** する。
    - 同じ回にサポート版 vXX も出す場合は、先に 3-1 を行う。
-2. **R07** を実行する (3-3 の手順 1 と同じ)。
-3. **R12** を実行する。`major_version`: `vXX` / `dry_run` を true で確認してから false で再実行する。
+2. **R11** を実行する (3-3 の手順 1 と同じ)。
+3. **R21** を実行する。`major_version`: `vXX` / `dry_run` を true で確認してから false で再実行する。
    - 対象文字列が無い Release は「変更なし」となり、そのまま残る。
-   - R13 とは独立しているため、順序は問わない。
-4. **R13** を実行する。`major_version`: `vXX` / `dry_run` を true で確認してから false で再実行する。
+   - R22 とは独立しているため、順序は問わない。
+4. **R22** を実行する。`major_version`: `vXX` / `dry_run` を true で確認してから false で再実行する。
    - 除外ページを追加したい場合は `exclude_files` に basename を指定する (例: `Home.md`)。
-   - **この後すぐに手順 5 の R08 を行う。** R13 の後は `Changelog-latest` が空になるため、間を空けない。
-5. **R08** を実行する (サポート版 vXX も出した場合は、先に vXX、次に新メジャーの順)。
+   - **この後すぐに手順 5 の R12 を行う。** R22 の後は `Changelog-latest` が空になるため、間を空けない。
+5. **R12** を実行する (サポート版 vXX も出した場合は、先に vXX、次に新メジャーの順)。
    - 新メジャーの回: `tag`: 新メジャーのタグ (例 `v54.0.0`) / **`end_of_support` を true** / `dry_run` は最初 true。
-   - 新メジャーの最初のエントリが、R13 が作り直した `Changelog-latest` に追加される。
-   - R13 を `dry_run` のままにしていたり、未実行だったりすると、R08 は中止する。
-   - 反映後に R11 が続けて実行される (`dry_run` は R08 と同じ値が引き継がれる)。
+   - 新メジャーの最初のエントリが、R22 が作り直した `Changelog-latest` に追加される。
+   - R22 を `dry_run` のままにしていたり、未実行だったりすると、R12 は中止する。
+   - 反映後に R23 が続けて実行される (`dry_run` は R12 と同じ値が引き継がれる)。
    - vXX のサポート版の回: `end_of_support` は false。
-6. 英語版の Changelog を英語に直し、**R09** を実行する (3-3 の手順 3・4 と同じ)。
+6. 英語版の Changelog を英語に直し、**R13** を実行する (3-3 の手順 3・4 と同じ)。
 
-R11 が行うこと (どれも反映済みなら何もしないので、再実行しても重複しない):
+R23 が行うこと (どれも反映済みなら何もしないので、再実行しても重複しない):
 
 1. SecurityPolicy を更新する。
    - 終了するメジャー: 最終バージョンに `(final)`、❌、End of Support を「日付 / Launched vNN」(GitLab は `<br>`) にする。
@@ -167,20 +177,21 @@ R11 が行うこと (どれも反映済みなら何もしないので、再実�
 2. DeprecatedVersionBugs (4 つの Wiki) へ、終了するメジャーの節 (`(現状なし)` / `(Nothing)`) を追加する。既に節があるメジャーは変更しない。
 3. 終了するメジャーの最終バージョンの Changelog (4 つの Wiki) の先頭に Warning ブロックを追加する (エントリの他の部分は変更しない)。
 4. 終了するメジャーの最終バージョンの Release 本文に `## ⚠️ Warning` を追加する。
+5. 終了するメジャーの最終バージョンの Release タイトルに ` (final)` を付ける (例: `v50.5.8` → `v50.5.8 (final)`。付与済みなら何もしない)。
 
 注意:
 
-- 終了するメジャーの最終バージョンの Changelog が、R08 で反映済みであること (3 で必要)。
+- 終了するメジャーの最終バージョンの Changelog が、R12 で反映済みであること (3 で必要)。
 - 終了するメジャーと最終タグは、更新後の SecurityPolicy の「Launched vNN」と「(final)」から自動で読む。
 - Release 本文の変更は、`dry_run` が false のときだけ反映される。
-- R12・R13 は**メジャー単位の一括置換**で、パッチごとの実行は不要。再実行しても、置換後の文字列は対象にならないため重複しない。
-- R13 は、`Changelog-latest` が既に新メジャー用に作り直し済みの場合は何もしない (`Changelog-vXX` を上書きしない)。アーカイブをやり直したいときは、Wiki 上で `Changelog-latest` を元に戻してから実行する。
-- R11 (Release 本文の Warning 追加) は R12 の書き換えと干渉しない。
-- R11 は単独でも実行できる (`tag`: 新メジャーのタグ)。R08 の `end_of_support` を使えなかったときの再実行用。
+- R21・R22 は**メジャー単位の一括置換**で、パッチごとの実行は不要。再実行しても、置換後の文字列は対象にならないため重複しない。
+- R22 は、`Changelog-latest` が既に新メジャー用に作り直し済みの場合は何もしない (`Changelog-vXX` を上書きしない)。アーカイブをやり直したいときは、Wiki 上で `Changelog-latest` を元に戻してから実行する。
+- R23 (Release 本文の Warning 追加) は R21 の書き換えと干渉しない。
+- R23 は単独でも実行できる (`tag`: 新メジャーのタグ)。R12 の `end_of_support` を使えなかったときの再実行用。
 
-### 3-5. 終了済みバージョンに及ぶ不具合 (R10)
+### 3-5. 終了済みバージョンに及ぶ不具合 (R31)
 
-不具合の原因バージョンが、サポートを終了したバージョンに及ぶときは、**R10** で DeprecatedVersionBugs (4 つの Wiki) へ追加する。
+不具合の原因バージョンが、サポートを終了したバージョンに及ぶときは、**R31** で DeprecatedVersionBugs (4 つの Wiki) へ追加する。
 追加先の節 (`## vNN`) は、原因・修正のバージョンから自動で決まる。
 
 | 入力 | 内容 | 例 |
@@ -196,12 +207,30 @@ R11 が行うこと (どれも反映済みなら何もしないので、再実�
 - 日本語を入れると GitHub 日本語と GitLab Ja、英語を入れると GitHub 英語と GitLab En に反映される。
 - まず `dry_run` を true で実行し、差分で追加先の節を確認する。
 
+### 3-6. PR 承認時にメンテナが行うこと
+
+Release Notes・Changelog の自動生成は PR 本文を読み取ります。PR をマージする前に、次の点を確認・記入してください。
+
+1. **見出しの種類**: `### 1. feat: ○○` のように、`feat` / `improve` / `refactor` / `fix` / `chore` が付いているか確認し、なければ直す。
+   - 付いていない項目は「分類不明」として Improvements に仮置きされ、要確認に出る。
+   - `fix:` は**公開済みバージョンに含まれる不具合**だけ。公開前の不具合の修正は `improve:` にする。
+2. **`fix:` の項目**: 見出しの下に次の 2 行を追記する。
+   - `- 重要度 / Severity: A` (A / B / C から選択)
+   - `- 原因バージョン / Origin: v38.0.0` (複数ならカンマ区切り。初期からの不具合は `initial`)
+   - テンプレート内の括弧書きの説明は**消して、値だけ**を書く。説明文の `initial` が残ると、原因バージョンが initial と判定される。
+   - 未記入の場合は要確認に出て、Changelog の重要度は `?` になる。
+   - Backport (他バージョンへの適用) は記入不要。最新版の作成時に、サポート版の Release 本文から自動検出される。自動検出が外れたときだけ、`- 他バージョン適用 / Backport: v50.5.5, v49.6.2` で上書きできる。
+3. **Documentation**: Wiki を更新した場合は、PR 本文に `## Documentation` (レベル 2 の見出し。綴りに注意) を追加し、リンクを書く。
+   - 書式は `- [ページ名](URL)` または `- 見出し ( [ページ名1](URL) / [ページ名2](URL) )`。
+   - 内容は Release Notes の 📔 Documentation と、UpdateInfo (R13) に使われる。
+4. **項目の本文 (スクリーンショットを含む)**: `feat` / `improve` / `refactor` / `fix` の項目の本文は Release Notes の Remarks に転記される。`chore` は転記されない。
+
 ## 4. 注意
 
 - Release は公開後に Assets を変更できない (immutable)。**R05 の検証結果を確認してから Publish する**。
-- Release Notes の本文は公開後も修正できる。Changelog は本文を元に作るため、本文を直した後に R08 を実行する。
-  - 英語の手直しをした Changelog に R08 を再実行すると、そのエントリは日本語に戻る。再実行するときは、英語の手直しをやり直すこと。
+- Release Notes の本文は公開後も修正できる。Changelog は本文を元に作るため、本文を直した後に R12 を実行する。
+  - 英語の手直しをした Changelog に R12 を再実行すると、そのエントリは日本語に戻る。再実行するときは、英語の手直しをやり直すこと。
 - R05 の再実行は、既に Release (ドラフトを含む) がある場合はエラーになる。ドラフトを作り直すときは、ドラフト Release を削除してから実行する。
-- メジャーバージョンを上げるリリースは、R08 の前に R13 (3-4) を実行しておく。R08 は R13 が作った空の `Changelog-latest` へ最初のエントリを追加する。
-- R05・R06・R07・R12 は同じ書き込み待ち行列 (`draft-release-writes`) を使うため、同時に実行しても順番に処理される。
-- R08・R09・R10・R13 は同じ Wiki へ書き込むため、同じ待ち行列 (`release-changelog`) で順番に処理される。R11 は別の待ち行列 (R08 から呼び出されるときに固まらないため) なので、R08 と別々に起動したときは重ならないように順に実行すること。
+- メジャーバージョンを上げるリリースは、R12 の前に R22 (3-4) を実行しておく。R12 は R22 が作った空の `Changelog-latest` へ最初のエントリを追加する。
+- R05・R06・R11・R21 は同じ書き込み待ち行列 (`draft-release-writes`) を使うため、同時に実行しても順番に処理される。
+- R12・R13・R22・R31 は同じ Wiki へ書き込むため、同じ待ち行列 (`release-changelog`) で順番に処理される。R23 は別の待ち行列 (R12 から呼び出されるときに固まらないため) なので、R12 と別々に起動したときは重ならないように順に実行すること。

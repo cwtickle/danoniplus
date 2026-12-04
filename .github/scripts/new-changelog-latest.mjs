@@ -2,10 +2,10 @@
 /**
  * .github/scripts/new-changelog-latest.mjs
  *
- * R13 が Changelog-latest を Changelog-vXX へ複製したあと、Changelog-latest を
+ * R22 が Changelog-latest を Changelog-vXX へ複製したあと、Changelog-latest を
  * 新メジャー (vNN) 用の「エントリが 0 件のページ」に作り直す。
  *   - バージョンエントリ (## vX.Y.Z (… 〜) をすべて取り除く
- *   - Files changed 節は見出しだけにする (中身は R08 が最初のエントリを反映するときに生成する)
+ *   - Files changed 節は見出しだけにする (中身は R12 が最初のエントリを反映するときに生成する)
  *   - メジャー表示を vXX -> vNN に変更する
  *       `| **vNN** | [**vXX ->**](./Changelog-vXX)` (ヘッダーと末尾の 2 か所)
  *       `🔖 [0 Releases](…tag%3AvNN)` / Update Info へのリンクのアンカー (-vNN-changelog)
@@ -91,7 +91,7 @@ while (newHead.length && newHead[newHead.length - 1].trim() === '') newHead.pop(
 
 const result = [...newHead, '', ...lines.slice(footer).map((l) => (NAV.test(l) ? nav(l) : l))];
 
-if (!releasesDone) fail(`${o.file}: 「🔖 [N Releases](…tag%3AvXX)」の行が見つかりません (R08 が件数を更新できなくなるため中止)`);
+if (!releasesDone) fail(`${o.file}: 「🔖 [N Releases](…tag%3AvXX)」の行が見つかりません (R12 が件数を更新できなくなるため中止)`);
 if (!anchorDone) warn(`${o.file}: Update Info へのリンク (-v${OLD}-changelog) が見つかりませんでした。手で確認してください`);
 if (navCount !== 2) warn(`${o.file}: 「| **vNN** |」の案内行が ${navCount} 件でした (通常は 2 件)`);
 

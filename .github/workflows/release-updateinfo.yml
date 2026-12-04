@@ -3,14 +3,14 @@
 # UpdateInfo (更新情報概要) を 4 つの Wiki へ反映する (手動実行)。
 #   GitHub Wiki 日本語 (danoniplus) / GitHub Wiki 英語 (danoniplus-docs) / GitLab Wiki (danonicw: Ja/ と En/)
 #
-# 実行の前提: R08 (Release changelog) で Changelog を反映し、英語版 (GitHub EN / GitLab En) の Changelog を
+# 実行の前提: R12 (Release changelog) で Changelog を反映し、英語版 (GitHub EN / GitLab En) の Changelog を
 #   英語に直したあとに実行する。冒頭の箇条書きは、各言語の Changelog Wiki にある今回のタグの「⭐」行を使う。
 #   (Changelog に今回のタグのエントリが無い場合はエラーで止まる)
 # Documentation は Release 本文から取り、絶対パスを相対パスへ変換する。英語名は既存ページから学習する。
 #
 # マイナーバージョンが上がったときだけ変更される (パッチは「変更なし」)。
 # dry_run=true (既定) のときは差分を要約に出すだけで、push しない。
-name: R09. Release UpdateInfo (wiki) [manual]
+name: R13. Release UpdateInfo (wiki) [manual]
 
 on:
   workflow_dispatch:

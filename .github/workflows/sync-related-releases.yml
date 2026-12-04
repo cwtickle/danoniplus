@@ -2,9 +2,9 @@
 #
 # 最新版の公開後に、同じ不具合修正を含む他バージョン(サポート版)の Release 本文へ
 # 「🎣 Related Releases」を反映して完成させる。
-# apply を false のまま実行すると、更新予定の差分を表示するだけで本文は変更しない。
+# dry_run=true (既定) のときは、更新予定の差分を表示するだけで本文は変更しない。
 # 更新するのは Related Releases の節のみ (Assets・タグには触れない)。
-name: R07. Sync related releases [manual]
+name: R11. Sync related releases [manual]
 
 on:
   workflow_dispatch:
@@ -12,13 +12,14 @@ on:
       tag:
         description: '最新版のタグ (例: v53.4.0)。この Release 本文の Related Releases を反映元にする'
         required: true
-      apply:
-        description: 'Release 本文を実際に更新する (false の場合は差分の表示のみ)'
+      dry_run:
+        description: 'true の場合は差分確認のみ、実際の Release 本文の更新はしない'
+        required: true
         type: boolean
-        default: false
+        default: true
 
 permissions:
-  contents: write   # Release 本文の更新 (apply 時のみ使用)
+  contents: write   # Release 本文の更新 (dry_run が false のときのみ使用)
 
 concurrency:
   group: draft-release-writes
@@ -30,7 +31,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       TAG: ${{ github.event.inputs.tag }}
-      APPLY: ${{ github.event.inputs.apply }}
+      DRY_RUN: ${{ github.event.inputs.dry_run }}
       GH_TOKEN: ${{ github.token }}
     steps:
       - name: Validate tag name
@@ -49,5 +50,6 @@ jobs:
       - name: Sync Related Releases
         run: |
           ARGS=(--tag "$TAG")
-          if [ "$APPLY" = "true" ]; then ARGS+=(--apply); fi
+          # dry_run が明示的に false のときだけ実際に更新する (空・想定外の値は確認のみ)
+          if [ "$DRY_RUN" = "false" ]; then ARGS+=(--apply); fi
           node .github/scripts/sync-related-releases.mjs "${ARGS[@]}"

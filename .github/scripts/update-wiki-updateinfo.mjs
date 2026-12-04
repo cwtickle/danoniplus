@@ -158,17 +158,30 @@ const renderDocLine = ({ prefix, links }) => {
     return prefix ? `- ${prefix} ( ${list.join(' / ')} )` : `- ${list.join(' / ')}`;
 };
 
-/** 既存・追加済みの URL は飛ばし、同じ見出しのグループにリンクを追加する */
-function mergeDocs(incoming, existing = []) {
-    const seen = new Set(existing.flatMap((d) => d.links.map((l) => targetKey(l.url))));
+const cmpKey = (a, b) => a.localeCompare(b, 'en', { numeric: true });
+const pageKey = (url) => targetKey(url).split('#')[0];
+const minKey = (links) => links.map((l) => pageKey(l.url)).sort(cmpKey)[0] ?? null;
+const byPage = (a, b) => cmpKey(pageKey(a.url), pageKey(b.url));
+const rowLabel = ({ prefix, links }) => prefix ?? links[0]?.label ?? '';
+
+/**
+ * 既存・追加済みのページは飛ばし (skipped に記録)、同じ見出しのグループにリンクを追加する。
+ * 新しい行は、含まれるページ名の最小値の昇順で返す。
+ */
+function mergeDocs(incoming, existing = [], skipped = []) {
+    const seen = new Set(existing.flatMap((d) => d.links.map((l) => pageKey(l.url))));
     const groups = new Map();
     for (const d of existing) if (d.prefix && !groups.has(d.prefix)) groups.set(d.prefix, d);
     const additions = [];
     for (const { prefix, links } of incoming) {
         const extra = [];
-        for (const link of links) {
-            const key = targetKey(link.url);
-            if (seen.has(key)) continue;
+        // スラッシュ複数指定は 1 リンクずつ扱い、ページ昇順にそろえる
+        for (const link of [...links].sort(byPage)) {
+            const key = pageKey(link.url);
+            if (seen.has(key)) {
+                skipped.push(key);
+                continue;
+            }
             seen.add(key);
             extra.push(link);
         }
@@ -181,7 +194,8 @@ function mergeDocs(incoming, existing = []) {
             if (prefix) groups.set(prefix, added);
         }
     }
-    return additions;
+    for (const a of additions) a.links.sort(byPage);
+    return additions.sort((a, b) => cmpKey(minKey(a.links), minKey(b.links)));
 }
 
 function docSectionLines(src) {
@@ -247,7 +261,7 @@ function bulletsFromChangelog(dir) {
             .filter(Boolean)
             .map((t) => t.replace(/\s*\(\s*PR\s.*\)\s*$/, '').trim());
     }
-    return fail(`${dir} に ${o.tag} の Changelog エントリがありません。先に Changelog (R08) を反映してください`);
+    return fail(`${dir} に ${o.tag} の Changelog エントリがありません。先に Changelog (R12) を反映してください`);
 }
 
 function newFeatureBullets() {
@@ -314,19 +328,39 @@ if (!range) {
                 if (d) existing.push({ idx: i, d, count: d.links.length });
             }
             // Keep links from lines that cannot be extended for deduplication.
+            const skipped = [];
             const additions = mergeDocs(docs, existing.map(({ idx, d }) => (
                 d.prefix && hasDocGroupEnd(lines[idx]) ? d : { ...d, prefix: null }
-            )));
-            let added = 0;
+            )), skipped);
             for (const { idx, d, count } of existing) {
                 const extra = d.links.slice(count);
                 if (!extra.length) continue;
                 const add = extra.map((l) => `[${l.label}](${l.url})`).join(' / ');
                 lines[idx] = lines[idx].replace(DOC_GROUP_END, () => ` / ${add} )`);
-                added += extra.length;
+                log.push(`v${tagMajor}: Documentation「${rowLabel(d)}」の行へ追加: ${extra.map((l) => pageKey(l.url)).join(', ')}`);
             }
-            if (additions.length) lines.splice(lastItem, 0, ...additions.map(renderDocLine));
-            if (added || additions.length) log.push(`v${tagMajor}: Documentation にリンク追加 (既存の行へ ${added} 件 / 新しい行 ${additions.length} 行)`);
+            if (additions.length) {
+                // 既存の行 (拡張済み) をキー付きで取り出し、ページ昇順の位置へ挿入する。既存行は動かさない
+                const block = lines.slice(docIdx + 1, lastItem).map((text) => {
+                    const item = /^[-*]\s/.test(text);
+                    const d = item ? parseDocLine(text) : null;
+                    return { text, d, item, key: d ? minKey(d.links) : null };
+                });
+                for (const add of additions) {
+                    const key = minKey(add.links);
+                    const prev = block.findLastIndex((b) => b.key !== null && cmpKey(b.key, key) < 0);
+                    let at = prev + 1;
+                    if (prev < 0) {
+                        at = block.findIndex((b) => b.item);
+                        if (at < 0) at = block.length;
+                    }
+                    const where = prev >= 0 ? `「${rowLabel(block[prev].d)}」の行の後ろ` : '先頭';
+                    block.splice(at, 0, { text: renderDocLine(add), d: add, item: true, key });
+                    log.push(`v${tagMajor}: Documentation「${rowLabel(add)}」の行を追加 (${key}): ${where}`);
+                }
+                lines.splice(docIdx + 1, lastItem - (docIdx + 1), ...block.map((b) => b.text));
+            }
+            if (skipped.length) log.push(`v${tagMajor}: Documentation 記載済みのためスキップ: ${[...new Set(skipped)].join(', ')}`);
         }
     }
     // ---- 2. Feature Updates (今回のタグを先頭へ)
