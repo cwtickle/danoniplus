@@ -2395,6 +2395,7 @@ const openSettingsGuide = () => {
 	const prevPage = g_currentPage;
 	const prevKeyDown = document.onkeydown;
 	const prevKeyUp = document.onkeyup;
+	const prevFocus = document.activeElement;
 	g_currentPage = `settingsGuide`;
 	const popW = Math.min(320, g_sWidth - 20);
 	const popBg = `#ccccff`;
@@ -2413,6 +2414,25 @@ const openSettingsGuide = () => {
 		pointerEvents: C_DIS_AUTO,
 	});
 	popup.style.height = `auto`;
+	popup.setAttribute(`role`, `dialog`);
+	popup.setAttribute(`aria-label`, g_lblNameObj.b_guide);
+	popup.setAttribute(`aria-describedby`, `guideMessage`);
+	popup.tabIndex = -1;
+
+	// ステップ移動で本文を読み上げられるよう、ライブリージョンを維持する
+	const msgDiv = document.createElement(`div`);
+	msgDiv.id = `guideMessage`;
+	msgDiv.setAttribute(`aria-live`, `polite`);
+	msgDiv.setAttribute(`aria-atomic`, `true`);
+	Object.assign(msgDiv.style, {
+		fontFamily: getBasicFont(), fontSize: wUnit(14), lineHeight: `1.4`, textAlign: `left`,
+		whiteSpace: `pre-line`, wordBreak: `break-word`, padding: `10px 12px 4px`, color: popColor,
+	});
+	const row = document.createElement(`div`);
+	row.id = `guideControls`;
+	Object.assign(row.style, { position: `relative`, height: wUnit(34) });
+	const tail = document.createElement(`div`);
+	popup.append(msgDiv, row, tail);
 
 	/** 初回ガイドを閉じ、元の画面のショートカットを復帰する */
 	const closeSettingsGuide = () => {
@@ -2428,6 +2448,7 @@ const openSettingsGuide = () => {
 			g_currentPage = prevPage;
 			document.onkeydown = prevKeyDown;
 			document.onkeyup = prevKeyUp;
+			if (prevFocus?.isConnected) prevFocus.focus({ preventScroll: true });
 		}
 	};
 
@@ -2440,17 +2461,8 @@ const openSettingsGuide = () => {
 			x: rect.x - pad, y: rect.y - pad, w: rect.w + pad * 2, h: rect.h + pad * 2,
 		});
 
-		// ポップアップの中身を作り直す (本文は通常フロー、ボタン行のみ絶対配置)
-		deleteChildspriteAll(`guidePopup`);
-		const msgDiv = document.createElement(`div`);
-		Object.assign(msgDiv.style, {
-			fontFamily: getBasicFont(), fontSize: wUnit(14), lineHeight: `1.4`, textAlign: `left`,
-			whiteSpace: `pre-line`, wordBreak: `break-word`, padding: `10px 12px 4px`, color: popColor,
-		});
+		deleteChildspriteAll(`guideControls`);
 		msgDiv.textContent = step.getMsg();
-		const row = document.createElement(`div`);
-		Object.assign(row.style, { position: `relative`, height: wUnit(34) });
-		popup.append(msgDiv, row);
 
 		// 最終ステップはSkipを不可視にして、Escでも閉じられるようにする
 		const skipPos = lastFlg
@@ -2481,17 +2493,16 @@ const openSettingsGuide = () => {
 		popup.style.left = wUnit(popX);
 		popup.style.top = wUnit(belowFlg ? rect.y + rect.h + gap : rect.y - gap - popH);
 
-		const tail = document.createElement(`div`);
 		Object.assign(tail.style, {
 			position: `absolute`, width: wUnit(12), height: wUnit(12), background: popBg,
-			transform: `rotate(45deg)`, [belowFlg ? `top` : `bottom`]: wUnit(-6),
+			transform: `rotate(45deg)`, top: belowFlg ? wUnit(-6) : ``, bottom: belowFlg ? `` : wUnit(-6),
 			left: wUnit(Math.min(Math.max(rect.x + rect.w / 2 - popX - 6, 12), popW - 24)),
 		});
-		popup.appendChild(tail);
 	};
 
 	showStep(0);
 	setShortcutEvent(g_currentPage, () => true, { displayFlg: false });
+	popup.focus({ preventScroll: true });
 };
 
 /** 詳細ヘルプを開く直前のページ名 */
