@@ -5,7 +5,7 @@
  *
  * Source by tickle
  * Created : 2019/11/19
- * Revised : 2026/12/04 (v53.5.0)
+ * Revised : 2026/12/05 (v53.6.0)
  *
  * https://github.com/cwtickle/danoniplus
  */
@@ -159,6 +159,12 @@ const g_userAgent = window.navigator.userAgent.toLowerCase(); // msie, edge, chr
 const g_isIos = listMatching(g_userAgent, [`iphone`, `ipad`, `ipod`]) ||
     (navigator.maxTouchPoints > 1 && /macintosh/i.test(g_userAgent));
 const g_isMac = listMatching(g_userAgent, [`iphone`, `ipad`, `ipod`, `mac os`]);
+
+/**
+ * 主な入力手段がタッチかどうか (スマホ・タブレット)
+ * - ガイドなど、キーボード操作の説明が不要な箇所の出し分けに使用
+ */
+const isTouchPrimary = () => window.matchMedia?.(`(pointer: coarse)`).matches ?? false;
 
 // 変数型
 const C_TYP_BOOLEAN = `boolean`;
@@ -562,7 +568,7 @@ const updateWindowSiz = () => {
 
         /** ディスプレイ画面 */
         scMsg: {
-            x: 0, y: g_sHeight - 45, w: g_sWidth, h: 20,
+            x: g_btnX() + 50, y: g_sHeight - 45, w: g_btnWidth() - 50, h: 20,
         },
         sdDesc: {
             x: 0, y: 65, w: g_sWidth, h: 20, siz: g_limitObj.mainSiz,
@@ -646,10 +652,10 @@ const updateWindowSiz = () => {
             x: g_btnX(), y: g_sHeight - 50, w: g_btnWidth(1 / 4), h: 20,
         },
         kcMsg: {
-            x: g_btnX(), y: g_sHeight - 35, w: g_btnWidth(), h: 20, siz: g_limitObj.mainSiz,
+            x: g_btnX() + 50, y: g_sHeight - 35, w: g_btnWidth() - 50, h: 20, siz: g_limitObj.mainSiz,
         },
         kcMsg2: {
-            x: g_btnX(), y: g_sHeight - 20, w: g_btnWidth(), h: 20, siz: g_limitObj.mainSiz,
+            x: g_btnX() + 50, y: g_sHeight - 20, w: g_btnWidth() - 50, h: 20, siz: g_limitObj.mainSiz,
         },
         kcDesc: {
             x: g_btnX() + 50, y: 68, w: g_btnWidth() - 100, h: 20,
@@ -682,6 +688,9 @@ const updateWindowSiz = () => {
         btnKcKeyLock: {
             x: g_btnX() + Math.floor((g_btnWidth() - 80) / 2) - 90, y: 3, w: 80, h: 18, siz: 11,
             title: g_msgObj.keyLock,
+        },
+        btnKcGuide: {
+            x: g_btnX(), y: g_sHeight - 30, w: 50, h: 30, siz: 14,
         },
 
         btnKcBack: {
@@ -1706,6 +1715,78 @@ const g_moveSettingWindow = (_changePageFlg = true, _direction = 1) => {
     }
     g_settings.settingWindows[g_settings.settingWindowNum]();
     updateSettingSummary();
+};
+
+/**
+ * 初回ガイドのステップ定義
+ * - getId: 指す設定名ラベルのid (使えない場合はそのステップを飛ばす)
+ * - getMsg: 説明文
+ */
+const g_guideStepsByPage = {
+    option: [
+        { getId: () => [`lblDifficulty`, `lnkDifficultyR`], getMsg: () => g_msgObj.guideDifficulty },
+        {
+            // Scrollパターンがあるキーでは Scroll、それ以外は Reverse を指す
+            getId: () => isGuideTargetUsable(`lblScroll`) ? [`lblScroll`, `lnkScrollR`, `btnReverse`] : [`lblReverse`, `lnkReverseR`],
+            getMsg: () => isGuideTargetUsable(`lblScroll`) ? g_msgObj.guideScroll : g_msgObj.guideReverse,
+        },
+        { getId: () => [`lblAdjustment`, `lnkAdjustmentR`], getMsg: () => g_msgObj.guideAdjustment },
+        { getId: () => `btnKeyConfig`, getMsg: () => g_msgObj.guideKeyConfig },
+        {
+            // 詳細ヘルプを持つラベルのうち、使えるものを指す
+            getId: () => [`lblMotion`, `lblScroll`, `lblReverse`, `lblShuffle`].filter(id => isGuideTargetUsable(id)),
+            getMsg: () => g_msgObj.guideLabels,
+        },
+        { getId: () => `btnPlay`, getMsg: () => g_msgObj.guidePlay },
+        { getId: () => `btnGuide`, getMsg: () => g_msgObj.guideReview },
+    ],
+    settingsDisplay: [
+        // Display各ボタン (表示中・有効なもののみ指す)
+        {
+            getId: () => g_displays.filter(name => g_headerObj[`${name}Use`])
+                .map(name => `lnk${name}`).filter(id => isGuideTargetUsable(id)),
+            getMsg: () => g_msgObj.guideDispToggle,
+        },
+        { getId: () => `btnDisplayPreview`, getMsg: () => g_msgObj.guideDispPreview },
+        {
+            // Previewに反映される設定 (無効化中のものは除外)
+            getId: () => [`lblOpacity`, `lblHitPosition`, `lnkOpacityR`, `lnkHitPositionR`].filter(id => isGuideTargetUsable(id)),
+            getMsg: () => g_msgObj.guideDispAdjust,
+        },
+        { getId: () => `btnGuide`, getMsg: () => g_msgObj.guideReview },
+    ],
+    keyConfig: [
+        // 画面全体: キーモードの見た目と対応キー (keyconSprite)
+        {
+            getId: () => `keyconSprite`,
+            getMsg: () => isTouchPrimary() ? g_msgObj.guideKcRegionTouch : g_msgObj.guideKcRegion,
+        },
+        // キー割り当て (先頭レーンの主キー・代替キー)
+        {
+            enabled: () => !isTouchPrimary(),
+            getId: () => {
+                const j = g_keycons.cursorNumList[0] ?? 0;
+                return [`keycon${j}_0`, `keycon${j}_1`].filter(id => document.getElementById(id) !== null);
+            },
+            getMsg: () => g_msgObj.guideKcAssign,
+        },
+        { enabled: () => !isTouchPrimary(), getId: () => `btnReset`, getMsg: () => g_msgObj.guideKcReset },
+        { enabled: () => !isTouchPrimary(), getId: () => `btnKbPreview`, getMsg: () => g_msgObj.guideKcPreview },
+        {
+            getId: () => [`btnPtnChangeLL`, `btnPtnChangeL`, `lblPattern`, `btnPtnChangeR`, `btnPtnChangeRR`],
+            getMsg: () => isTouchPrimary() ? g_msgObj.guideKcPatternTouch : g_msgObj.guideKcPattern,
+        },
+        {
+            enabled: () => isTouchPrimary(),
+            getId: () => [`lblLaneSpread`, `lnkLaneSpreadL`, `lnkLaneSpread`, `lnkLaneSpreadR`],
+            getMsg: () => g_msgObj.guideKcLaneSpread,
+        },
+        {
+            enabled: () => !isTouchPrimary(),
+            getId: () => [`scMsg`, `scTitleBack`, `scRetry`, `scPause`], getMsg: () => g_msgObj.guideKcShortcut,
+        },
+        { getId: () => `btnGuide`, getMsg: () => g_msgObj.guideReview },
+    ],
 };
 
 /**
@@ -3191,6 +3272,7 @@ const g_shortcutObj = {
     },
     settingsDisplay: {
         KeyP: { id: `btnDisplayPreview` },
+        KeyH: { id: `btnGuide` },
         ShiftLeft_KeyA: { id: `lnkAppearanceL` },
         ShiftRight_KeyA: { id: `lnkAppearanceL` },
         KeyA: { id: `lnkAppearanceR` },
@@ -3427,10 +3509,10 @@ const g_btnPatterns = {
     title: { Start: 0, Comment: -10, MusicSelectRandom: -10 },
     dataMgt: { Back: 0, Environment: -35, Highscores: -35, CustomKey: -35, Others: -35 },
     precondition: { Back: 0 },
-    option: { Back: 0, KeyConfig: 0, Play: 0, NextSetting: -5, Save: -10, Graph: -25, SettingSummary: -10, Guide: -10, },
+    option: { Back: 0, KeyConfig: 0, Play: 0, NextSetting: -5, Save: -10, Graph: -25, SettingSummary: -10, Guide: -10 },
     difSelector: {},
     scoreDetail: {},
-    settingsDisplay: { Back: 0, KeyConfig: 0, Play: 0, Save: -10, NextSetting: -5, SettingSummary: -10 },
+    settingsDisplay: { Back: 0, KeyConfig: 0, Play: 0, Save: -10, NextSetting: -5, SettingSummary: -10, Guide: -10 },
     exSetting: { Back: 0, KeyConfig: 0, Play: 0, NextSetting: -5, Save: -10, SettingSummary: -10 },
     loadingIos: { Play: 0 },
     keyConfig: { Back: -3, Play: 0 },
@@ -5218,7 +5300,7 @@ const g_lang_lblNameObj = {
         kcShortcutDesc1: `Return to title: {0}`,
         kcShortcutDesc2: `Retry the game: {1}`,
         kcShortcutDesc3: `Pause: {2}`,
-        transKeyDesc: `Key config, Color type, etc. are not saved for alternate keymode`,
+        transKeyDesc: `Key config, Color type, etc. aren't saved for alternate keymode`,
         colorTypeDesc: `With the current ColorType setting, color change (Display:Color) will be automatically turned OFF.`,
         sdShortcutDesc: `When "Hidden+" or "Sudden+" select, "pageUp" cover up / "pageDown" cover down`,
         displayPreviewDesc: `If you drag the judgment character section or shortcut display, it will be adjusted to that position.`,
@@ -5319,6 +5401,22 @@ const g_lang_msgObj = {
         guideLabels: `設定名（Motion、Shuffle など）をクリックすると、\nその設定の詳細説明が開きます。`,
         guideKeyConfig: `KeyConfigでプレイするキーモードの見た目や\n対応キーを確認できます。`,
         guidePlay: `Playボタンでゲームを開始します！`,
+
+        guideDispToggle: `プレイ画面に表示する要素を、\nクリックでON/OFFします。灰色がOFFです。`,
+        guideDispPreview: `「Preview」を押すと、設定した内容が\nプレイ画面のイメージに反映されます。\n判定キャラクタやショートカット表示は、ドラッグで位置を調整できます。`,
+        guideDispAdjust: `OpacityとHitPositionの設定も\nPreviewに反映されます。\nHitPositionは判定位置のラインで確認できます。`,
+
+        guideKcRegion: `ここに、選択中のキーモードの見た目と、\n各レーンに対応するキーが表示されます。\n矢印をクリックで色グループ、\n上の数字でシャッフルグループを変更できます。`,
+        guideKcRegionTouch: `選択中のキーモードのレーン配置が表示されます。\n矢印をタップで色グループ、\n上の数字をタップでシャッフルグループを変更できます。`,
+        guideKcAssign: `キー名をクリックして選び、割り当てたいキーを押すと変更できます。下段は代替キーです。\n「KeyLock」中は割り当てできません。\nEscで設定画面へ戻れます。`,
+        guideKcReset: `割り当てキーを戻したいときは、「Reset Key」で\n初期状態に戻すことができます。`,
+        guideKcPreview: `キーボード上で、割り当てキーを確認できます。\n表示中はKeyLock状態になります。\n「Group Color」でレーンの色分け表示に\n切り替えられます。`,
+        guideKcPattern: `キー配置のパターンを切り替えます。\n「<|」「|>」は、移動方向にある次の異なるキーモードのグループに切り替えます。\n「Self」は、保存済みの自分用の割り当てです。`,
+        guideKcPatternTouch: `レーンの並びなど、キーモードの配置パターンを切り替えます。\n「<|」「|>」は、移動方向にある次の異なるキーモードのグループに切り替えます。`,
+        guideKcLaneSpread: `レーン同士の間隔を Normal / Wide / Wider の\n3段階で変更します。\n画面に収まる範囲で自動調整されます。`,
+        guideKcShortcut: `プレイ中のタイトルバック・リトライ・ポーズのキーです。\nクリックして、割り当てたいキーを押すと変更できます。` +
+            (g_isMac ? `\nmacOSでクリックして変更できるのはリトライとポーズのみです。タイトルバックはShift＋リトライキーです。` : ``),
+        guideReview: `再度確認したい場合は、「Guide」を押してください。`,
 
         difficulty: `譜面を選択します。`,
         speed: `矢印の流れる速度を設定します。\n外側のボタンは1x単位、内側は0.25x単位で変更できます。`,
@@ -5521,6 +5619,22 @@ const g_lang_msgObj = {
         guideLabels: `Click a setting name (Motion, Shuffle, etc.) to open a detailed explanation.`,
         guideKeyConfig: `The KeyConfig allows you to check the appearance and key assignments of the keymode you are playing.`,
         guidePlay: `Press the Play button to start the game!`,
+
+        guideDispToggle: `Click to turn each element shown on the play screen ON/OFF.\nGray means OFF.`,
+        guideDispPreview: `Press "Preview" to see your settings reflected on a mock play screen.\nYou can drag the judgment characters and the shortcut display to adjust their positions.`,
+        guideDispAdjust: `The Opacity and HitPosition settings are also reflected in the Preview.\nHitPosition can be checked with the judgment position line.`,
+
+        guideKcRegion: `This area shows the appearance of the selected keymode\nand the key assigned to each lane.\nClick an arrow to change its color group, or the number above it to change its shuffle group.`,
+        guideKcRegionTouch: `This area shows the lane layout of the selected keymode.\nTap an arrow to change its color group, or the number above it to change its shuffle group.`,
+        guideKcAssign: `Click a key name to select it, then press the key you want to assign.\nThe lower row is for alternate keys. Assignment is disabled while "KeyLock" is on.\nPress Esc to return to the settings screen.`,
+        guideKcReset: `If you want to reset the assigned keys, press "Reset Key" to return to the initial state.`,
+        guideKcPreview: `Shows the assigned keys on a keyboard layout.\nKeyLock is turned on while it is displayed.\n"Group Color" switches to a per-lane color display.`,
+        guideKcPattern: `Switches the key layout pattern.\n"<|" and "|>" jump to the next different keymode group in the chosen direction.\n"Self" is your own saved assignment.`,
+        guideKcPatternTouch: `Switches the layout pattern of the keymode, such as the lane arrangement.\n"<|" and "|>" jump to the next different keymode group in the chosen direction.`,
+        guideKcLaneSpread: `Changes the spacing between lanes in three levels: Normal / Wide / Wider.\nIt is adjusted automatically to fit within the screen.`,
+        guideKcShortcut: `These are the keys for returning to the title, retrying and pausing during play.\nClick one, then press the key you want to assign.` +
+            (g_isMac ? `\nOn macOS, only Retry and Pause can be changed by clicking. To return to the title, press Shift + the Retry key.` : ``),
+        guideReview: `If you want to check again, press "Guide".`,
 
         difficulty: `Select a chart.`,
         speed: `Set the speed of the sequences.\nThe outer button can be changed in 1x increments and the inner button in 0.25x increments.`,
