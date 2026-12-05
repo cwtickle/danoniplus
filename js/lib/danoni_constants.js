@@ -1747,7 +1747,6 @@ const g_guideStepsByPage = {
             getId: () => [`lblOpacity`, `lblHitPosition`, `lnkOpacityR`, `lnkHitPositionR`].filter(id => isGuideTargetUsable(id)),
             getMsg: () => g_msgObj.guideDispAdjust,
         },
-        { getId: () => `btnPlay`, getMsg: () => g_msgObj.guidePlay },
         { getId: () => `btnGuide`, getMsg: () => g_msgObj.guideReview },
     ],
     keyConfig: [
