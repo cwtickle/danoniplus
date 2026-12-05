@@ -160,6 +160,12 @@ const g_isIos = listMatching(g_userAgent, [`iphone`, `ipad`, `ipod`]) ||
     (navigator.maxTouchPoints > 1 && /macintosh/i.test(g_userAgent));
 const g_isMac = listMatching(g_userAgent, [`iphone`, `ipad`, `ipod`, `mac os`]);
 
+/**
+ * 主な入力手段がタッチかどうか (スマホ・タブレット)
+ * - ガイドなど、キーボード操作の説明が不要な箇所の出し分けに使用
+ */
+const isTouchPrimary = () => window.matchMedia?.(`(pointer: coarse)`).matches ?? false;
+
 // 変数型
 const C_TYP_BOOLEAN = `boolean`;
 const C_TYP_NUMBER = `number`;
@@ -1728,7 +1734,7 @@ const g_guideStepsByPage = {
         { getId: () => `btnKeyConfig`, getMsg: () => g_msgObj.guideKeyConfig },
         {
             // 詳細ヘルプを持つラベルのうち、使えるものを指す
-            getId: () => [`lblMotion`, `lblShuffle`].filter(id => isGuideTargetUsable(id)),
+            getId: () => [`lblMotion`, `lblScroll`, `lblReverse`, `lblShuffle`].filter(id => isGuideTargetUsable(id)),
             getMsg: () => g_msgObj.guideLabels,
         },
         { getId: () => `btnPlay`, getMsg: () => g_msgObj.guidePlay },
@@ -1751,23 +1757,34 @@ const g_guideStepsByPage = {
     ],
     keyConfig: [
         // 画面全体: キーモードの見た目と対応キー (keyconSprite)
-        { getId: () => `keyconSprite`, getMsg: () => g_msgObj.guideKcRegion },
+        {
+            getId: () => `keyconSprite`,
+            getMsg: () => isTouchPrimary() ? g_msgObj.guideKcRegionTouch : g_msgObj.guideKcRegion,
+        },
         // キー割り当て (先頭レーンの主キー・代替キー)
         {
+            enabled: () => !isTouchPrimary(),
             getId: () => {
                 const j = g_keycons.cursorNumList[0] ?? 0;
                 return [`keycon${j}_0`, `keycon${j}_1`].filter(id => document.getElementById(id) !== null);
             },
             getMsg: () => g_msgObj.guideKcAssign,
         },
-        { getId: () => `btnReset`, getMsg: () => g_msgObj.guideKcReset },
-        { getId: () => `btnKbPreview`, getMsg: () => g_msgObj.guideKcPreview },
+        { enabled: () => !isTouchPrimary(), getId: () => `btnReset`, getMsg: () => g_msgObj.guideKcReset },
+        { enabled: () => !isTouchPrimary(), getId: () => `btnKbPreview`, getMsg: () => g_msgObj.guideKcPreview },
         {
             getId: () => [`btnPtnChangeLL`, `btnPtnChangeL`, `lblPattern`, `btnPtnChangeR`, `btnPtnChangeRR`],
-            getMsg: () => g_msgObj.guideKcPattern,
+            getMsg: () => isTouchPrimary() ? g_msgObj.guideKcPatternTouch : g_msgObj.guideKcPattern,
         },
-        { getId: () => [`scMsg`, `scTitleBack`, `scRetry`, `scPause`], getMsg: () => g_msgObj.guideKcShortcut },
-        { getId: () => `btnPlay`, getMsg: () => g_msgObj.guidePlay },
+        {
+            enabled: () => isTouchPrimary(),
+            getId: () => [`lblLaneSpread`, `lnkLaneSpreadL`, `lnkLaneSpread`, `lnkLaneSpreadR`],
+            getMsg: () => g_msgObj.guideKcLaneSpread,
+        },
+        {
+            enabled: () => !isTouchPrimary(),
+            getId: () => [`scMsg`, `scTitleBack`, `scRetry`, `scPause`], getMsg: () => g_msgObj.guideKcShortcut,
+        },
         { getId: () => `btnGuide`, getMsg: () => g_msgObj.guideReview },
     ],
 };
@@ -5390,10 +5407,13 @@ const g_lang_msgObj = {
         guideDispAdjust: `OpacityとHitPositionの設定も\nPreviewに反映されます。\nHitPositionは判定位置のラインで確認できます。`,
 
         guideKcRegion: `ここに、選択中のキーモードの見た目と、\n各レーンに対応するキーが表示されます。\n矢印をクリックで色グループ、\n上の数字でシャッフルグループを変更できます。`,
+        guideKcRegionTouch: `選択中のキーモードのレーン配置が表示されます。\n矢印をタップで色グループ、\n上の数字をタップでシャッフルグループを変更できます。`,
         guideKcAssign: `キー名をクリックして選び、割り当てたいキーを押すと変更できます。下段は代替キーです。\n「KeyLock」中は割り当てできません。\nEscで設定画面へ戻れます。`,
-        guideKcReset: `現在のキーパターンの割り当てを、\n初期状態に戻します。`,
+        guideKcReset: `割り当てキーを戻したいときは、「Reset Key」で\n初期状態に戻すことができます。`,
         guideKcPreview: `キーボード上で、割り当てキーを確認できます。\n表示中はKeyLock状態になります。\n「Group Color」でレーンの色分け表示に\n切り替えられます。`,
         guideKcPattern: `キー配置のパターンを切り替えます。\n「<|」「|>」は、移動方向にある次の異なるキーモードのグループに切り替えます。\n「Self」は、保存済みの自分用の割り当てです。`,
+        guideKcPatternTouch: `レーンの並びなど、キーモードの配置パターンを切り替えます。\n「<|」「|>」は、移動方向にある次の異なるキーモードのグループに切り替えます。`,
+        guideKcLaneSpread: `レーン同士の間隔を Normal / Wide / Wider の\n3段階で変更します。\n画面に収まる範囲で自動調整されます。`,
         guideKcShortcut: `プレイ中のタイトルバック・リトライ・ポーズのキーです。\nクリックして、割り当てたいキーを押すと変更できます。` +
             (g_isMac ? `\nmacOSでクリックして変更できるのはリトライとポーズのみです。タイトルバックはShift＋リトライキーです。` : ``),
         guideReview: `再度確認したい場合は、「Guide」を押してください。`,
@@ -5605,10 +5625,13 @@ const g_lang_msgObj = {
         guideDispAdjust: `The Opacity and HitPosition settings are also reflected in the Preview.\nHitPosition can be checked with the judgment position line.`,
 
         guideKcRegion: `This area shows the appearance of the selected keymode\nand the key assigned to each lane.\nClick an arrow to change its color group, or the number above it to change its shuffle group.`,
+        guideKcRegionTouch: `This area shows the lane layout of the selected keymode.\nTap an arrow to change its color group, or the number above it to change its shuffle group.`,
         guideKcAssign: `Click a key name to select it, then press the key you want to assign.\nThe lower row is for alternate keys. Assignment is disabled while "KeyLock" is on.\nPress Esc to return to the settings screen.`,
-        guideKcReset: `Resets the key assignments of the current key pattern to their initial state.`,
+        guideKcReset: `If you want to reset the assigned keys, press "Reset Key" to return to the initial state.`,
         guideKcPreview: `Shows the assigned keys on a keyboard layout.\nKeyLock is turned on while it is displayed.\n"Group Color" switches to a per-lane color display.`,
         guideKcPattern: `Switches the key layout pattern.\n"<|" and "|>" jump to the next different keymode group in the chosen direction.\n"Self" is your own saved assignment.`,
+        guideKcPatternTouch: `Switches the layout pattern of the keymode, such as the lane arrangement.\n"<|" and "|>" jump to the next different keymode group in the chosen direction.`,
+        guideKcLaneSpread: `Changes the spacing between lanes in three levels: Normal / Wide / Wider.\nIt is adjusted automatically to fit within the screen.`,
         guideKcShortcut: `These are the keys for returning to the title, retrying and pausing during play.\nClick one, then press the key you want to assign.` +
             (g_isMac ? `\nOn macOS, only Retry and Pause can be changed by clicking. To return to the title, press Shift + the Retry key.` : ``),
         guideReview: `If you want to check again, press "Guide".`,

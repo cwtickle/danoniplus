@@ -3294,6 +3294,203 @@ const g_idInspector = (() => {
 	return { bind, setMode, schedule };
 })();
 
+/*-----------------------------------------------------------*/
+/* 初回ガイド */
+/*-----------------------------------------------------------*/
+
+/**
+ * ガイドで指す対象が、表示中かつ有効かどうか
+ * @param {string} _id 設定名ラベルのid
+ * @returns {boolean}
+ */
+const isGuideTargetUsable = _id => {
+	const el = document.getElementById(_id);
+	return el !== null && el.getBoundingClientRect().width > 0 &&
+		!el.classList.contains(g_cssObj.settings_Disabled);
+};
+
+/**
+ * 要素の位置・大きさを divRoot 内の座標へ変換 (疑似フルスクリーン等の拡縮を除去)
+ * @param {HTMLElement} _el
+ * @returns {{ x: number, y: number, w: number, h: number }}
+ */
+const getRectInRoot = _el => {
+	const root = document.getElementById(`divRoot`);
+	const rootRect = root.getBoundingClientRect();
+	const sx = root.offsetWidth > 0 && rootRect.width > 0 ? rootRect.width / root.offsetWidth : 1;
+	const sy = root.offsetHeight > 0 && rootRect.height > 0 ? rootRect.height / root.offsetHeight : 1;
+	const r = _el.getBoundingClientRect();
+	return { x: (r.left - rootRect.left) / sx, y: (r.top - rootRect.top) / sy, w: r.width / sx, h: r.height / sy };
+};
+
+/**
+ * ガイドの既読キー (画面別・言語別)
+ * @param {string} _page 画面名 (g_currentPage の値)
+ * @returns {string}
+ */
+const getGuideStorageKey = _page => `guideSeen${toCapitalize(_page)}${g_localeObj.val}`;
+
+const isGuideSeen = _page => g_langStorage[getGuideStorageKey(_page)] === true;
+
+/**
+ * ガイドを既読にする (言語設定と同じ保存先。セーフモード・Data Save OFFの影響を受けない)
+ * @param {string} _page
+ */
+const markGuideSeen = _page => {
+	g_langStorage[getGuideStorageKey(_page)] = true;
+	try {
+		localStorage.setItem(`danoni-locale`, JSON.stringify(g_langStorage));
+	} catch (e) {
+		console.warn(`Could not save guide completion:`, e);
+	}
+};
+
+/** ガイドの対象指定 (ID または ID配列) を、有効なID配列へ変換 */
+const toGuideIds = _ids => [_ids].flat().filter(id => id !== undefined);
+
+const isGuideStepUsable = _step => {
+	if (_step.enabled?.() === false) {
+		return false;
+	}
+	const ids = toGuideIds(_step.getId());
+	return ids.length > 0 && ids.every(id => isGuideTargetUsable(id));
+};
+
+/**
+ * 対象 (複数の場合は全体を囲む矩形) の位置・大きさを divRoot 内の座標で取得
+ * @param {string|string[]} _ids
+ * @returns {{ x: number, y: number, w: number, h: number }}
+ */
+const getGuideRect = _ids => {
+	const rects = toGuideIds(_ids).map(id => getRectInRoot(document.getElementById(id)));
+	const [x, y] = [Math.min(...rects.map(r => r.x)), Math.min(...rects.map(r => r.y))];
+	return {
+		x, y,
+		w: Math.max(...rects.map(r => r.x + r.w)) - x,
+		h: Math.max(...rects.map(r => r.y + r.h)) - y,
+	};
+};
+
+/**
+ * ガイドを開く
+ */
+const openGuide = _page => {
+	const divRoot = document.getElementById(`divRoot`);
+	if (divRoot === null || document.getElementById(`settingsGuide`) !== null) return;
+
+	const steps = (g_guideStepsByPage[_page] ?? []).filter(isGuideStepUsable);
+	if (steps.length === 0) return;
+
+	const prevPage = g_currentPage;
+	const prevKeyDown = document.onkeydown;
+	const prevKeyUp = document.onkeyup;
+	const prevFocus = document.activeElement;
+	g_currentPage = `settingsGuide`;
+	const popW = Math.min(320, g_sWidth - 20);
+	const popBg = `#ccccff`;
+	const popColor = `#000066`;
+
+	// 背景は透明のオーバーレイとし、暗転はスポットライト枠の box-shadow で行う
+	const overlay = createEmptySprite(divRoot, `settingsGuide`, {
+		w: g_sWidth, h: g_sHeight, pointerEvents: C_DIS_AUTO, overflow: `hidden`,
+	});
+	createEmptySprite(overlay, `guideSpot`, {
+		w: 0, h: 0, border: `2px solid #ffcc00`, borderRadius: `6px`, boxSizing: `border-box`,
+		boxShadow: `0 0 0 3000px rgba(0, 0, 0, 0.75)`, transition: `all 0.2s`,
+	});
+	const popup = createEmptySprite(overlay, `guidePopup`, {
+		w: popW, h: 10, background: popBg, borderRadius: `6px`, boxSizing: `border-box`,
+		pointerEvents: C_DIS_AUTO,
+	});
+	popup.style.height = `auto`;
+	popup.setAttribute(`role`, `dialog`);
+	popup.setAttribute(`aria-label`, g_lblNameObj.b_guide);
+	popup.setAttribute(`aria-describedby`, `guideMessage`);
+	popup.tabIndex = -1;
+
+	// ステップ移動で本文を読み上げられるよう、ライブリージョンを維持する
+	const msgDiv = document.createElement(`div`);
+	msgDiv.id = `guideMessage`;
+	msgDiv.setAttribute(`aria-live`, `polite`);
+	msgDiv.setAttribute(`aria-atomic`, `true`);
+	Object.assign(msgDiv.style, {
+		fontFamily: getBasicFont(), fontSize: wUnit(14), lineHeight: `1.4`, textAlign: `left`,
+		whiteSpace: `pre-line`, wordBreak: `break-word`, padding: `10px 12px 4px`, color: popColor,
+	});
+	const row = document.createElement(`div`);
+	row.id = `guideControls`;
+	Object.assign(row.style, { position: `relative`, height: wUnit(34) });
+	const tail = document.createElement(`div`);
+	popup.append(msgDiv, row, tail);
+
+	/** ガイドを閉じ、元の画面のショートカットを復帰する */
+	const closeSettingsGuide = () => {
+		markGuideSeen(_page);
+		deleteChildspriteAll(`settingsGuide`);
+		overlay.remove();
+		g_currentPage = prevPage;
+		document.onkeydown = prevKeyDown;
+		document.onkeyup = prevKeyUp;
+		if (prevFocus?.isConnected) prevFocus.focus({ preventScroll: true });
+	};
+
+	const showStep = idx => {
+		const step = steps[idx];
+		const lastFlg = idx === steps.length - 1;
+		const rect = getGuideRect(step.getId());
+		const pad = 1;
+		changeStyle(`guideSpot`, {
+			x: rect.x - pad, y: rect.y - pad, w: rect.w + pad * 2, h: rect.h + pad * 2,
+		});
+
+		deleteChildspriteAll(`guideControls`);
+		msgDiv.textContent = step.getMsg();
+
+		// 最終ステップはSkipを不可視にして、Escでも閉じられるようにする
+		const skipPos = lastFlg
+			? { x: 0, y: 0, w: 0, h: 0, opacity: 0 }
+			: { ...g_lblPosObj.btnGuideBase, x: 10, w: 50 };
+		multiAppend(row,
+			createDivCss2Label(`lblGuideCount`, `${idx + 1} / ${steps.length}`, {
+				...g_lblPosObj.lblGuideCount, color: popColor,
+			}),
+			createCss2Button(`btnGuideSkip`, g_lblNameObj.b_skip, () => closeSettingsGuide(),
+				{ ...skipPos, initDisabledFlg: false }, g_cssObj.button_Default),
+			createCss2Button(`btnGuideBack`, `←` + g_lblNameObj.b_back, () => {
+				if (idx > 0) showStep(idx - 1);
+			}, {
+				...g_lblPosObj.btnGuideBase, x: popW - 160, initDisabledFlg: false,
+				visibility: idx === 0 ? `hidden` : `visible`,
+			}, g_cssObj.button_Back),
+			createCss2Button(`btnGuideNext`, lastFlg ? g_lblNameObj.b_gotIt : g_lblNameObj.b_next + `→`,
+				() => lastFlg ? closeSettingsGuide() : showStep(idx + 1),
+				{ ...g_lblPosObj.btnGuideBase, x: popW - 80, initDisabledFlg: false }, g_cssObj.button_Next),
+		);
+
+		// 対象の下に配置し、収まらない場合は上へ。吹き出しの先端は対象の中央へ向ける
+		const popH = popup.offsetHeight;
+		const gap = pad + 12;
+		const belowFlg = rect.y + rect.h + gap + popH <= g_sHeight - 10;
+		const aboveFlg = rect.y - gap - popH >= 10;
+		const popX = Math.min(Math.max(rect.x - 10, 10), g_sWidth - popW - 10);
+		popup.style.left = wUnit(popX);
+		// 上下どちらにも収まらない大きい対象は、画面下部に置く (先端は出さない)
+		popup.style.top = wUnit(belowFlg ? rect.y + rect.h + gap
+			: aboveFlg ? rect.y - gap - popH : g_sHeight - popH - 10);
+
+		Object.assign(tail.style, {
+			position: `absolute`, width: wUnit(12), height: wUnit(12), background: popBg,
+			display: belowFlg || aboveFlg ? `` : C_DIS_NONE,
+			transform: `rotate(45deg)`, top: belowFlg ? wUnit(-6) : ``, bottom: belowFlg ? `` : wUnit(-6),
+			left: wUnit(Math.min(Math.max(rect.x + rect.w / 2 - popX - 6, 12), popW - 24)),
+		});
+	};
+
+	showStep(0);
+	setShortcutEvent(g_currentPage, () => true, { displayFlg: false });
+	popup.focus({ preventScroll: true });
+};
+
 // ライセンス原文、以下は削除しないでください
 /*-----------------------------------------------------------*/
 /*
