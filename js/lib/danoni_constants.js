@@ -1737,7 +1737,8 @@ const g_guideStepsByPage = {
     settingsDisplay: [
         // Display各ボタン (表示中・有効なもののみ指す)
         {
-            getId: () => g_displays.map(name => `lnk${name}`).filter(id => isGuideTargetUsable(id)),
+            getId: () => g_displays.filter(name => g_headerObj[`${name}Use`])
+                .map(name => `lnk${name}`).filter(id => isGuideTargetUsable(id)),
             getMsg: () => g_msgObj.guideDispToggle,
         },
         { getId: () => `btnDisplayPreview`, getMsg: () => g_msgObj.guideDispPreview },
