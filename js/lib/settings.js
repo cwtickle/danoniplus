@@ -2406,52 +2406,6 @@ const getGuideRect = _ids => {
 };
 
 /**
- * 初回ガイドのステップ定義
- * - getId: 指す設定名ラベルのid (使えない場合はそのステップを飛ばす)
- * - getMsg: 説明文
- */
-const g_guideStepsByPage = {
-	option: [
-		{ getId: () => `lblDifficulty`, getMsg: () => g_msgObj.guideDifficulty },
-		{
-			// Scrollパターンがあるキーでは Scroll、それ以外は Reverse を指す
-			getId: () => isGuideTargetUsable(`lblScroll`) ? `lblScroll` : `lblReverse`,
-			getMsg: () => isGuideTargetUsable(`lblScroll`) ? g_msgObj.guideScroll : g_msgObj.guideReverse,
-		},
-		{ getId: () => `lblAdjustment`, getMsg: () => g_msgObj.guideAdjustment },
-		{ getId: () => `btnKeyConfig`, getMsg: () => g_msgObj.guideKeyConfig },
-		{
-			// 詳細ヘルプを持つラベルのうち、使えるものを指す
-			getId: () => [`lblMotion`, `lblShuffle`, `lblGauge`].find(id => isGuideTargetUsable(id)),
-			getMsg: () => g_msgObj.guideLabels,
-		},
-		{ getId: () => `btnPlay`, getMsg: () => g_msgObj.guidePlay },
-		{ getId: () => `btnGuide`, getMsg: () => g_msgObj.guideReview },
-	],
-	keyConfig: [
-		// 画面全体: キーモードの見た目と対応キー (keyconSprite)
-		{ getId: () => `keyconSprite`, getMsg: () => g_msgObj.guideKcRegion },
-		// キー割り当て (先頭レーンの主キー・代替キー)
-		{
-			getId: () => {
-				const j = g_keycons.cursorNumList[0] ?? 0;
-				return [`keycon${j}_0`, `keycon${j}_1`].filter(id => document.getElementById(id) !== null);
-			},
-			getMsg: () => g_msgObj.guideKcAssign,
-		},
-		{ getId: () => `btnReset`, getMsg: () => g_msgObj.guideKcReset },
-		{ getId: () => `btnKbPreview`, getMsg: () => g_msgObj.guideKcPreview },
-		{
-			getId: () => [`btnPtnChangeLL`, `btnPtnChangeL`, `lblPattern`, `btnPtnChangeR`, `btnPtnChangeRR`],
-			getMsg: () => g_msgObj.guideKcPattern,
-		},
-		{ getId: () => [`scMsg`, `scTitleBack`, `scRetry`, `scPause`], getMsg: () => g_msgObj.guideKcShortcut },
-		{ getId: () => `btnPlay`, getMsg: () => g_msgObj.guidePlay },
-		{ getId: () => `btnGuide`, getMsg: () => g_msgObj.guideReview },
-	],
-};
-
-/**
  * ガイドを開く
  */
 const openGuide = _page => {
@@ -4254,11 +4208,21 @@ const settingsDisplayInit = () => {
 	// ボタン描画
 	commonSettingBtn();
 
+	// ガイド
+	divRoot.appendChild(createCss2Button(`btnGuide`, g_lblNameObj.b_guide,
+		() => openGuide(`settingsDisplay`), g_lblPosObj.btnGuide, g_cssObj.button_Setting)
+	);
+
 	// キー操作イベント（デフォルト）
 	setShortcutEvent(g_currentPage);
 	document.oncontextmenu = () => true;
 
 	safeExecuteCustomHooks(`g_skinJsObj.settingsDisplay`, g_skinJsObj.settingsDisplay);
+
+	// 初回ガイド (スキン側で位置が動く場合があるため、最後に表示)
+	if (!isGuideSeen(`settingsDisplay`)) {
+		openGuide(`settingsDisplay`);
+	}
 };
 
 /** プレビューウィンドウのルートdiv */

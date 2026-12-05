@@ -562,7 +562,7 @@ const updateWindowSiz = () => {
 
         /** ディスプレイ画面 */
         scMsg: {
-            x: 0, y: g_sHeight - 45, w: g_sWidth, h: 20,
+            x: g_btnX() + 50, y: g_sHeight - 45, w: g_btnWidth() - 50, h: 20,
         },
         sdDesc: {
             x: 0, y: 65, w: g_sWidth, h: 20, siz: g_limitObj.mainSiz,
@@ -1709,6 +1709,67 @@ const g_moveSettingWindow = (_changePageFlg = true, _direction = 1) => {
     }
     g_settings.settingWindows[g_settings.settingWindowNum]();
     updateSettingSummary();
+};
+
+/**
+ * 初回ガイドのステップ定義
+ * - getId: 指す設定名ラベルのid (使えない場合はそのステップを飛ばす)
+ * - getMsg: 説明文
+ */
+const g_guideStepsByPage = {
+    option: [
+        { getId: () => [`lblDifficulty`, `lnkDifficultyR`], getMsg: () => g_msgObj.guideDifficulty },
+        {
+            // Scrollパターンがあるキーでは Scroll、それ以外は Reverse を指す
+            getId: () => isGuideTargetUsable(`lblScroll`) ? [`lblScroll`, `lnkScrollR`, `btnReverse`] : [`lblReverse`, `lnkReverseR`],
+            getMsg: () => isGuideTargetUsable(`lblScroll`) ? g_msgObj.guideScroll : g_msgObj.guideReverse,
+        },
+        { getId: () => [`lblAdjustment`, `lnkAdjustmentR`], getMsg: () => g_msgObj.guideAdjustment },
+        { getId: () => `btnKeyConfig`, getMsg: () => g_msgObj.guideKeyConfig },
+        {
+            // 詳細ヘルプを持つラベルのうち、使えるものを指す
+            getId: () => [`lblMotion`, `lblShuffle`].filter(id => isGuideTargetUsable(id)),
+            getMsg: () => g_msgObj.guideLabels,
+        },
+        { getId: () => `btnPlay`, getMsg: () => g_msgObj.guidePlay },
+        { getId: () => `btnGuide`, getMsg: () => g_msgObj.guideReview },
+    ],
+    settingsDisplay: [
+        // Display各ボタン (表示中・有効なもののみ指す)
+        {
+            getId: () => g_displays.map(name => `lnk${name}`).filter(id => isGuideTargetUsable(id)),
+            getMsg: () => g_msgObj.guideDispToggle,
+        },
+        { getId: () => `btnDisplayPreview`, getMsg: () => g_msgObj.guideDispPreview },
+        {
+            // Previewに反映される設定 (無効化中のものは除外)
+            getId: () => [`lblOpacity`, `lblHitPosition`, `lnkOpacityR`, `lnkHitPositionR`].filter(id => isGuideTargetUsable(id)),
+            getMsg: () => g_msgObj.guideDispAdjust,
+        },
+        { getId: () => `btnPlay`, getMsg: () => g_msgObj.guidePlay },
+        { getId: () => `btnGuide`, getMsg: () => g_msgObj.guideReview },
+    ],
+    keyConfig: [
+        // 画面全体: キーモードの見た目と対応キー (keyconSprite)
+        { getId: () => `keyconSprite`, getMsg: () => g_msgObj.guideKcRegion },
+        // キー割り当て (先頭レーンの主キー・代替キー)
+        {
+            getId: () => {
+                const j = g_keycons.cursorNumList[0] ?? 0;
+                return [`keycon${j}_0`, `keycon${j}_1`].filter(id => document.getElementById(id) !== null);
+            },
+            getMsg: () => g_msgObj.guideKcAssign,
+        },
+        { getId: () => `btnReset`, getMsg: () => g_msgObj.guideKcReset },
+        { getId: () => `btnKbPreview`, getMsg: () => g_msgObj.guideKcPreview },
+        {
+            getId: () => [`btnPtnChangeLL`, `btnPtnChangeL`, `lblPattern`, `btnPtnChangeR`, `btnPtnChangeRR`],
+            getMsg: () => g_msgObj.guideKcPattern,
+        },
+        { getId: () => [`scMsg`, `scTitleBack`, `scRetry`, `scPause`], getMsg: () => g_msgObj.guideKcShortcut },
+        { getId: () => `btnPlay`, getMsg: () => g_msgObj.guidePlay },
+        { getId: () => `btnGuide`, getMsg: () => g_msgObj.guideReview },
+    ],
 };
 
 /**
@@ -3194,6 +3255,7 @@ const g_shortcutObj = {
     },
     settingsDisplay: {
         KeyP: { id: `btnDisplayPreview` },
+        KeyH: { id: `btnGuide` },
         ShiftLeft_KeyA: { id: `lnkAppearanceL` },
         ShiftRight_KeyA: { id: `lnkAppearanceL` },
         KeyA: { id: `lnkAppearanceR` },
@@ -3430,10 +3492,10 @@ const g_btnPatterns = {
     title: { Start: 0, Comment: -10, MusicSelectRandom: -10 },
     dataMgt: { Back: 0, Environment: -35, Highscores: -35, CustomKey: -35, Others: -35 },
     precondition: { Back: 0 },
-    option: { Back: 0, KeyConfig: 0, Play: 0, NextSetting: -5, Save: -10, Graph: -25, SettingSummary: -10, Guide: -10, },
+    option: { Back: 0, KeyConfig: 0, Play: 0, NextSetting: -5, Save: -10, Graph: -25, SettingSummary: -10, Guide: -10 },
     difSelector: {},
     scoreDetail: {},
-    settingsDisplay: { Back: 0, KeyConfig: 0, Play: 0, Save: -10, NextSetting: -5, SettingSummary: -10 },
+    settingsDisplay: { Back: 0, KeyConfig: 0, Play: 0, Save: -10, NextSetting: -5, SettingSummary: -10, Guide: -10 },
     exSetting: { Back: 0, KeyConfig: 0, Play: 0, NextSetting: -5, Save: -10, SettingSummary: -10 },
     loadingIos: { Play: 0 },
     keyConfig: { Back: -3, Play: 0 },
@@ -5322,6 +5384,11 @@ const g_lang_msgObj = {
         guideLabels: `設定名（Motion、Shuffle など）をクリックすると、\nその設定の詳細説明が開きます。`,
         guideKeyConfig: `KeyConfigでプレイするキーモードの見た目や\n対応キーを確認できます。`,
         guidePlay: `Playボタンでゲームを開始します！`,
+
+        guideDispToggle: `プレイ画面に表示する要素を、\nクリックでON/OFFします。灰色がOFFです。`,
+        guideDispPreview: `「Preview」を押すと、設定した内容が\nプレイ画面のイメージに反映されます。\n判定キャラクタやショートカット表示は、ドラッグで位置を調整できます。`,
+        guideDispAdjust: `OpacityとHitPositionの設定も\nPreviewに反映されます。\nHitPositionは判定位置のラインで確認できます。`,
+
         guideKcRegion: `ここに、選択中のキーモードの見た目と、\n各レーンに対応するキーが表示されます。\n矢印をクリックで色グループ、\n上の数字でシャッフルグループを変更できます。`,
         guideKcAssign: `キー名をクリックして選び、割り当てたいキーを押すと変更できます。下段は代替キーです。\n「KeyLock」中は割り当てできません。\nEscで設定画面へ戻れます。`,
         guideKcReset: `現在のキーパターンの割り当てを、\n初期状態に戻します。`,
@@ -5532,6 +5599,11 @@ const g_lang_msgObj = {
         guideLabels: `Click a setting name (Motion, Shuffle, etc.) to open a detailed explanation.`,
         guideKeyConfig: `The KeyConfig allows you to check the appearance and key assignments of the keymode you are playing.`,
         guidePlay: `Press the Play button to start the game!`,
+
+        guideDispToggle: `Click to turn each element shown on the play screen ON/OFF.\nGray means OFF.`,
+        guideDispPreview: `Press "Preview" to see your settings reflected on a mock play screen.\nYou can drag the judgment characters and the shortcut display to adjust their positions.`,
+        guideDispAdjust: `The Opacity and HitPosition settings are also reflected in the Preview.\nHitPosition can be checked with the judgment position line.`,
+
         guideKcRegion: `This area shows the appearance of the selected keymode\nand the key assigned to each lane.\nClick an arrow to change its color group, or the number above it to change its shuffle group.`,
         guideKcAssign: `Click a key name to select it, then press the key you want to assign.\nThe lower row is for alternate keys. Assignment is disabled while "KeyLock" is on.\nPress Esc to return to the settings screen.`,
         guideKcReset: `Resets the key assignments of the current key pattern to their initial state.`,
