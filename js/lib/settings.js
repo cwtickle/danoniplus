@@ -159,7 +159,7 @@ const optionInit = () => {
 	g_stateObj.filterKeys = ``;
 
 	// 初回のみガイドを表示 (g_initialFlg が true になる前に判定。保存先は言語設定と同じ danoni-locale)
-	const guideFlg = !g_initialFlg && g_langStorage[`guideSeen${g_localeObj.val}`] !== true;
+	const guideFlg = !g_initialFlg && !isGuideSeen(`option`);
 
 	// 楽曲データの表示
 	const text = getMusicInfoView();
@@ -180,7 +180,7 @@ const optionInit = () => {
 
 	// ガイド
 	divRoot.appendChild(createCss2Button(`btnGuide`, g_lblNameObj.b_guide,
-		() => openSettingsGuide(), g_lblPosObj.btnGuide, g_cssObj.button_Setting)
+		() => openGuide(`option`), g_lblPosObj.btnGuide, g_cssObj.button_Setting)
 	);
 
 	// キー操作イベント（デフォルト）
@@ -192,7 +192,7 @@ const optionInit = () => {
 
 	// スキン側で位置が動く場合があるため、最後に表示
 	if (guideFlg) {
-		openSettingsGuide();
+		openGuide(`option`);
 	}
 };
 
@@ -2361,35 +2361,104 @@ const getRectInRoot = _el => {
 };
 
 /**
+ * ガイドの既読キー (画面別・言語別)
+ * @param {string} _page 画面名 (g_currentPage の値)
+ * @returns {string}
+ */
+const getGuideStorageKey = _page => `guideSeen${toCapitalize(_page)}${g_localeObj.val}`;
+
+const isGuideSeen = _page => g_langStorage[getGuideStorageKey(_page)] === true;
+
+/**
+ * ガイドを既読にする (言語設定と同じ保存先。セーフモード・Data Save OFFの影響を受けない)
+ * @param {string} _page
+ */
+const markGuideSeen = _page => {
+	g_langStorage[getGuideStorageKey(_page)] = true;
+	try {
+		localStorage.setItem(`danoni-locale`, JSON.stringify(g_langStorage));
+	} catch (e) {
+		console.warn(`Could not save guide completion:`, e);
+	}
+};
+
+/** ガイドの対象指定 (ID または ID配列) を、有効なID配列へ変換 */
+const toGuideIds = _ids => [_ids].flat().filter(id => id !== undefined);
+
+const isGuideStepUsable = _step => {
+	const ids = toGuideIds(_step.getId());
+	return ids.length > 0 && ids.every(id => isGuideTargetUsable(id));
+};
+
+/**
+ * 対象 (複数の場合は全体を囲む矩形) の位置・大きさを divRoot 内の座標で取得
+ * @param {string|string[]} _ids
+ * @returns {{ x: number, y: number, w: number, h: number }}
+ */
+const getGuideRect = _ids => {
+	const rects = toGuideIds(_ids).map(id => getRectInRoot(document.getElementById(id)));
+	const [x, y] = [Math.min(...rects.map(r => r.x)), Math.min(...rects.map(r => r.y))];
+	return {
+		x, y,
+		w: Math.max(...rects.map(r => r.x + r.w)) - x,
+		h: Math.max(...rects.map(r => r.y + r.h)) - y,
+	};
+};
+
+/**
  * 初回ガイドのステップ定義
  * - getId: 指す設定名ラベルのid (使えない場合はそのステップを飛ばす)
  * - getMsg: 説明文
  */
-const g_guideSteps = [
-	{ getId: () => `lblDifficulty`, getMsg: () => g_msgObj.guideDifficulty },
-	{
-		// Scrollパターンがあるキーでは Scroll、それ以外は Reverse を指す
-		getId: () => isGuideTargetUsable(`lblScroll`) ? `lblScroll` : `lblReverse`,
-		getMsg: () => isGuideTargetUsable(`lblScroll`) ? g_msgObj.guideScroll : g_msgObj.guideReverse,
-	},
-	{ getId: () => `lblAdjustment`, getMsg: () => g_msgObj.guideAdjustment },
-	{ getId: () => `btnKeyConfig`, getMsg: () => g_msgObj.guideKeyConfig },
-	{
-		// 詳細ヘルプを持つラベルのうち、使えるものを指す
-		getId: () => [`lblMotion`, `lblShuffle`, `lblGauge`].find(id => isGuideTargetUsable(id)),
-		getMsg: () => g_msgObj.guideLabels,
-	},
-	{ getId: () => `btnPlay`, getMsg: () => g_msgObj.guidePlay },
-];
+const g_guideStepsByPage = {
+	option: [
+		{ getId: () => `lblDifficulty`, getMsg: () => g_msgObj.guideDifficulty },
+		{
+			// Scrollパターンがあるキーでは Scroll、それ以外は Reverse を指す
+			getId: () => isGuideTargetUsable(`lblScroll`) ? `lblScroll` : `lblReverse`,
+			getMsg: () => isGuideTargetUsable(`lblScroll`) ? g_msgObj.guideScroll : g_msgObj.guideReverse,
+		},
+		{ getId: () => `lblAdjustment`, getMsg: () => g_msgObj.guideAdjustment },
+		{ getId: () => `btnKeyConfig`, getMsg: () => g_msgObj.guideKeyConfig },
+		{
+			// 詳細ヘルプを持つラベルのうち、使えるものを指す
+			getId: () => [`lblMotion`, `lblShuffle`, `lblGauge`].find(id => isGuideTargetUsable(id)),
+			getMsg: () => g_msgObj.guideLabels,
+		},
+		{ getId: () => `btnPlay`, getMsg: () => g_msgObj.guidePlay },
+		{ getId: () => `btnGuide`, getMsg: () => g_msgObj.guideReview },
+	],
+	keyConfig: [
+		// 画面全体: キーモードの見た目と対応キー (keyconSprite)
+		{ getId: () => `keyconSprite`, getMsg: () => g_msgObj.guideKcRegion },
+		// キー割り当て (先頭レーンの主キー・代替キー)
+		{
+			getId: () => {
+				const j = g_keycons.cursorNumList[0] ?? 0;
+				return [`keycon${j}_0`, `keycon${j}_1`].filter(id => document.getElementById(id) !== null);
+			},
+			getMsg: () => g_msgObj.guideKcAssign,
+		},
+		{ getId: () => `btnReset`, getMsg: () => g_msgObj.guideKcReset },
+		{ getId: () => `btnKbPreview`, getMsg: () => g_msgObj.guideKcPreview },
+		{
+			getId: () => [`btnPtnChangeLL`, `btnPtnChangeL`, `lblPattern`, `btnPtnChangeR`, `btnPtnChangeRR`],
+			getMsg: () => g_msgObj.guideKcPattern,
+		},
+		{ getId: () => [`scMsg`, `scTitleBack`, `scRetry`, `scPause`], getMsg: () => g_msgObj.guideKcShortcut },
+		{ getId: () => `btnPlay`, getMsg: () => g_msgObj.guidePlay },
+		{ getId: () => `btnGuide`, getMsg: () => g_msgObj.guideReview },
+	],
+};
 
 /**
- * 設定画面の初回ガイドを開く
+ * ガイドを開く
  */
-const openSettingsGuide = () => {
+const openGuide = _page => {
 	const divRoot = document.getElementById(`divRoot`);
 	if (divRoot === null || document.getElementById(`settingsGuide`) !== null) return;
 
-	const steps = g_guideSteps.filter(step => isGuideTargetUsable(step.getId()));
+	const steps = (g_guideStepsByPage[_page] ?? []).filter(isGuideStepUsable);
 	if (steps.length === 0) return;
 
 	const prevPage = g_currentPage;
@@ -2434,28 +2503,21 @@ const openSettingsGuide = () => {
 	const tail = document.createElement(`div`);
 	popup.append(msgDiv, row, tail);
 
-	/** 初回ガイドを閉じ、元の画面のショートカットを復帰する */
+	/** ガイドを閉じ、元の画面のショートカットを復帰する */
 	const closeSettingsGuide = () => {
-		// 言語設定と同じ保存先 (セーフモード・Data Save OFFの影響を受けない)
-		g_langStorage[`guideSeen${g_localeObj.val}`] = true;
-		try {
-			localStorage.setItem(`danoni-locale`, JSON.stringify(g_langStorage));
-		} catch (e) {
-			console.warn(`Could not save settings guide completion:`, e);
-		} finally {
-			deleteChildspriteAll(`settingsGuide`);
-			overlay.remove();
-			g_currentPage = prevPage;
-			document.onkeydown = prevKeyDown;
-			document.onkeyup = prevKeyUp;
-			if (prevFocus?.isConnected) prevFocus.focus({ preventScroll: true });
-		}
+		markGuideSeen(_page);
+		deleteChildspriteAll(`settingsGuide`);
+		overlay.remove();
+		g_currentPage = prevPage;
+		document.onkeydown = prevKeyDown;
+		document.onkeyup = prevKeyUp;
+		if (prevFocus?.isConnected) prevFocus.focus({ preventScroll: true });
 	};
 
 	const showStep = idx => {
 		const step = steps[idx];
 		const lastFlg = idx === steps.length - 1;
-		const rect = getRectInRoot(document.getElementById(step.getId()));
+		const rect = getGuideRect(step.getId());
 		const pad = 1;
 		changeStyle(`guideSpot`, {
 			x: rect.x - pad, y: rect.y - pad, w: rect.w + pad * 2, h: rect.h + pad * 2,
@@ -2489,12 +2551,16 @@ const openSettingsGuide = () => {
 		const popH = popup.offsetHeight;
 		const gap = pad + 12;
 		const belowFlg = rect.y + rect.h + gap + popH <= g_sHeight - 10;
+		const aboveFlg = rect.y - gap - popH >= 10;
 		const popX = Math.min(Math.max(rect.x - 10, 10), g_sWidth - popW - 10);
 		popup.style.left = wUnit(popX);
-		popup.style.top = wUnit(belowFlg ? rect.y + rect.h + gap : rect.y - gap - popH);
+		// 上下どちらにも収まらない大きい対象は、画面下部に置く (先端は出さない)
+		popup.style.top = wUnit(belowFlg ? rect.y + rect.h + gap
+			: aboveFlg ? rect.y - gap - popH : g_sHeight - popH - 10);
 
 		Object.assign(tail.style, {
 			position: `absolute`, width: wUnit(12), height: wUnit(12), background: popBg,
+			display: belowFlg || aboveFlg ? `` : C_DIS_NONE,
 			transform: `rotate(45deg)`, top: belowFlg ? wUnit(-6) : ``, bottom: belowFlg ? `` : wUnit(-6),
 			left: wUnit(Math.min(Math.max(rect.x + rect.w / 2 - popX - 6, 12), popW - 24)),
 		});
