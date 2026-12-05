@@ -5327,7 +5327,8 @@ const g_lang_msgObj = {
         guideKcReset: `現在のキーパターンの割り当てを、\n初期状態に戻します。`,
         guideKcPreview: `キーボード上で、割り当てキーを確認できます。\n表示中はKeyLock状態になります。\n「Group Color」でレーンの色分け表示に\n切り替えられます。`,
         guideKcPattern: `キー配置のパターンを切り替えます。\n「<|」「|>」は、移動方向にある次の異なるキーモードのグループに切り替えます。\n「Self」は、保存済みの自分用の割り当てです。`,
-        guideKcShortcut: `プレイ中のタイトルバック・リトライ・ポーズのキーです。\nクリックして、割り当てたいキーを押すと変更できます。\nmacOSでクリックして変更できるのはリトライとポーズのみです。タイトルバックはShift＋リトライキーです。`,
+        guideKcShortcut: `プレイ中のタイトルバック・リトライ・ポーズのキーです。\nクリックして、割り当てたいキーを押すと変更できます。` +
+            (g_isMac ? `\nmacOSでクリックして変更できるのはリトライとポーズのみです。タイトルバックはShift＋リトライキーです。` : ``),
         guideReview: `再度確認したい場合は、「Guide」を押してください。`,
 
         difficulty: `譜面を選択します。`,
@@ -5536,7 +5537,8 @@ const g_lang_msgObj = {
         guideKcReset: `Resets the key assignments of the current key pattern to their initial state.`,
         guideKcPreview: `Shows the assigned keys on a keyboard layout.\nKeyLock is turned on while it is displayed.\n"Group Color" switches to a per-lane color display.`,
         guideKcPattern: `Switches the key layout pattern.\n"<|" and "|>" jump to the next different keymode group in the chosen direction.\n"Self" is your own saved assignment.`,
-        guideKcShortcut: `These are the keys for returning to the title, retrying and pausing during play.\nClick one, then press the key you want to assign.\nOn macOS, only Retry and Pause can be changed by clicking. To return to the title, press Shift + the Retry key.`,
+        guideKcShortcut: `These are the keys for returning to the title, retrying and pausing during play.\nClick one, then press the key you want to assign.` +
+            (g_isMac ? `\nOn macOS, only Retry and Pause can be changed by clicking. To return to the title, press Shift + the Retry key.` : ``),
         guideReview: `If you want to check again, press "Guide".`,
 
         difficulty: `Select a chart.`,
