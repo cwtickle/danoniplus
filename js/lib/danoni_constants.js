@@ -646,10 +646,10 @@ const updateWindowSiz = () => {
             x: g_btnX(), y: g_sHeight - 50, w: g_btnWidth(1 / 4), h: 20,
         },
         kcMsg: {
-            x: g_btnX(), y: g_sHeight - 35, w: g_btnWidth(), h: 20, siz: g_limitObj.mainSiz,
+            x: g_btnX() + 50, y: g_sHeight - 35, w: g_btnWidth() - 50, h: 20, siz: g_limitObj.mainSiz,
         },
         kcMsg2: {
-            x: g_btnX(), y: g_sHeight - 20, w: g_btnWidth(), h: 20, siz: g_limitObj.mainSiz,
+            x: g_btnX() + 50, y: g_sHeight - 20, w: g_btnWidth() - 50, h: 20, siz: g_limitObj.mainSiz,
         },
         kcDesc: {
             x: g_btnX() + 50, y: 68, w: g_btnWidth() - 100, h: 20,
@@ -682,6 +682,9 @@ const updateWindowSiz = () => {
         btnKcKeyLock: {
             x: g_btnX() + Math.floor((g_btnWidth() - 80) / 2) - 90, y: 3, w: 80, h: 18, siz: 11,
             title: g_msgObj.keyLock,
+        },
+        btnKcGuide: {
+            x: g_btnX(), y: g_sHeight - 30, w: 50, h: 30, siz: 14,
         },
 
         btnKcBack: {
@@ -5218,7 +5221,7 @@ const g_lang_lblNameObj = {
         kcShortcutDesc1: `Return to title: {0}`,
         kcShortcutDesc2: `Retry the game: {1}`,
         kcShortcutDesc3: `Pause: {2}`,
-        transKeyDesc: `Key config, Color type, etc. are not saved for alternate keymode`,
+        transKeyDesc: `Key config, Color type, etc. aren't saved for alternate keymode`,
         colorTypeDesc: `With the current ColorType setting, color change (Display:Color) will be automatically turned OFF.`,
         sdShortcutDesc: `When "Hidden+" or "Sudden+" select, "pageUp" cover up / "pageDown" cover down`,
         displayPreviewDesc: `If you drag the judgment character section or shortcut display, it will be adjusted to that position.`,
@@ -5319,6 +5322,14 @@ const g_lang_msgObj = {
         guideLabels: `設定名（Motion、Shuffle など）をクリックすると、\nその設定の詳細説明が開きます。`,
         guideKeyConfig: `KeyConfigでプレイするキーモードの見た目や\n対応キーを確認できます。`,
         guidePlay: `Playボタンでゲームを開始します！`,
+        guideKcRegion: `ここに、選択中のキーモードの見た目と、\n各レーンに対応するキーが表示されます。\n矢印をクリックで色グループ、\n上の数字でシャッフルグループを変更できます。`,
+        guideKcAssign: `キー名をクリックして選び、割り当てたいキーを押すと変更できます。下段は代替キーです。\n「KeyLock」中は割り当てできません。\nEscで設定画面へ戻れます。`,
+        guideKcReset: `現在のキーパターンの割り当てを、\n初期状態に戻します。`,
+        guideKcPreview: `キーボード上で、割り当てキーを確認できます。\n表示中はKeyLock状態になります。\n「Group Color」でレーンの色分け表示に\n切り替えられます。`,
+        guideKcPattern: `キー配置のパターンを切り替えます。\n「<|」「|>」は、移動方向にある次の異なるキーモードのグループに切り替えます。\n「Self」は、保存済みの自分用の割り当てです。`,
+        guideKcShortcut: `プレイ中のタイトルバック・リトライ・ポーズのキーです。\nクリックして、割り当てたいキーを押すと変更できます。` +
+            (g_isMac ? `\nmacOSでクリックして変更できるのはリトライとポーズのみです。タイトルバックはShift＋リトライキーです。` : ``),
+        guideReview: `再度確認したい場合は、「Guide」を押してください。`,
 
         difficulty: `譜面を選択します。`,
         speed: `矢印の流れる速度を設定します。\n外側のボタンは1x単位、内側は0.25x単位で変更できます。`,
@@ -5521,6 +5532,14 @@ const g_lang_msgObj = {
         guideLabels: `Click a setting name (Motion, Shuffle, etc.) to open a detailed explanation.`,
         guideKeyConfig: `The KeyConfig allows you to check the appearance and key assignments of the keymode you are playing.`,
         guidePlay: `Press the Play button to start the game!`,
+        guideKcRegion: `This area shows the appearance of the selected keymode\nand the key assigned to each lane.\nClick an arrow to change its color group, or the number above it to change its shuffle group.`,
+        guideKcAssign: `Click a key name to select it, then press the key you want to assign.\nThe lower row is for alternate keys. Assignment is disabled while "KeyLock" is on.\nPress Esc to return to the settings screen.`,
+        guideKcReset: `Resets the key assignments of the current key pattern to their initial state.`,
+        guideKcPreview: `Shows the assigned keys on a keyboard layout.\nKeyLock is turned on while it is displayed.\n"Group Color" switches to a per-lane color display.`,
+        guideKcPattern: `Switches the key layout pattern.\n"<|" and "|>" jump to the next different keymode group in the chosen direction.\n"Self" is your own saved assignment.`,
+        guideKcShortcut: `These are the keys for returning to the title, retrying and pausing during play.\nClick one, then press the key you want to assign.` +
+            (g_isMac ? `\nOn macOS, only Retry and Pause can be changed by clicking. To return to the title, press Shift + the Retry key.` : ``),
+        guideReview: `If you want to check again, press "Guide".`,
 
         difficulty: `Select a chart.`,
         speed: `Set the speed of the sequences.\nThe outer button can be changed in 1x increments and the inner button in 0.25x increments.`,

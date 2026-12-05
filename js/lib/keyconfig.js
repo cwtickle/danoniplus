@@ -764,7 +764,7 @@ const keyConfigInit = (_kcType = g_kcType, _initFlg = false) => {
 		lnkColorType.textContent = `${getStgDetailName(g_colorType)}${g_localStorage.colorType === g_colorType ? ' *' : ''}`;
 		kcMsg2.textContent = (isDefault || !g_headerObj.colorUse) ? `` : g_lblNameObj.colorTypeDesc;
 		kcMsg2.style.top = wUnit(hasVal(g_keyObj[`transKey${keyCtrlPtn}`]) ? g_lblPosObj.kcMsg2.y : g_lblPosObj.kcMsg.y);
-		kcMsg2.style.fontSize = wUnit(getFontSize2(kcMsg2.textContent, g_btnWidth()));
+		kcMsg2.style.fontSize = wUnit(getFontSize2(kcMsg2.textContent, g_btnWidth() - 50));
 		if (_reloadFlg) {
 			colorPickSprite.style.display = isDefault ? C_DIS_NONE : C_DIS_INHERIT;
 			g_keycons.colorCursorNum = g_keycons.colorCursorNum % Math.ceil(g_dfColorObj.setColorInit.length / g_limitObj.kcColorPickerNum);
@@ -1030,6 +1030,10 @@ const keyConfigInit = (_kcType = g_kcType, _initFlg = false) => {
 			toggleKcDesc();
 		}, g_lblPosObj.btnKcKeyLock, g_cssObj.button_Mini),
 
+		// ガイド
+		createCss2Button(`btnGuide`, g_lblNameObj.b_guide, () => openGuide(`keyConfig`),
+			g_lblPosObj.btnKcGuide, g_cssObj.button_Setting),
+
 		// プレイ開始
 		makePlayButton(() => loadMusic())
 	);
@@ -1048,7 +1052,7 @@ const keyConfigInit = (_kcType = g_kcType, _initFlg = false) => {
 	}
 
 	// キーボード押下時処理
-	setShortcutEvent(g_currentPage, (kbCode) => {
+	const assignKey = kbCode => {
 		const C_KEY_ESCAPE = 27;
 		const C_KEY_IME = 229;
 		const keyCdObj = document.getElementById(`keycon${g_currentj}_${g_currentk}`);
@@ -1121,7 +1125,19 @@ const keyConfigInit = (_kcType = g_kcType, _initFlg = false) => {
 		} else {
 			changeConfigCursor();
 		}
-	});
+	};
+
+	// ガイドが復帰できるよう、待ち時間中もこの描画のハンドラーを保持する
+	createScTextCommon(`keyConfig`);
+	const shortcutDelay = g_btnWaitFrame.keyConfig.s_frame * 1000 / g_fps;
+	const blockKeyDown = document.onkeydown;
+	let shortcutsReady = shortcutDelay === 0;
+	document.onkeydown = evt => shortcutsReady
+		? commonKeyDown(evt, `keyConfig`, assignKey)
+		: blockKeyDown(evt);
+	if (!shortcutsReady) {
+		g_timerHandler.setTimeout(() => { shortcutsReady = true; }, shortcutDelay);
+	}
 
 	// 戻るボタンのショートカットキー表示
 	multiAppend(btnBack,
@@ -1137,6 +1153,16 @@ const keyConfigInit = (_kcType = g_kcType, _initFlg = false) => {
 	safeExecuteCustomHooks(`g_skinJsObj.keyconfig`, g_skinJsObj.keyconfig);
 	document.onkeyup = evt => commonKeyUp(evt);
 	document.oncontextmenu = () => false;
+
+	// 初回ガイド (設定画面から来たときのみ。キー操作の有効化待ちの後に表示)
+	// 画面内の再描画 (パターン変更など) では _initFlg が false のため表示されない
+	if (_initFlg && !isGuideSeen(`keyConfig`)) {
+		g_timerHandler.setTimeout(() => {
+			if (g_currentPage === `keyConfig` && !isGuideSeen(`keyConfig`)) {
+				openGuide(`keyConfig`);
+			}
+		}, shortcutDelay + 50);
+	}
 };
 
 /**
