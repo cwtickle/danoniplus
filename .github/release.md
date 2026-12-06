@@ -45,7 +45,7 @@ R11 [→ R21 → R22] → R12 (サポート版 → 最新版) → 英語版 Chan
 | R12 | Release changelog (wiki)<br>(`release-changelog.yml`) | **[manual]** | ○ | ○ | 公開済みの Release から Changelog を作り、4 つの Wiki へ反映する。あわせて SecurityPolicy の Latest Version を更新する。新メジャーのときは `end_of_support` で R23 を続けて実行する |
 | R13 | Release UpdateInfo (wiki)<br>(`release-updateinfo.yml`) | **[manual]** | ○ | − | UpdateInfo を 4 つの Wiki へ反映する (マイナーが上がったときだけ変更される)。R12 の反映と、英語版 Changelog の手直しのあとに実行する |
 | R21 | Migrate release notes to support branch<br>(`mig-release-notes-to-support.yml`) | **[manual]** | 新メジャーのみ | − | 旧メジャーの全 Release 本文の `master` / `Changelog-latest` 参照を `support/vXX` / `Changelog-vXX` へ書き換える (3-4 参照) |
-| R22 | Migrate wiki changelog links to support branch<br>(`mig-wiki-changelog-links.yml`) | **[manual]** | 新メジャーのみ | − | `Changelog-latest` を `Changelog-vXX` としてアーカイブし、Wiki 全ページ (3 リポジトリ) の `Changelog-latest` リンクを `Changelog-vXX` へ置換する。続けて、新メジャー用の空の `Changelog-latest` を作り直す (3-4 参照。R12 の前に実行) |
+| R22 | Migrate wiki changelog links to support branch<br>(`mig-wiki-changelog-links.yml`) | **[manual]** | 新メジャーのみ | − | `Changelog-latest` を `Changelog-vXX` としてアーカイブし、Wiki 全ページ (3 リポジトリ) の `Changelog-latest` リンクを `Changelog-vXX` へ置換する。続けて、新メジャー用の空の `Changelog-latest` を作り直し、MigrationGuide (4 つの Wiki) へ「`## ⭐ vXX -> vNN`」の節を追加する (3-4 参照。R12 の前に実行) |
 | R23 | End of support<br>(`release-end-of-support.yml`) | R12 から連動 / **[manual]** | 新メジャーのみ | − | 終了するメジャーの終了処理を一括で行う (3-4 参照) |
 | R31 | Add deprecated version bug (wiki)<br>(`release-deprecated-bugs.yml`) | **[manual]** | 随時 | 随時 | 終了済みバージョンに及ぶ不具合を DeprecatedVersionBugs (4 つの Wiki) へ追加する |
 

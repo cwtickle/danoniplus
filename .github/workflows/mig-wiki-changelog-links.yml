@@ -172,6 +172,19 @@ jobs:
       - name: Archive latest → vXX (danoniplus)
         run: ./archive.sh wiki-gh-main "Changelog-latest.md" "Changelog-${MAJOR}.md"
 
+      - name: Add Migration Guide entry (danoniplus)
+        run: |
+          set -euo pipefail
+          add() { # <wiki dir> <relative file> <lang>
+            node "$GITHUB_WORKSPACE/.github/scripts/update-wiki-migration-guide.mjs" \
+              --file "$1/$2" --from "${MAJOR}" --to "${NEXT_MAJOR}" --lang "$3"
+            # 変更があったときだけコミット対象に加える (再実行時に空コミットで失敗しないため)
+            if ! git -C "$1" diff --quiet -- "$2"; then
+              echo "$2" >> "/tmp/new_files_$1.txt"
+            fi
+          }
+          add wiki-gh-main MigrationGuide.md ja
+
       - name: Commit & push GitHub wiki (danoniplus)
         if: ${{ inputs.dry_run == false }}
         working-directory: wiki-gh-main
@@ -199,6 +212,19 @@ jobs:
 
       - name: Archive latest → vXX (danoniplus-docs)
         run: ./archive.sh wiki-gh-docs "Changelog-latest.md" "Changelog-${MAJOR}.md"
+
+      - name: Add Migration Guide entry (danoniplus-docs)
+        run: |
+          set -euo pipefail
+          add() { # <wiki dir> <relative file> <lang>
+            node "$GITHUB_WORKSPACE/.github/scripts/update-wiki-migration-guide.mjs" \
+              --file "$1/$2" --from "${MAJOR}" --to "${NEXT_MAJOR}" --lang "$3"
+            # 変更があったときだけコミット対象に加える (再実行時に空コミットで失敗しないため)
+            if ! git -C "$1" diff --quiet -- "$2"; then
+              echo "$2" >> "/tmp/new_files_$1.txt"
+            fi
+          }
+          add wiki-gh-docs MigrationGuide.md en
 
       - name: Commit & push GitHub wiki (danoniplus-docs)
         if: ${{ inputs.dry_run == false }}
@@ -229,6 +255,20 @@ jobs:
         run: |
           ./archive.sh wiki-gitlab "Ja/Changelog-latest.md" "Ja/Changelog-${MAJOR}.md"
           ./archive.sh wiki-gitlab "En/Changelog-latest.md" "En/Changelog-${MAJOR}.md"
+
+      - name: Add Migration Guide entry (danonicw, Ja + En)
+        run: |
+          set -euo pipefail
+          add() { # <wiki dir> <relative file> <lang>
+            node "$GITHUB_WORKSPACE/.github/scripts/update-wiki-migration-guide.mjs" \
+              --file "$1/$2" --from "${MAJOR}" --to "${NEXT_MAJOR}" --lang "$3"
+            # 変更があったときだけコミット対象に加える (再実行時に空コミットで失敗しないため)
+            if ! git -C "$1" diff --quiet -- "$2"; then
+              echo "$2" >> "/tmp/new_files_$1.txt"
+            fi
+          }
+          add wiki-gitlab Ja/MigrationGuide.md ja
+          add wiki-gitlab En/MigrationGuide.md en
 
       - name: Commit & push GitLab wiki (danonicw)
         if: ${{ inputs.dry_run == false }}
