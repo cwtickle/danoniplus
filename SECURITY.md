@@ -1,5 +1,7 @@
 **[English](https://github.com/cwtickle/danoniplus-docs/wiki/SecurityPolicy) | Japanese**
 
+| [< 更新を終了したバージョンの不具合情報](https://github.com/cwtickle/danoniplus/wiki/DeprecatedVersionBugs) | **Security Policy** | [リリース情報の構造 >](https://github.com/cwtickle/danoniplus/wiki/AboutReleaseInfo) |
+
 # Security Policy
 
 ## Supported Versions / サポートバージョン
@@ -87,3 +89,5 @@
   [アップグレードガイド](https://github.com/cwtickle/danoniplus/wiki/MigrationGuide)、[本体のバージョンアップ](https://github.com/cwtickle/danoniplus/wiki/HowToUpdate)を参照して、  
   本体の更新を検討してください。
 - 更新を終了したバージョンの不具合情報は、[Wiki にてまとめています](https://github.com/cwtickle/danoniplus/wiki/DeprecatedVersionBugs)。
+
+| [< 更新を終了したバージョンの不具合情報](https://github.com/cwtickle/danoniplus/wiki/DeprecatedVersionBugs) | **Security Policy** | [リリース情報の構造 >](https://github.com/cwtickle/danoniplus/wiki/AboutReleaseInfo) |
