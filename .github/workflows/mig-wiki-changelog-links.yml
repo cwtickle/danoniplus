@@ -180,6 +180,9 @@ jobs:
               --file "$1/$2" --from "${MAJOR}" --to "${NEXT_MAJOR}" --lang "$3"
             # 変更があったときだけコミット対象に加える (再実行時に空コミットで失敗しないため)
             if ! git -C "$1" diff --quiet -- "$2"; then
+              # dry_run でも内容を確認できるよう、変更があるガイドだけ差分を出す
+              echo "=== 変更: $1/$2 ==="
+              git -C "$1" --no-pager diff --no-color -- "$2"
               echo "$2" >> "/tmp/new_files_$1.txt"
             fi
           }
@@ -221,6 +224,9 @@ jobs:
               --file "$1/$2" --from "${MAJOR}" --to "${NEXT_MAJOR}" --lang "$3"
             # 変更があったときだけコミット対象に加える (再実行時に空コミットで失敗しないため)
             if ! git -C "$1" diff --quiet -- "$2"; then
+              # dry_run でも内容を確認できるよう、変更があるガイドだけ差分を出す
+              echo "=== 変更: $1/$2 ==="
+              git -C "$1" --no-pager diff --no-color -- "$2"
               echo "$2" >> "/tmp/new_files_$1.txt"
             fi
           }
@@ -264,6 +270,9 @@ jobs:
               --file "$1/$2" --from "${MAJOR}" --to "${NEXT_MAJOR}" --lang "$3"
             # 変更があったときだけコミット対象に加える (再実行時に空コミットで失敗しないため)
             if ! git -C "$1" diff --quiet -- "$2"; then
+              # dry_run でも内容を確認できるよう、変更があるガイドだけ差分を出す
+              echo "=== 変更: $1/$2 ==="
+              git -C "$1" --no-pager diff --no-color -- "$2"
               echo "$2" >> "/tmp/new_files_$1.txt"
             fi
           }
