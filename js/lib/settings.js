@@ -2384,6 +2384,7 @@ const isLongHelp = _msg =>
  * - shuffle   : 選択中のキーのシャッフルグループを使い、元レーンの流れ込み先を表示する
  * - frzUse    : サンプルでフリーズアローを使用するかどうか
  * - btnUse	   : 選択肢ボタン列を出すかどうか (Typeがある場合は2列目に追加する)
+ * - speedBtn   : 速度の加減速ボタンを出すかどうか (Speedのみ。↑↓キーでも速度を変更する)
  * - sub       : 派生する設定 (Typeなど)。選択肢の列を2列目に追加する
  * - mustMain  : 派生設定を選択した場合、メイン設定をOFF/Default以外にする
  * - keyLabel  : 対応するキーの表示（実際のキー限定）
@@ -2391,7 +2392,7 @@ const isLongHelp = _msg =>
  * - withRing  : リングノートがある譜面では、矢印のプレビューにリングも重ねて表示する
  */
 const g_helpPreviewDefs = {
-	speed: { sub: `speedChange`, btnUse: false },
+	speed: { sub: `speedChange`, btnUse: false, speedBtn: true },
 	motion: { withRing: true },
 	scroll: { currentKey: true, sub: `reverse` },
 	reverse: { currentKey: true },
@@ -3349,6 +3350,31 @@ const makeHelpPreview = (_parent, _key, _top, _height) => {
 		activeCol = _dir > 0 ? 1 : 0;
 		markChips();
 	};
+
+	// 速度の加減速ボタン (Speedのみ。設定画面側の内側ボタンと同じ刻みで変更し、プレビューへ即時反映する)
+	if (def.speedBtn === true && document.getElementById(`lnkSpeed`) !== null && !isRingOnlyScore()) {
+		const unitName = ` ${g_lblNameObj.multi}`;
+		const getSpeedName = () => `${getStgDetailName(g_stateObj.speed)}${unitName}`;
+		const changeSpeed = _dir => {
+			autoCnt = -g_limitObj.helpPreviewAutoFrames;
+			setSetting(g_settings.speedTerms[1] * _dir, `speed`, {
+				func: () => calculateTotalSpeed(), unitName, roundNum: 5,
+			});
+			document.getElementById(`lblPvSpeed`).textContent = getSpeedName();
+			applyOption(selected);
+		};
+		multiAppend(colMain,
+			createDivCss2Label(`lblPvSpeed`, getSpeedName(), { x: 0, y: 0, w: colW, h: 22, siz: 14 }),
+			createCss2Button(`btnPvSpeedUp`, `Speed +`, () => changeSpeed(1), {
+				x: 0, y: 26, w: colW, h: 26, siz: 13,
+			}, g_cssObj.button_Default),
+			createCss2Button(`btnPvSpeedDown`, `Speed -`, () => changeSpeed(-1), {
+				x: 0, y: 56, w: colW, h: 26, siz: 13,
+			}, g_cssObj.button_Default),
+		);
+		// 上キー: 加速、下キー: 減速
+		g_helpPreviewMove = _dir => changeSpeed(-_dir);
+	}
 
 	// 初期表示: 現在値
 	const current = g_stateObj[_key];
