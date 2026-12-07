@@ -1765,8 +1765,6 @@ const createOptionWindow = _sprite => {
 
 	// 速度のサブ設定: プレイ中の速度変更 (縦位置: 1)
 	if (g_headerObj.speedChangeUse) {
-		const getSpeedChangeName = () =>
-			`${g_lblNameObj.speedChange}:` + g_stateObj.speedChange;
 		g_settings.speedChangeNum = Math.max(g_settings.speedChanges.indexOf(g_stateObj.speedChange), 0);
 		g_stateObj.speedChange = g_settings.speedChanges[g_settings.speedChangeNum];
 
@@ -1775,18 +1773,25 @@ const createOptionWindow = _sprite => {
 			g_settings.speedChangeNum = (g_settings.speedChangeNum + _num + list.length) % list.length;
 			g_stateObj.speedChange = list[g_settings.speedChangeNum];
 			const btn = document.getElementById(`lnkSpeedChange`);
-			btn.textContent = getSpeedChangeName();
+			btn.textContent = g_stateObj.speedChange;
 			btn.classList.remove(g_cssObj.button_RevON, g_cssObj.button_RevOFF);
 			btn.classList.add(g_cssObj[`button_Rev${boolToSwitch(g_stateObj.speedChange !== C_FLG_OFF)}`]);
 			if (document.getElementById(`settingSumSprite`) !== null) {
 				updateSettingSummary();
 			}
 		};
-		const buttonWidth = 110;
-		spriteList.speedChange.appendChild(
-			createCss2Button(`lnkSpeedChange`, getSpeedChangeName(), () => setSpeedChange(1), {
-				x: g_limitObj.setLblLeft + g_limitObj.setLblWidth + g_limitObj.setMiniWidth - buttonWidth,
-				y: 0, w: buttonWidth, h: g_limitObj.setLblHeight,
+		// ラベルとON/OFFボタンのみを、設定行の右端に寄せて配置する
+		// (難易度行の補足表示やカスタマイズ作品の表示と重なりにくくするため)
+		const buttonWidth = 50;
+		const labelWidth = 100;
+		const rightEdge = g_limitObj.setLblLeft + g_limitObj.setLblWidth + g_limitObj.setMiniWidth;
+		multiAppend(spriteList.speedChange,
+			createDivCss2Label(`lblSpeedChange`, g_lblNameObj.speedChange, {
+				x: rightEdge - buttonWidth - labelWidth - 5, y: 0, w: labelWidth, h: g_limitObj.setLblHeight,
+				siz: g_limitObj.difSelectorSiz, align: C_ALIGN_RIGHT, title: g_msgObj.speedChange ?? ``,
+			}),
+			createCss2Button(`lnkSpeedChange`, g_stateObj.speedChange, () => setSpeedChange(1), {
+				x: rightEdge - buttonWidth, y: 0, w: buttonWidth, h: g_limitObj.setLblHeight,
 				siz: g_limitObj.difSelectorSiz, borderStyle: `solid`,
 				title: g_msgObj.speedChange ?? ``,
 				cxtFunc: () => setSpeedChange(-1),
