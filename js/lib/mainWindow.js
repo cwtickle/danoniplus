@@ -582,7 +582,7 @@ const mainInit = () => {
 		// 現在の倍速を一時表示
 		deleteDiv(divRoot, `lblSpeedChange`);
 		divRoot.appendChild(createDivCss2Label(`lblSpeedChange`, `Speed: ${nextSpd.toFixed(2)}x`, {
-			x: g_workObj.playingX, y: g_sHeight - 40, w: g_sWidth, h: 20, siz: 16, align: C_ALIGN_CENTER, pointerEvents: C_DIS_NONE,
+			x: g_workObj.playingX, y: g_sHeight - 60, w: g_sWidth, h: 20, siz: 16, align: C_ALIGN_CENTER, pointerEvents: C_DIS_NONE,
 		}));
 		clearTimeout(g_workObj.speedChangeLblTimer);
 		g_workObj.speedChangeLblTimer = setTimeout(() => deleteDiv(divRoot, `lblSpeedChange`), 1500);

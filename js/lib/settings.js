@@ -1763,7 +1763,7 @@ const createOptionWindow = _sprite => {
 		unitName: ` ${g_lblNameObj.multi}`, addRFunc: () => calculateTotalSpeed(),
 	});
 
-	// 速度のサブ設定: プレイ中の速度変更 (縦位置: 1)
+	// 速度のサブ設定: プレイ中の速度変更 (縦位置: 2)
 	if (g_headerObj.speedChangeUse) {
 		g_settings.speedChangeNum = Math.max(g_settings.speedChanges.indexOf(g_stateObj.speedChange), 0);
 		g_stateObj.speedChange = g_settings.speedChanges[g_settings.speedChangeNum];
@@ -1772,29 +1772,22 @@ const createOptionWindow = _sprite => {
 			const list = g_settings.speedChanges;
 			g_settings.speedChangeNum = (g_settings.speedChangeNum + _num + list.length) % list.length;
 			g_stateObj.speedChange = list[g_settings.speedChangeNum];
-			const btn = document.getElementById(`lnkSpeedChange`);
+			const btn = document.getElementById(`btnSpeedChange`);
 			btn.textContent = g_stateObj.speedChange;
 			btn.classList.remove(g_cssObj.button_RevON, g_cssObj.button_RevOFF);
 			btn.classList.add(g_cssObj[`button_Rev${boolToSwitch(g_stateObj.speedChange !== C_FLG_OFF)}`]);
 			if (document.getElementById(`settingSumSprite`) !== null) {
 				updateSettingSummary();
 			}
+			createScText(btn, `SpeedChange`, { x: -32, y: 0, targetLabel: `btnSpeedChange` });
 		};
-		// ラベルとON/OFFボタンのみを、設定行の右端に寄せて配置する
-		// (難易度行の補足表示やカスタマイズ作品の表示と重なりにくくするため)
-		const buttonWidth = 50;
-		const labelWidth = 100;
-		const rightEdge = g_limitObj.setLblLeft + g_limitObj.setLblWidth + g_limitObj.setMiniWidth;
+		// ラベルとON/OFFボタンのみを、設定行の左端に寄せて配置する
 		multiAppend(spriteList.speedChange,
 			createDivCss2Label(`lblSpeedChange`, g_lblNameObj.speedChange, {
-				x: rightEdge - buttonWidth - labelWidth - 5, y: 0, w: labelWidth, h: g_limitObj.setLblHeight,
-				siz: g_limitObj.difSelectorSiz, align: C_ALIGN_RIGHT, title: g_msgObj.speedChange ?? ``,
+				...g_lblPosObj.lblSpeedChange, title: g_msgObj.speedChange ?? ``,
 			}),
-			createCss2Button(`lnkSpeedChange`, g_stateObj.speedChange, () => setSpeedChange(1), {
-				x: rightEdge - buttonWidth, y: 0, w: buttonWidth, h: g_limitObj.setLblHeight,
-				siz: g_limitObj.difSelectorSiz, borderStyle: `solid`,
-				title: g_msgObj.speedChange ?? ``,
-				cxtFunc: () => setSpeedChange(-1),
+			createCss2Button(`btnSpeedChange`, g_stateObj.speedChange, () => setSpeedChange(1), {
+				...g_lblPosObj.btnSpeedChange, cxtFunc: () => setSpeedChange(-1),
 			}, g_cssObj.button_Default, g_cssObj[`button_Rev${boolToSwitch(g_stateObj.speedChange !== C_FLG_OFF)}`])
 		);
 	}
@@ -2388,6 +2381,7 @@ const isLongHelp = _msg =>
  * - currentKey: サンプルキーではなく実際のキーに合わせてマッピングする (StepAreaは実際のキーには非対応)
  * - shuffle   : 選択中のキーのシャッフルグループを使い、元レーンの流れ込み先を表示する
  * - frzUse    : サンプルでフリーズアローを使用するかどうか
+ * - btnUse	   : 選択肢ボタン列を出すかどうか (Typeがある場合は2列目に追加する)
  * - sub       : 派生する設定 (Typeなど)。選択肢の列を2列目に追加する
  * - mustMain  : 派生設定を選択した場合、メイン設定をOFF/Default以外にする
  * - keyLabel  : 対応するキーの表示（実際のキー限定）
@@ -2395,6 +2389,7 @@ const isLongHelp = _msg =>
  * - withRing  : リングノートがある譜面では、矢印のプレビューにリングも重ねて表示する
  */
 const g_helpPreviewDefs = {
+	speed: { sub: `speedChange`, btnUse: false },
 	motion: { withRing: true },
 	scroll: { currentKey: true, sub: `reverse` },
 	reverse: { currentKey: true },
@@ -2451,7 +2446,8 @@ const makeHelpPreview = (_parent, _key, _top, _height) => {
 	const subList = def.sub !== undefined ? g_settings[`${def.sub}s`] : undefined;
 	const subUse = subList !== undefined;
 	const colW = subUse ? 90 : 120;
-	const chipW = subUse ? colW * 2 + 6 : colW;   // 選択肢ボタン列の全体幅 (Typeがある場合は2列) 	
+	// 選択肢ボタン列の全体幅 (Typeがある場合は2列) 
+	const chipW = g_helpPreviewDefs[_key]?.btnUse === false ? 0 : (subUse ? colW * 2 + 6 : colW);
 	const areaW = g_sWidth - 60;
 
 	// レーン定義: Scrollのみ現在選択中のキー・パターンの定義を使用 (他は4レーン固定)
@@ -3287,9 +3283,11 @@ const makeHelpPreview = (_parent, _key, _top, _height) => {
 	};
 	const chips = makeChips(optList, `pvChip`, opt => selectMain(opt));
 	const subChips = subUse ? makeChips(subList, `pvSubChip`, opt => selectSub(opt)) : [];
-	multiAppend(colMain, ...chips);
-	if (subUse) {
-		multiAppend(colSub, ...subChips);
+	if (g_helpPreviewDefs[_key]?.btnUse !== false) {
+		multiAppend(colMain, ...chips);
+		if (subUse) {
+			multiAppend(colSub, ...subChips);
+		}
 	}
 
 	const markChips = () => {
