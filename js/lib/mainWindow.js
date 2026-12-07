@@ -502,6 +502,7 @@ const mainInit = () => {
 
 	// ユーザカスタムイベント(初期)
 	safeExecuteCustomHooks(`g_customJsObj.main`, g_customJsObj.main);
+	const speedChange = g_headerObj.speedChangeUse ? g_stateObj.speedChange : C_FLG_OFF;
 
 	/**
 	 * プレイ中の速度変更の反映
@@ -511,14 +512,14 @@ const mainInit = () => {
 	 * @param {number} _dir 1: 加速, -1: 減速
 	 */
 	const changeUserSpeed = _dir => {
-		if (g_stateObj.speedChange === C_FLG_OFF) {
+		if (speedChange === C_FLG_OFF) {
 			return;
 		}
-		// 下限は初期速度、上限は初期速度の speedChangeMaxRate 倍 (C_MAX_SPEED まで)
+		// 下限は初期速度、上限は初期速度の speedChangeMaxRate 倍
 		const baseSpd = g_stateObj.speed;
 		const nextSpd = Math.min(Math.max(
 			Math.round((baseSpd * g_workObj.userSpeedRate + _dir * g_settings.speedChangeStep) * 100) / 100,
-			baseSpd), baseSpd * g_settings.speedChangeMaxRate, C_MAX_SPEED);
+			baseSpd), Math.max(baseSpd, baseSpd * g_settings.speedChangeMaxRate));
 		const nextRate = nextSpd / baseSpd;
 		if (nextRate === g_workObj.userSpeedRate) {
 			return;
@@ -535,21 +536,32 @@ const mainInit = () => {
 					if (attr === undefined || document.getElementById(objName) === null) {
 						continue;
 					}
-					// 到達までの残り距離 = 速度による分 + Motion/個別加速による分
-					// (Motion/個別加速による残りは速度の影響を受けないため、速度による分のみ換算する)
-					const stepY = C_STEP_Y + g_posObj.reverseStepY * attr.dividePos;
-					const motionRest = attr.boostDir * sumData(g_workObj.motionOnFrames.slice(0, Math.max(attr.boostCnt + 1, 0)));
-					const rescaleY = _y => stepY + ((((_y - stepY) * attr.dir - motionRest) * ratio) + motionRest) * attr.dir;
-					attr.y = rescaleY(attr.y);
-					attr.prevY = rescaleY(attr.prevY);
-					movArrowY.get(attr.movLockFlg)(objName, attr.y);
+					// ヒット中は開始矢印を固定。判定終了後の移動には Motion を適用しない。
+					if (!_frzFlg || attr.isMoving || attr.judgEndFlg) {
+						const stepY = C_STEP_Y + g_posObj.reverseStepY * attr.dividePos;
+						// Motion による残り距離は倍率変更の対象外
+						const motionRest = attr.judgEndFlg ? 0 : attr.dir * attr.boostDir *
+							sumData(g_workObj.motionOnFrames.slice(0, Math.max(attr.boostCnt + 1, 0)));
+						const rescaleY = _y => stepY + motionRest + (_y - stepY - motionRest) * ratio;
+						attr.y = rescaleY(attr.y);
+						attr.prevY = rescaleY(attr.prevY);
+						movArrowY.get(attr.movLockFlg)(objName, attr.y);
+					}
 
 					if (_frzFlg) {
-						// 帯の長さ・位置は、長さから求め直す
 						attr.frzBarLength *= ratio;
-						attr.barY = C_ARW_WIDTH / 2 - attr.frzBarLength * attr.dividePos;
-						attr.btmY = attr.frzBarLength * attr.dir;
-						attr.barStyle.height = wUnit(attr.frzBarLength);
+						const topOffset = attr.hitOffset ?? 0;
+						const barOrigin = C_ARW_WIDTH / 2 + topOffset;
+						if (attr.judgEndFlg) {
+							// 判定終了後は、残り移動距離と表示中の帯の長さが異なる
+							attr.barY = barOrigin + (attr.barY - barOrigin) * ratio;
+							attr.btmY = topOffset + (attr.btmY - topOffset) * ratio;
+							attr.barStyle.height = wUnit(parseFloat(attr.barStyle.height) * ratio);
+						} else {
+							attr.barY = barOrigin - attr.frzBarLength * attr.dividePos;
+							attr.btmY = topOffset + attr.frzBarLength * attr.dir;
+							attr.barStyle.height = wUnit(attr.frzBarLength);
+						}
 						attr.barStyle.top = wUnit(attr.barY);
 						attr.btmRootStyle.top = wUnit(attr.btmY);
 					}
@@ -562,7 +574,10 @@ const mainInit = () => {
 		rescaleAttr(`frz`, frzCnts, g_workObj.judgFrzCnt, true);
 
 		// リングノート
-		rings.forEach(ring => ring.progress = 1 - (1 - ring.progress) * ratio);
+		rings.forEach(ring => {
+			ring.progress = 1 - (1 - ring.progress) * ratio;
+			ring.body.style.transform = `scale(${getRingScale(ring.progress)})`;
+		});
 
 		// 現在の倍速を一時表示
 		deleteDiv(divRoot, `lblSpeedChange`);
@@ -2041,7 +2056,7 @@ const mainInit = () => {
 	 * - プレイ中の速度変更が有効なときのみ。プレイ中はタッチ操作に対応しない
 	 */
 	const showPauseSpeedMenu = () => {
-		if (g_stateObj.speedChange === C_FLG_OFF || document.getElementById(PAUSE_SPEED_ID) !== null) {
+		if (speedChange === C_FLG_OFF || document.getElementById(PAUSE_SPEED_ID) !== null) {
 			return;
 		}
 		const { btnW, btnH, resumeH, gap, totalW, x, y } = getPauseMenuLayout();
@@ -3150,6 +3165,7 @@ const changeHitFrz = (_j, _k, _name, _difFrame = 0) => {
 
 	// 判定位置調整分の補正
 	const hitPos = g_workObj.hitPosition * g_workObj.scrollDir[_j];
+	currentFrz.hitOffset = -hitPos;
 
 	currentFrz.frzBarLength -= (delFrzLength + delFrzMotionLength) * currentFrz.dir;
 	currentFrz.barY -= (delFrzLength + delFrzMotionLength) * currentFrz.dividePos + hitPos;

@@ -112,6 +112,7 @@ const g_settingPos = {
     dataMgt: {},
     option: {
         difficulty: { heightPos: 0, y: -5, dh: 10 },
+        speedChange: { heightPos: 1 },
         speed: { heightPos: 2 },
         motion: { heightPos: 3 },
         reverse: { heightPos: 4 },

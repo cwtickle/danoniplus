@@ -1756,10 +1756,6 @@ const createOptionWindow = _sprite => {
 	)
 
 	// ---------------------------------------------------
-	// ハイスコア機能実装時に使用予定のスペース
-	// 縦位置: 1
-
-	// ---------------------------------------------------
 	// 速度(Speed)
 	// 縦位置: 2  短縮ショートカットあり
 	createGeneralSetting(spriteList.speed, `speed`, {
@@ -1767,7 +1763,7 @@ const createOptionWindow = _sprite => {
 		unitName: ` ${g_lblNameObj.multi}`, addRFunc: () => calculateTotalSpeed(),
 	});
 
-	// 速度のサブ設定: プレイ中の速度変更 (OFF: 無効 / ON: 初期速度の2倍まで加速可能)
+	// 速度のサブ設定: プレイ中の速度変更 (縦位置: 1)
 	if (g_headerObj.speedChangeUse) {
 		const getSpeedChangeName = () =>
 			`${g_lblNameObj.speedChange}:` + g_stateObj.speedChange;
@@ -1786,9 +1782,11 @@ const createOptionWindow = _sprite => {
 				updateSettingSummary();
 			}
 		};
-		spriteList.speed.appendChild(
+		const buttonWidth = 110;
+		spriteList.speedChange.appendChild(
 			createCss2Button(`lnkSpeedChange`, getSpeedChangeName(), () => setSpeedChange(1), {
-				x: g_limitObj.setLblLeft + g_limitObj.setLblWidth + g_limitObj.setMiniWidth + 5, y: 0, w: 110, h: 21,
+				x: g_limitObj.setLblLeft + g_limitObj.setLblWidth + g_limitObj.setMiniWidth - buttonWidth,
+				y: 0, w: buttonWidth, h: g_limitObj.setLblHeight,
 				siz: g_limitObj.difSelectorSiz, borderStyle: `solid`,
 				title: g_msgObj.speedChange ?? ``,
 				cxtFunc: () => setSpeedChange(-1),
