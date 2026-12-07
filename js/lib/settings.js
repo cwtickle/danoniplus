@@ -1782,10 +1782,12 @@ const createOptionWindow = _sprite => {
 			createScText(btn, `SpeedChange`, { x: -32, y: 0, targetLabel: `btnSpeedChange` });
 		};
 		// ラベルとON/OFFボタンのみを、設定行の左端に寄せて配置する
+		const lblSpeedChange = createDivCss2Label(`lblSpeedChange`, g_lblNameObj.speedChange, {
+			...g_lblPosObj.lblSpeedChange, pointerEvents: C_DIS_AUTO,
+		});
+		lblSpeedChange.title = g_msgObj.speedChange ?? ``;
 		multiAppend(spriteList.speedChange,
-			createDivCss2Label(`lblSpeedChange`, g_lblNameObj.speedChange, {
-				...g_lblPosObj.lblSpeedChange, title: g_msgObj.speedChange ?? ``,
-			}),
+			lblSpeedChange,
 			createCss2Button(`btnSpeedChange`, g_stateObj.speedChange, () => setSpeedChange(1), {
 				...g_lblPosObj.btnSpeedChange, cxtFunc: () => setSpeedChange(-1),
 			}, g_cssObj.button_Default, g_cssObj[`button_Rev${boolToSwitch(g_stateObj.speedChange !== C_FLG_OFF)}`])
@@ -2445,9 +2447,10 @@ const makeHelpPreview = (_parent, _key, _top, _height) => {
 	const playH = g_headerObj.playingHeight || g_sHeight;
 	const subList = def.sub !== undefined ? g_settings[`${def.sub}s`] : undefined;
 	const subUse = subList !== undefined;
+	const btnUse = def.btnUse !== false;
 	const colW = subUse ? 90 : 120;
 	// 選択肢ボタン列の全体幅 (Typeがある場合は2列) 
-	const chipW = g_helpPreviewDefs[_key]?.btnUse === false ? 0 : (subUse ? colW * 2 + 6 : colW);
+	const chipW = btnUse ? (subUse ? colW * 2 + 6 : colW) : 0;
 	const areaW = g_sWidth - 60;
 
 	// レーン定義: Scrollのみ現在選択中のキー・パターンの定義を使用 (他は4レーン固定)
@@ -3281,9 +3284,9 @@ const makeHelpPreview = (_parent, _key, _top, _height) => {
 				x: 0, y: i * chipH, w: colW, h: chipH - 2, siz: 12,
 			}, g_cssObj.button_Default));
 	};
-	const chips = makeChips(optList, `pvChip`, opt => selectMain(opt));
-	const subChips = subUse ? makeChips(subList, `pvSubChip`, opt => selectSub(opt)) : [];
-	if (g_helpPreviewDefs[_key]?.btnUse !== false) {
+	const chips = btnUse ? makeChips(optList, `pvChip`, opt => selectMain(opt)) : [];
+	const subChips = btnUse && subUse ? makeChips(subList, `pvSubChip`, opt => selectSub(opt)) : [];
+	if (btnUse) {
 		multiAppend(colMain, ...chips);
 		if (subUse) {
 			multiAppend(colSub, ...subChips);
