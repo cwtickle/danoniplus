@@ -1766,6 +1766,35 @@ const createOptionWindow = _sprite => {
 		skipTerms: g_settings.speedTerms, hiddenBtn: true, scLabel: g_lblNameObj.sc_speed, roundNum: 5,
 		unitName: ` ${g_lblNameObj.multi}`, addRFunc: () => calculateTotalSpeed(),
 	});
+
+	// 速度のサブ設定: プレイ中の速度変更 (OFF: 無効 / ON: 初期速度の2倍まで加速可能)
+	if (g_headerObj.speedChangeUse) {
+		const getSpeedChangeName = () =>
+			`${g_lblNameObj.speedChange}:` + g_stateObj.speedChange;
+		g_settings.speedChangeNum = Math.max(g_settings.speedChanges.indexOf(g_stateObj.speedChange), 0);
+		g_stateObj.speedChange = g_settings.speedChanges[g_settings.speedChangeNum];
+
+		const setSpeedChange = _num => {
+			const list = g_settings.speedChanges;
+			g_settings.speedChangeNum = (g_settings.speedChangeNum + _num + list.length) % list.length;
+			g_stateObj.speedChange = list[g_settings.speedChangeNum];
+			const btn = document.getElementById(`lnkSpeedChange`);
+			btn.textContent = getSpeedChangeName();
+			btn.classList.remove(g_cssObj.button_RevON, g_cssObj.button_RevOFF);
+			btn.classList.add(g_cssObj[`button_Rev${boolToSwitch(g_stateObj.speedChange !== C_FLG_OFF)}`]);
+			if (document.getElementById(`settingSumSprite`) !== null) {
+				updateSettingSummary();
+			}
+		};
+		spriteList.speed.appendChild(
+			createCss2Button(`lnkSpeedChange`, getSpeedChangeName(), () => setSpeedChange(1), {
+				x: g_limitObj.setLblLeft + g_limitObj.setLblWidth + g_limitObj.setMiniWidth + 5, y: 0, w: 110, h: 21,
+				siz: g_limitObj.difSelectorSiz, borderStyle: `solid`,
+				title: g_msgObj.speedChange ?? ``,
+				cxtFunc: () => setSpeedChange(-1),
+			}, g_cssObj.button_Default, g_cssObj[`button_Rev${boolToSwitch(g_stateObj.speedChange !== C_FLG_OFF)}`])
+		);
+	}
 	if (g_headerObj.baseSpeed !== 1) {
 		divRoot.appendChild(
 			createDivCss2Label(`lblBaseSpd`, `Δv: ${Math.round(g_headerObj.baseSpeed * 100) / 100}x`, g_lblPosObj.lblBaseSpd)

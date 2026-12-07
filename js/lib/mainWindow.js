@@ -194,6 +194,9 @@ const mainInit = () => {
 	// 現在の矢印・フリーズアローの速度の初期化 (速度変化時に直す)
 	g_workObj.currentSpeed = 2;
 
+	// プレイ中の速度変更による倍率 (1: 変更なし)。矢印・フリーズアロー・リングの移動量に掛ける
+	g_workObj.userSpeedRate = 1;
+
 	// 開始位置、楽曲再生位置の設定
 	const firstFrame = g_scoreObj.frameNum;
 	let musicStartFrame = firstFrame + g_headerObj.blankFrame;
@@ -501,6 +504,72 @@ const mainInit = () => {
 	safeExecuteCustomHooks(`g_customJsObj.main`, g_customJsObj.main);
 
 	/**
+	 * プレイ中の速度変更の反映
+	 * - 画面上にある矢印・フリーズアロー(帯)・リングは、ステップゾーン(到達)までの残り量を新旧の倍率比で換算し直す。
+	 *   到達(判定)フレームは変わらず、見た目の移動量のみが変わる
+	 * - 初期速度より遅くはできないため、出現位置の引き伸ばしは不要
+	 * @param {number} _dir 1: 加速, -1: 減速
+	 */
+	const changeUserSpeed = _dir => {
+		if (g_stateObj.speedChange === C_FLG_OFF) {
+			return;
+		}
+		// 下限は初期速度、上限は初期速度の speedChangeMaxRate 倍 (C_MAX_SPEED まで)
+		const baseSpd = g_stateObj.speed;
+		const nextSpd = Math.min(Math.max(
+			Math.round((baseSpd * g_workObj.userSpeedRate + _dir * g_settings.speedChangeStep) * 100) / 100,
+			baseSpd), baseSpd * g_settings.speedChangeMaxRate, C_MAX_SPEED);
+		const nextRate = nextSpd / baseSpd;
+		if (nextRate === g_workObj.userSpeedRate) {
+			return;
+		}
+		const ratio = nextRate / g_workObj.userSpeedRate;
+		g_workObj.userSpeedRate = nextRate;
+
+		// 矢印・フリーズアロー
+		const rescaleAttr = (_name, _cnts, _judgCnts, _frzFlg) => {
+			for (let j = 0; j < keyNum; j++) {
+				for (let k = _judgCnts[j]; k <= _cnts[j]; k++) {
+					const objName = `${_name}${j}_${k}`;
+					const attr = g_attrObj[objName];
+					if (attr === undefined || document.getElementById(objName) === null) {
+						continue;
+					}
+					const stepY = C_STEP_Y + g_posObj.reverseStepY * attr.dividePos;
+					attr.y = stepY + (attr.y - stepY) * ratio;
+					attr.prevY = stepY + (attr.prevY - stepY) * ratio;
+					movArrowY.get(attr.movLockFlg)(objName, attr.y);
+
+					if (_frzFlg) {
+						// 帯の長さ・位置は、長さから求め直す
+						attr.frzBarLength *= ratio;
+						attr.barY = C_ARW_WIDTH / 2 - attr.frzBarLength * attr.dividePos;
+						attr.btmY = attr.frzBarLength * attr.dir;
+						attr.barStyle.height = wUnit(attr.frzBarLength);
+						attr.barStyle.top = wUnit(attr.barY);
+						attr.btmRootStyle.top = wUnit(attr.btmY);
+					}
+				}
+			}
+		};
+		rescaleAttr(`dummyArrow`, dummyArrowCnts, g_workObj.judgDummyArrowCnt, false);
+		rescaleAttr(`arrow`, arrowCnts, g_workObj.judgArrowCnt, false);
+		rescaleAttr(`dummyFrz`, dummyFrzCnts, g_workObj.judgDummyFrzCnt, true);
+		rescaleAttr(`frz`, frzCnts, g_workObj.judgFrzCnt, true);
+
+		// リングノート
+		rings.forEach(ring => ring.progress = 1 - (1 - ring.progress) * ratio);
+
+		// 現在の倍速を一時表示
+		deleteDiv(divRoot, `lblSpeedChange`);
+		divRoot.appendChild(createDivCss2Label(`lblSpeedChange`, `Speed: ${nextSpd.toFixed(2)}x`, {
+			x: g_workObj.playingX, y: g_sHeight - 40, w: g_sWidth, h: 20, siz: 16, align: C_ALIGN_CENTER, pointerEvents: C_DIS_NONE,
+		}));
+		clearTimeout(g_workObj.speedChangeLblTimer);
+		g_workObj.speedChangeLblTimer = setTimeout(() => deleteDiv(divRoot, `lblSpeedChange`), 1500);
+	};
+
+	/**
 	 * キーを押したときの処理
 	 */
 	const mainKeyDownActFunc = {
@@ -536,6 +605,11 @@ const mainInit = () => {
 		// ポーズ中でも押下状態バッファ自体は常に最新化しておく
 		g_inputKeyBuffer[setCode] = true;
 		if (isPaused) {
+			if (setCode === g_kCdN[g_keycons.speedChangeKeys.Up]) {
+				changeUserSpeed(1);
+			} else if (setCode === g_kCdN[g_keycons.speedChangeKeys.Down]) {
+				changeUserSpeed(-1);
+			}
 			return blockCode(setCode);
 		}
 		mainKeyDownActFunc[g_stateObj.autoAll](setCode);
@@ -568,6 +642,10 @@ const mainInit = () => {
 				titleInit();
 			}
 
+		} else if (setCode === g_kCdN[g_keycons.speedChangeKeys.Up]) {
+			changeUserSpeed(1);
+		} else if (setCode === g_kCdN[g_keycons.speedChangeKeys.Down]) {
+			changeUserSpeed(-1);
 		} else if (g_appearanceRanges.includes(g_stateObj.appearance) && g_stateObj.filterLock === C_FLG_OFF) {
 			const MAX_FILTER_POS = 100;
 			const MIN_FILTER_POS = 0;
@@ -968,7 +1046,7 @@ const mainInit = () => {
 		const dividePos = g_workObj.dividePos[_j] % 2;
 		const stepY = C_STEP_Y + g_posObj.reverseStepY * dividePos;
 		const firstPosY = stepY + (_attrs.initY * _attrs.boostSpd +
-			_attrs.initBoostY * _attrs.boostDir) * g_workObj.scrollDir[_j];
+			_attrs.initBoostY * _attrs.boostDir) * g_workObj.scrollDir[_j] * g_workObj.userSpeedRate;
 		return {
 			// 生存フレーム数
 			cnt: _attrs.arrivalFrame + 1,
@@ -1045,7 +1123,7 @@ const mainInit = () => {
 			return;
 		}
 		_attr.prevY = _attr.y;
-		_attr.y -= (g_workObj.currentSpeed * _attr.boostSpd +
+		_attr.y -= (g_workObj.currentSpeed * g_workObj.userSpeedRate * _attr.boostSpd +
 			(g_workObj.motionOnFrames[_attr.boostCnt] || 0) * _attr.boostDir) * _attr.dir;
 		movArrowY.get(_attr.movLockFlg)(_objName, _attr.y);
 		g_motionAlphaFunc.get(g_stateObj.motion)(_objName, _attr);
@@ -1267,7 +1345,7 @@ const mainInit = () => {
 		const _j = _attrs.pos;
 		const frzNo = `${_j}_${_arrowCnt}`;
 		const frzName = `${_name}${frzNo}`;
-		const firstBarLength = g_workObj[`mk${toCapitalize(_name)}Length`][_j][(_arrowCnt - 1) * 2] * _attrs.boostSpd;
+		const firstBarLength = g_workObj[`mk${toCapitalize(_name)}Length`][_j][(_arrowCnt - 1) * 2] * _attrs.boostSpd * g_workObj.userSpeedRate;
 
 		const frzRoot = createEmptySprite(arrowSprite[g_workObj.dividePos[_j]], frzName, {
 			x: 0, y: 0, w: C_ARW_WIDTH, h: C_ARW_WIDTH + firstBarLength,
@@ -1389,7 +1467,7 @@ const mainInit = () => {
 	const movFrzArrow = (_j, _k, _name) => {
 		const frzName = `${_name}${_j}_${_k}`;
 		const currentFrz = g_attrObj[frzName];
-		const movY = g_workObj.currentSpeed * currentFrz.boostSpd * currentFrz.dir;
+		const movY = g_workObj.currentSpeed * g_workObj.userSpeedRate * currentFrz.boostSpd * currentFrz.dir;
 
 		if (currentFrz.judgEndFlg) {
 			endFrz(_j, _name, frzName, currentFrz, movY);
@@ -1534,7 +1612,9 @@ const mainInit = () => {
 			root.classList.add(g_workObj.ringCssMotion);
 			root.style.animationDuration = `${_data.arrivalFrame / g_fps}s`;
 		}
-		rings.push({ ..._data, cnt: _data.arrivalFrame + 1, guide, body, root, guideVisible: true });
+		// 進行度は「到達までの残り量」で換算 (プレイ中の速度変更が有効な場合のみ、倍率により値が変わる)
+		const progress = 1 - (1 - _data.progress) * g_workObj.userSpeedRate;
+		rings.push({ ..._data, progress, cnt: _data.arrivalFrame + 1, guide, body, root, guideVisible: true });
 	};
 
 	const ringDone = new Set(); // 判定済み(削除済み)リングの通し番号
@@ -1556,8 +1636,9 @@ const mainInit = () => {
 
 			// リング本体の大きさ (cnt === 0 でガイドと一致)
 			// 進行度は全体速度(ストップ・逆走含む)に従って増減し、Motionは表示にのみ適用
-			ring.progress += ring.step * ringSpeed;
+			ring.progress += ring.step * ringSpeed * g_workObj.userSpeedRate;
 			ring.body.style.transform = `scale(${getRingScale(ring.progress)})`;
+
 
 			// ガイド到達前は判定しない
 			if (ring.cnt > 0) {
@@ -1875,6 +1956,7 @@ const mainInit = () => {
 	let nativeAudioWasPlaying = false;
 
 	const PAUSE_MENU_ID = `pauseMenu`;
+	const PAUSE_SPEED_ID = `pauseSpeedMenu`;
 
 	/**
 	 * ポーズメニューの配置を取得
@@ -1947,6 +2029,29 @@ const mainInit = () => {
 			}));
 		}
 		showPauseMenu();
+		showPauseSpeedMenu();
+	};
+
+	/**
+	 * ポーズ中の速度変更ボタン(タッチ操作用)を表示
+	 * - プレイ中の速度変更が有効なときのみ。プレイ中はタッチ操作に対応しない
+	 */
+	const showPauseSpeedMenu = () => {
+		if (g_stateObj.speedChange === C_FLG_OFF || document.getElementById(PAUSE_SPEED_ID) !== null) {
+			return;
+		}
+		const { btnW, btnH, resumeH, gap, totalW, x, y } = getPauseMenuLayout();
+		const menu = createEmptySprite(divRoot, PAUSE_SPEED_ID, {
+			x: x + (totalW - btnW * 2 - gap) / 2, y: y + resumeH + gap * 2, w: btnW * 2 + gap, h: btnH, pointerEvents: C_DIS_AUTO,
+		});
+		multiAppend(menu,
+			createCss2Button(`btnPauseSpdDown`, `Speed -`, () => changeUserSpeed(-1), {
+				x: 0, y: 0, w: btnW, h: btnH, siz: 14, initDisabledFlg: false, groupName: `main`,
+			}, g_cssObj.button_Default),
+			createCss2Button(`btnPauseSpdUp`, `Speed +`, () => changeUserSpeed(1), {
+				x: btnW + gap, y: 0, w: btnW, h: btnH, siz: 14, initDisabledFlg: false, groupName: `main`,
+			}, g_cssObj.button_Default),
+		);
 	};
 
 	/**
@@ -1955,6 +2060,7 @@ const mainInit = () => {
 	const hidePauseUI = () => {
 		deleteDiv(divRoot, `lblPauseMark`);
 		deleteDiv(divRoot, PAUSE_MENU_ID);
+		deleteDiv(divRoot, PAUSE_SPEED_ID);
 	};
 
 	const pauseTimeline = (_manual = false) => {
