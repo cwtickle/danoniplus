@@ -843,7 +843,7 @@ const getSelectedSettingList = (_orgShuffleFlg) => {
 
 	// 設定の組み立て処理 (Ex: 4x, Brake, Reverse, Sudden+, NoRecovery)
 	let playStyleData = [
-		`${g_stateObj.speed}${g_lblNameObj.multi}`,
+		`${g_stateObj.speed}${g_lblNameObj.multi}${g_stateObj.speedChange === C_FLG_ON ? `(+)` : ``}`,
 		withOptions(g_stateObj.motion, C_FLG_OFF),
 		`${withOptions(g_stateObj.reverse, C_FLG_OFF,
 			getStgDetailName(g_stateObj.scroll !== C_FLG_HYPHEN ? 'R-' : C_FLG_REVERSE))}${withOptions(g_stateObj.scroll, C_FLG_HYPHEN)}`,

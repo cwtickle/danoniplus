@@ -1141,6 +1141,7 @@ const g_emojiObj = {
     pause: `&#10074;&#10074;`, // 一時停止 (pause)
     close: `&#x2715;`,        // 閉じる (close)
 
+    Speed: `&#x23e9;`,
     Motion: `&#x1f680;`,
     Scroll: `↑↓`,
     Reverse: `↑↓`,
