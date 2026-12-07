@@ -535,9 +535,13 @@ const mainInit = () => {
 					if (attr === undefined || document.getElementById(objName) === null) {
 						continue;
 					}
+					// 到達までの残り距離 = 速度による分 + Motion/個別加速による分
+					// (Motion/個別加速による残りは速度の影響を受けないため、速度による分のみ換算する)
 					const stepY = C_STEP_Y + g_posObj.reverseStepY * attr.dividePos;
-					attr.y = stepY + (attr.y - stepY) * ratio;
-					attr.prevY = stepY + (attr.prevY - stepY) * ratio;
+					const motionRest = attr.boostDir * sumData(g_workObj.motionOnFrames.slice(0, Math.max(attr.boostCnt + 1, 0)));
+					const rescaleY = _y => stepY + ((((_y - stepY) * attr.dir - motionRest) * ratio) + motionRest) * attr.dir;
+					attr.y = rescaleY(attr.y);
+					attr.prevY = rescaleY(attr.prevY);
 					movArrowY.get(attr.movLockFlg)(objName, attr.y);
 
 					if (_frzFlg) {
@@ -1045,8 +1049,8 @@ const mainInit = () => {
 	const makeBaseAttr = (_attrs, _j) => {
 		const dividePos = g_workObj.dividePos[_j] % 2;
 		const stepY = C_STEP_Y + g_posObj.reverseStepY * dividePos;
-		const firstPosY = stepY + (_attrs.initY * _attrs.boostSpd +
-			_attrs.initBoostY * _attrs.boostDir) * g_workObj.scrollDir[_j] * g_workObj.userSpeedRate;
+		const firstPosY = stepY + (_attrs.initY * _attrs.boostSpd * g_workObj.userSpeedRate +
+			_attrs.initBoostY * _attrs.boostDir) * g_workObj.scrollDir[_j];
 		return {
 			// 生存フレーム数
 			cnt: _attrs.arrivalFrame + 1,
