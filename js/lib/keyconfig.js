@@ -1546,6 +1546,7 @@ const keyconfigKeyboardPreview = (() => {
 		mappedSet: new Set(),     // メインキー（code文字列）
 		altSet: new Set(),        // 代替キー（code文字列）
 		shortcutSet: new Set(),   // ショートカットキー（code文字列）
+		speedShortcutSet: new Set(), // 有効な速度変更キー（code文字列）
 		laneMap: new Map(),       // code文字列 → { entries: [{ colorPos, alt }], cursor: boolean }
 		canvasBase: null,
 		canvasMap: null,
@@ -1896,8 +1897,9 @@ const keyconfigKeyboardPreview = (() => {
 	 * @param {Object} keyData
 	 * @param {{colorPos: number, alt: boolean}[]} entries
 	 * @param {boolean} cursorFlg カーソル中のレーンか
+	 * @param {boolean} speedShortcutFlg 速度変更キーを兼ねるか
 	 */
-	const drawLaneKey = (ctx, keyData, entries, cursorFlg) => {
+	const drawLaneKey = (ctx, keyData, entries, cursorFlg, speedShortcutFlg) => {
 		const { x, y, w: keyW, h: keyH } = keyData;
 		const styles = entries.map(val => getLaneStyle(val.colorPos, val.alt));
 		const segW = keyW / styles.length;
@@ -1912,9 +1914,13 @@ const keyconfigKeyboardPreview = (() => {
 			ctx.restore();
 		});
 
-		// 枠線はキー全体に対して1回だけ、全キー共通の色で描画
+		// 速度変更キーを兼ねる場合はレーン色を残してショートカット色の枠線を描画
 		roundRect(ctx, x + 0.5, y + 0.5, keyW - 1, keyH - 1, kr());
 		fillStrokeShape(ctx, { stroke: C_COLOR.laneStroke, lineWidth: 1.5 });
+		if (speedShortcutFlg) {
+			roundRect(ctx, x + 2.5, y + 2.5, keyW - 5, keyH - 5, kr());
+			fillStrokeShape(ctx, { stroke: C_COLOR.shortcut.stroke, lineWidth: 1.5 });
+		}
 
 		// 文字は全体に1回だけ描画（メインが含まれる場合はメインの文字色）
 		const mainIdx = entries.findIndex(val => !val.alt);
@@ -1929,18 +1935,19 @@ const keyconfigKeyboardPreview = (() => {
 	};
 
 	/**
-	 * レーン色分けモードのマッピング描画（ショートカットキーは専用色で最優先）
+	 * レーン色分けモードのマッピング描画
 	 * @param {CanvasRenderingContext2D} ctx
 	 */
 	const drawLaneMap = ctx => {
 		_state.keyDataList.forEach(keyData => {
-			if (_state.shortcutSet.has(keyData.code)) {
+			const { code } = keyData;
+			const info = _state.laneMap.get(code);
+			const speedShortcutFlg = _state.speedShortcutSet.has(code);
+			const shortcutFlg = _state.shortcutSet.has(code);
+			if (info !== undefined && (speedShortcutFlg || !shortcutFlg)) {
+				drawLaneKey(ctx, keyData, info.entries, info.cursor, speedShortcutFlg);
+			} else if (speedShortcutFlg || shortcutFlg) {
 				drawOneKey(ctx, { keyData, style: C_COLOR.shortcut, lw: 1.5 });
-				return;
-			}
-			const info = _state.laneMap.get(keyData.code);
-			if (info !== undefined) {
-				drawLaneKey(ctx, keyData, info.entries, info.cursor);
 			}
 		});
 	};
@@ -1960,12 +1967,14 @@ const keyconfigKeyboardPreview = (() => {
 			return;
 		}
 
-		// キー状態に応じた色取得ロジック（優先度: ショートカット > メイン > 代替）
+		// 速度変更キーを兼ねる場合は割り当て色とショートカットの枠線を併用
 		const getKeyStyle = (code) => {
+			const style = _state.mappedSet.has(code) ? C_COLOR.mapped : _state.altSet.has(code) ? C_COLOR.alt : null;
+			if (_state.speedShortcutSet.has(code)) {
+				return style ? { ...style, stroke: C_COLOR.shortcut.stroke } : C_COLOR.shortcut;
+			}
 			if (_state.shortcutSet.has(code)) return C_COLOR.shortcut;
-			if (_state.mappedSet.has(code)) return C_COLOR.mapped;
-			if (_state.altSet.has(code)) return C_COLOR.alt;
-			return null;
+			return style;
 		};
 
 		_state.keyDataList.forEach(keyData => {
@@ -2069,11 +2078,12 @@ const keyconfigKeyboardPreview = (() => {
 
 		// プレイ中ショートカット: 
 		// keyRetry / keyTitleBack / keyPause は g_headerObj から取得、PgDn(34) / PgUp(33) は固定
-		// 速度変更キーは g_keycons.speedChangeKeys から取得
 		_state.shortcutSet = new Set([
 			g_headerObj.keyRetry, g_headerObj.keyTitleBack, g_headerObj.keyPause, 34, 33,
-			g_keycons.speedChangeKeys.Up, g_keycons.speedChangeKeys.Down
 		].map(toCodeStr).filter(v => v !== ``));
+		_state.speedShortcutSet = new Set(g_headerObj.speedChangeUse && g_stateObj.speedChange === C_FLG_ON
+			? [g_keycons.speedChangeKeys.Up, g_keycons.speedChangeKeys.Down].map(toCodeStr).filter(v => v !== ``)
+			: []);
 
 		// レーン色分け用: キーコード → 割り当て先レーンのカラーグループ情報
 		const colorList = g_keyObj[`color${tkObj.keyCtrlPtn}`];
@@ -2114,6 +2124,7 @@ const keyconfigKeyboardPreview = (() => {
 		_state.mappedSet = new Set();
 		_state.altSet = new Set();
 		_state.shortcutSet = new Set();
+		_state.speedShortcutSet = new Set();
 		_state.laneMap = new Map();
 		_state.keyDataList = [];
 		_state.canvasBase = null;
