@@ -3363,6 +3363,17 @@ const makeHelpPreview = (_parent, _key, _top, _height) => {
 			document.getElementById(`lblPvSpeed`).textContent = getSpeedName();
 			applyOption(g_stateObj.speed);
 			markChips();
+			updateSpeedBtns();
+		};
+		// 設定の下限・上限に達している側のボタンは押せないようにする (一周しないため)
+		const updateSpeedBtns = () => {
+			const setBtnState = (_id, _disabled) => {
+				const btn = document.getElementById(_id);
+				btn.style.pointerEvents = _disabled ? C_DIS_NONE : C_DIS_AUTO;
+				btn.style.opacity = _disabled ? 0.4 : ``;
+			};
+			setBtnState(`btnPvSpeedUp`, g_settings.speedNum >= g_settings.speeds.length - 1);
+			setBtnState(`btnPvSpeedDown`, g_settings.speedNum <= 0);
 		};
 		multiAppend(colMain,
 			createDivCss2Label(`lblPvSpeed`, getSpeedName(), { x: 0, y: 0, w: colW, h: 22, siz: 14 }),
@@ -3373,8 +3384,13 @@ const makeHelpPreview = (_parent, _key, _top, _height) => {
 				x: 0, y: 56, w: colW, h: 26, siz: 13,
 			}, g_cssObj.button_Default),
 		);
-		// 上キー: 加速、下キー: 減速
-		g_helpPreviewMove = _dir => changeSpeed(-_dir);
+		updateSpeedBtns();
+		// 上キー: 加速、下キー: 減速 (上限・下限では動かさない)
+		g_helpPreviewMove = _dir => {
+			if ((_dir < 0 && g_settings.speedNum < g_settings.speeds.length - 1) || (_dir > 0 && g_settings.speedNum > 0)) {
+				changeSpeed(-_dir);
+			}
+		};
 	}
 
 	// 初期表示: 現在値

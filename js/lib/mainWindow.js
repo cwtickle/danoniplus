@@ -526,6 +526,7 @@ const mainInit = () => {
 		}
 		const ratio = nextRate / g_workObj.userSpeedRate;
 		g_workObj.userSpeedRate = nextRate;
+		updatePauseSpeedBtns();
 
 		// 矢印・フリーズアロー
 		const rescaleAttr = (_name, _cnts, _judgCnts, _frzFlg) => {
@@ -2052,6 +2053,23 @@ const mainInit = () => {
 	};
 
 	/**
+	 * ポーズ中の速度変更ボタンの有効/無効を更新
+	 * - 下限(初期速度)・上限に達している側のボタンは押せないようにする
+	 */
+	const updatePauseSpeedBtns = () => {
+		const maxRate = Math.max(1, g_settings.speedChangeMaxRate);
+		const setBtnState = (_id, _disabled) => {
+			const btn = document.getElementById(_id);
+			if (btn !== null) {
+				btn.style.pointerEvents = _disabled ? C_DIS_NONE : C_DIS_AUTO;
+				btn.style.opacity = _disabled ? 0.4 : ``;
+			}
+		};
+		setBtnState(`btnPauseSpdDown`, g_workObj.userSpeedRate <= 1);
+		setBtnState(`btnPauseSpdUp`, g_workObj.userSpeedRate >= maxRate - 1e-9);
+	};
+
+	/**
 	 * ポーズ中の速度変更ボタン(タッチ操作用)を表示
 	 * - プレイ中の速度変更が有効なときのみ。プレイ中はタッチ操作に対応しない
 	 */
@@ -2071,6 +2089,7 @@ const mainInit = () => {
 				x: btnW + gap, y: 0, w: btnW, h: btnH, siz: 14, initDisabledFlg: false, groupName: `main`,
 			}, g_cssObj.button_Default),
 		);
+		updatePauseSpeedBtns();
 	};
 
 	/**
