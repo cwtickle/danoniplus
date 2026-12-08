@@ -2078,8 +2078,10 @@ const keyconfigKeyboardPreview = (() => {
 
 		// プレイ中ショートカット: 
 		// keyRetry / keyTitleBack / keyPause は g_headerObj から取得、PgDn(34) / PgUp(33) は固定
+		// ただし PgDn / PgUp は Appearance が使用不可(appearanceUse=false)のとき実質使えないため対象外
 		_state.shortcutSet = new Set([
-			g_headerObj.keyRetry, g_headerObj.keyTitleBack, g_headerObj.keyPause, 34, 33,
+			g_headerObj.keyRetry, g_headerObj.keyTitleBack, g_headerObj.keyPause,
+			...(g_headerObj.appearanceUse ? [34, 33] : []),
 		].map(toCodeStr).filter(v => v !== ``));
 		_state.speedShortcutSet = new Set(g_headerObj.speedChangeUse && g_stateObj.speedChange === C_FLG_ON
 			? [g_keycons.speedChangeKeys.Up, g_keycons.speedChangeKeys.Down].map(toCodeStr).filter(v => v !== ``)
