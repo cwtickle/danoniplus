@@ -503,6 +503,8 @@ const mainInit = () => {
 	// ユーザカスタムイベント(初期)
 	safeExecuteCustomHooks(`g_customJsObj.main`, g_customJsObj.main);
 	const speedChange = g_headerObj.speedChangeUse ? g_stateObj.speedChange : C_FLG_OFF;
+	const ringOnlyFlg = isRingOnlyScore();
+	const ringUseFlg = hasRingNotes();
 
 	/**
 	 * プレイ中の速度変更の反映
@@ -516,7 +518,8 @@ const mainInit = () => {
 			return;
 		}
 		// 下限は初期速度、上限は初期速度の speedChangeMaxRate 倍
-		const baseSpd = g_stateObj.speed;
+		// リングのみの譜面は、Speedが無効のためRingSpeedを基準にする
+		const baseSpd = ringOnlyFlg ? g_stateObj.ringSpeed : g_stateObj.speed;
 		const nextSpd = Math.min(Math.max(
 			Math.round((baseSpd * g_workObj.userSpeedRate + _dir * g_settings.speedChangeStep) * 100) / 100,
 			baseSpd), Math.max(baseSpd, baseSpd * g_settings.speedChangeMaxRate));
@@ -580,11 +583,24 @@ const mainInit = () => {
 			ring.body.style.transform = `scale(${getRingScale(ring.progress)})`;
 		});
 
-		// 現在の倍速を一時表示
+		// 現在の倍速を一時表示 (Speed / RingSpeed を横並びで「初期 → 現在」の形式で表示)
+		// - リングが無い譜面はSpeedのみ、リングのみの譜面はRingSpeedのみ表示
+		const speedTxt = (_name, _base) => {
+			const cur = `${(_base * nextRate).toFixed(2)}x`;
+			return nextRate === 1 ? `${_name}: ${cur}` : `${_name}: ${_base.toFixed(2)}x → ${cur}`;
+		};
+		const lblList = [
+			...(ringOnlyFlg ? [] : [speedTxt(`Speed`, g_stateObj.speed)]),
+			...(ringUseFlg ? [speedTxt(`RingSpeed`, g_stateObj.ringSpeed)] : []),
+		];
 		deleteDiv(divRoot, `lblSpeedChange`);
-		divRoot.appendChild(createDivCss2Label(`lblSpeedChange`, `Speed: ${nextSpd.toFixed(2)}x`, {
-			x: g_workObj.playingX, y: g_sHeight - 60, w: g_sWidth, h: 20, siz: 16, align: C_ALIGN_CENTER, pointerEvents: C_DIS_NONE,
-		}));
+		const lblArea = createEmptySprite(divRoot, `lblSpeedChange`, {
+			x: g_workObj.playingX, y: g_sHeight - 60, w: g_sWidth, h: 20, pointerEvents: C_DIS_NONE,
+		});
+		lblList.forEach((txt, i) => lblArea.appendChild(createDivCss2Label(`lblSpeedChange${i}`, txt, {
+			x: g_sWidth / lblList.length * i, y: 0, w: g_sWidth / lblList.length, h: 20,
+			siz: lblList.length > 1 ? 14 : 16, align: C_ALIGN_CENTER, pointerEvents: C_DIS_NONE,
+		})));
 		clearTimeout(g_workObj.speedChangeLblTimer);
 		g_workObj.speedChangeLblTimer = setTimeout(() => deleteDiv(divRoot, `lblSpeedChange`), 1500);
 	};
