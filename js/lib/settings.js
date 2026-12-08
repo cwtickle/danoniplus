@@ -2450,8 +2450,8 @@ const makeHelpPreview = (_parent, _key, _top, _height) => {
 	const subUse = subList !== undefined;
 	const btnUse = def.btnUse !== false;
 	const colW = subUse ? 90 : 120;
-	// 選択肢ボタン列の全体幅 (Typeがある場合は2列) 
-	const chipW = btnUse ? (subUse ? colW * 2 + 6 : colW) : 0;
+	// ボタン列の全体幅 (選択肢にTypeがある場合は2列、速度の加減速ボタンは1列)
+	const chipW = btnUse ? (subUse ? colW * 2 + 6 : colW) : (def.speedBtn === true ? colW : 0);
 	const areaW = g_sWidth - 60;
 
 	// レーン定義: Scrollのみ現在選択中のキー・パターンの定義を使用 (他は4レーン固定)
@@ -3352,7 +3352,7 @@ const makeHelpPreview = (_parent, _key, _top, _height) => {
 	};
 
 	// 速度の加減速ボタン (Speedのみ。設定画面側の内側ボタンと同じ刻みで変更し、プレビューへ即時反映する)
-	if (def.speedBtn === true && document.getElementById(`lnkSpeed`) !== null && !isRingOnlyScore()) {
+	if (def.speedBtn === true && g_headerObj.speedUse && document.getElementById(`lnkSpeed`) !== null && !isRingOnlyScore()) {
 		const unitName = ` ${g_lblNameObj.multi}`;
 		const getSpeedName = () => `${getStgDetailName(g_stateObj.speed)}${unitName}`;
 		const changeSpeed = _dir => {
@@ -3361,7 +3361,8 @@ const makeHelpPreview = (_parent, _key, _top, _height) => {
 				func: () => calculateTotalSpeed(), unitName, roundNum: 5,
 			});
 			document.getElementById(`lblPvSpeed`).textContent = getSpeedName();
-			applyOption(selected);
+			applyOption(g_stateObj.speed);
+			markChips();
 		};
 		multiAppend(colMain,
 			createDivCss2Label(`lblPvSpeed`, getSpeedName(), { x: 0, y: 0, w: colW, h: 22, siz: 14 }),
