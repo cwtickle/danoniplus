@@ -2067,10 +2067,13 @@ const keyconfigKeyboardPreview = (() => {
 		_state.mappedSet = new Set(ctrl.map(arr => toCodeStr(arr[0])).filter(v => v !== ``));
 		_state.altSet = new Set(ctrl.flatMap(arr => arr.slice(1)).map(toCodeStr).filter(v => v !== ``));
 
-		// プレイ中ショートカット: keyRetry / keyTitleBack / keyPause は g_headerObj から取得、PgDn(34) / PgUp(33) は固定
-		_state.shortcutSet = new Set(
-			[g_headerObj.keyRetry, g_headerObj.keyTitleBack, g_headerObj.keyPause, 34, 33].map(toCodeStr).filter(v => v !== ``)
-		);
+		// プレイ中ショートカット: 
+		// keyRetry / keyTitleBack / keyPause は g_headerObj から取得、PgDn(34) / PgUp(33) は固定
+		// 速度変更キーは g_keycons.speedChangeKeys から取得
+		_state.shortcutSet = new Set([
+			g_headerObj.keyRetry, g_headerObj.keyTitleBack, g_headerObj.keyPause, 34, 33,
+			g_keycons.speedChangeKeys.Up, g_keycons.speedChangeKeys.Down
+		].map(toCodeStr).filter(v => v !== ``));
 
 		// レーン色分け用: キーコード → 割り当て先レーンのカラーグループ情報
 		const colorList = g_keyObj[`color${tkObj.keyCtrlPtn}`];
