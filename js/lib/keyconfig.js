@@ -1078,6 +1078,12 @@ const keyConfigInit = (_kcType = g_kcType, _initFlg = false) => {
 		} else if ((keyIsDown(g_kCdNameObj.metaLKey) || keyIsDown(g_kCdNameObj.metaRKey)) && keyIsShift()) {
 			return;
 		}
+		// プレイ中に専用機能として使われるキー(PgUp/PgDn/Home/End)は割り当て禁止
+		// (割り当て後にこれらが有効になった場合は検知しない)
+		if (getReservedPlayKeys().includes(setKey)) {
+			makeInfoWindow(g_msgInfoObj.I_0002, `fadeOut0`);
+			return;
+		}
 		if (selectedKc === `TitleBack` || selectedKc === `Retry` || selectedKc === `Pause`) {
 			// タイトルバックキー、リトライキー、ポーズキーはプレイ中の操作キーと重複しないようにする（簡易的）
 			if (g_keyObj[`keyCtrl${keyCtrlPtn}`].flat().includes(setKey)) {
@@ -1308,6 +1314,18 @@ const getScButtonColor = _type => {
 	// 本当のデフォルト(BackSpace/Delete/Pause)と違う場合は、変更の経緯を問わずChangekey
 	return current !== g_keycons.defaultShortCuts[_type] ? g_cssObj.keyconfig_Changekey : g_cssObj.title_base;
 };
+/**
+ * プレイ中に専用機能として使われるキー (キー割り当てできないキー) の一覧
+ * - PageUp / PageDown: Appearance が g_appearanceRanges に含まれ、かつフィルターロックがOFFのとき
+ * - Home / End (g_keycons.speedChangeKeys): 曲中変更が有効なとき
+ * @returns {number[]}
+ */
+const getReservedPlayKeys = () => [
+	...(g_appearanceRanges.includes(g_stateObj.appearance) && g_stateObj.filterLock === C_FLG_OFF ? [34, 33] : []),
+	...(g_headerObj.speedChangeUse && g_stateObj.speedChange === C_FLG_ON
+		? [g_keycons.speedChangeKeys.Up, g_keycons.speedChangeKeys.Down] : []),
+];
+
 /**
  * キーボードレイアウトプレビュー（Canvas版）
  *
@@ -2067,10 +2085,12 @@ const keyconfigKeyboardPreview = (() => {
 		_state.mappedSet = new Set(ctrl.map(arr => toCodeStr(arr[0])).filter(v => v !== ``));
 		_state.altSet = new Set(ctrl.flatMap(arr => arr.slice(1)).map(toCodeStr).filter(v => v !== ``));
 
-		// プレイ中ショートカット: keyRetry / keyTitleBack / keyPause は g_headerObj から取得、PgDn(34) / PgUp(33) は固定
-		_state.shortcutSet = new Set(
-			[g_headerObj.keyRetry, g_headerObj.keyTitleBack, g_headerObj.keyPause, 34, 33].map(toCodeStr).filter(v => v !== ``)
-		);
+		// プレイ中ショートカット:
+		// keyRetry / keyTitleBack / keyPause は g_headerObj から取得し、
+		// PgDn / PgUp / Home / End は有効なときのみ対象 (getReservedPlayKeys)
+		_state.shortcutSet = new Set([
+			g_headerObj.keyRetry, g_headerObj.keyTitleBack, g_headerObj.keyPause, ...getReservedPlayKeys(),
+		].map(toCodeStr).filter(v => v !== ``));
 
 		// レーン色分け用: キーコード → 割り当て先レーンのカラーグループ情報
 		const colorList = g_keyObj[`color${tkObj.keyCtrlPtn}`];

@@ -1756,16 +1756,43 @@ const createOptionWindow = _sprite => {
 	)
 
 	// ---------------------------------------------------
-	// ハイスコア機能実装時に使用予定のスペース
-	// 縦位置: 1
-
-	// ---------------------------------------------------
 	// 速度(Speed)
 	// 縦位置: 2  短縮ショートカットあり
 	createGeneralSetting(spriteList.speed, `speed`, {
 		skipTerms: g_settings.speedTerms, hiddenBtn: true, scLabel: g_lblNameObj.sc_speed, roundNum: 5,
 		unitName: ` ${g_lblNameObj.multi}`, addRFunc: () => calculateTotalSpeed(),
 	});
+
+	// 速度のサブ設定: プレイ中の速度変更 (縦位置: 2)
+	if (g_headerObj.speedChangeUse) {
+		g_settings.speedChangeNum = Math.max(g_settings.speedChanges.indexOf(g_stateObj.speedChange), 0);
+		g_stateObj.speedChange = g_settings.speedChanges[g_settings.speedChangeNum];
+
+		const setSpeedChange = _num => {
+			const list = g_settings.speedChanges;
+			g_settings.speedChangeNum = (g_settings.speedChangeNum + _num + list.length) % list.length;
+			g_stateObj.speedChange = list[g_settings.speedChangeNum];
+			const btn = document.getElementById(`btnSpeedChange`);
+			btn.textContent = g_stateObj.speedChange;
+			btn.classList.remove(g_cssObj.button_RevON, g_cssObj.button_RevOFF);
+			btn.classList.add(g_cssObj[`button_Rev${boolToSwitch(g_stateObj.speedChange !== C_FLG_OFF)}`]);
+			if (document.getElementById(`settingSumSprite`) !== null) {
+				updateSettingSummary();
+			}
+			createScText(btn, `SpeedChange`, { x: -32, y: 0, targetLabel: `btnSpeedChange` });
+		};
+		// ラベルとON/OFFボタンのみを、設定行の左端に寄せて配置する
+		const lblSpeedChange = createDivCss2Label(`lblSpeedChange`, g_lblNameObj.speedChange, {
+			...g_lblPosObj.lblSpeedChange, pointerEvents: C_DIS_AUTO,
+		});
+		lblSpeedChange.title = g_msgObj.speedChange ?? ``;
+		multiAppend(spriteList.speedChange,
+			lblSpeedChange,
+			createCss2Button(`btnSpeedChange`, g_stateObj.speedChange, () => setSpeedChange(1), {
+				...g_lblPosObj.btnSpeedChange, cxtFunc: () => setSpeedChange(-1),
+			}, g_cssObj.button_Default, g_cssObj[`button_Rev${boolToSwitch(g_stateObj.speedChange !== C_FLG_OFF)}`])
+		);
+	}
 	if (g_headerObj.baseSpeed !== 1) {
 		divRoot.appendChild(
 			createDivCss2Label(`lblBaseSpd`, `Δv: ${Math.round(g_headerObj.baseSpeed * 100) / 100}x`, g_lblPosObj.lblBaseSpd)
@@ -2356,6 +2383,8 @@ const isLongHelp = _msg =>
  * - currentKey: サンプルキーではなく実際のキーに合わせてマッピングする (StepAreaは実際のキーには非対応)
  * - shuffle   : 選択中のキーのシャッフルグループを使い、元レーンの流れ込み先を表示する
  * - frzUse    : サンプルでフリーズアローを使用するかどうか
+ * - btnUse	   : 選択肢ボタン列を出すかどうか (Typeがある場合は2列目に追加する)
+ * - speedBtn   : 速度の加減速ボタンを出すかどうか (Speedのみ。↑↓キーでも速度を変更する)
  * - sub       : 派生する設定 (Typeなど)。選択肢の列を2列目に追加する
  * - mustMain  : 派生設定を選択した場合、メイン設定をOFF/Default以外にする
  * - keyLabel  : 対応するキーの表示（実際のキー限定）
@@ -2363,6 +2392,7 @@ const isLongHelp = _msg =>
  * - withRing  : リングノートがある譜面では、矢印のプレビューにリングも重ねて表示する
  */
 const g_helpPreviewDefs = {
+	speed: { sub: `speedChange`, btnUse: false, speedBtn: true },
 	motion: { withRing: true },
 	scroll: { currentKey: true, sub: `reverse` },
 	reverse: { currentKey: true },
@@ -2418,8 +2448,10 @@ const makeHelpPreview = (_parent, _key, _top, _height) => {
 	const playH = g_headerObj.playingHeight || g_sHeight;
 	const subList = def.sub !== undefined ? g_settings[`${def.sub}s`] : undefined;
 	const subUse = subList !== undefined;
+	const btnUse = def.btnUse !== false;
 	const colW = subUse ? 90 : 120;
-	const chipW = subUse ? colW * 2 + 6 : colW;   // 選択肢ボタン列の全体幅 (Typeがある場合は2列) 	
+	// ボタン列の全体幅 (選択肢にTypeがある場合は2列、速度の加減速ボタンは1列)
+	const chipW = btnUse ? (subUse ? colW * 2 + 6 : colW) : (def.speedBtn === true ? colW : 0);
 	const areaW = g_sWidth - 60;
 
 	// レーン定義: Scrollのみ現在選択中のキー・パターンの定義を使用 (他は4レーン固定)
@@ -3253,11 +3285,13 @@ const makeHelpPreview = (_parent, _key, _top, _height) => {
 				x: 0, y: i * chipH, w: colW, h: chipH - 2, siz: 12,
 			}, g_cssObj.button_Default));
 	};
-	const chips = makeChips(optList, `pvChip`, opt => selectMain(opt));
-	const subChips = subUse ? makeChips(subList, `pvSubChip`, opt => selectSub(opt)) : [];
-	multiAppend(colMain, ...chips);
-	if (subUse) {
-		multiAppend(colSub, ...subChips);
+	const chips = btnUse ? makeChips(optList, `pvChip`, opt => selectMain(opt)) : [];
+	const subChips = btnUse && subUse ? makeChips(subList, `pvSubChip`, opt => selectSub(opt)) : [];
+	if (btnUse) {
+		multiAppend(colMain, ...chips);
+		if (subUse) {
+			multiAppend(colSub, ...subChips);
+		}
 	}
 
 	const markChips = () => {
@@ -3316,6 +3350,48 @@ const makeHelpPreview = (_parent, _key, _top, _height) => {
 		activeCol = _dir > 0 ? 1 : 0;
 		markChips();
 	};
+
+	// 速度の加減速ボタン (Speedのみ。設定画面側の内側ボタンと同じ刻みで変更し、プレビューへ即時反映する)
+	if (def.speedBtn === true && g_headerObj.speedUse && document.getElementById(`lnkSpeed`) !== null && !isRingOnlyScore()) {
+		const unitName = ` ${g_lblNameObj.multi}`;
+		const getSpeedName = () => `${getStgDetailName(g_stateObj.speed)}${unitName}`;
+		const changeSpeed = _dir => {
+			autoCnt = -g_limitObj.helpPreviewAutoFrames;
+			setSetting(g_settings.speedTerms[1] * _dir, `speed`, {
+				func: () => calculateTotalSpeed(), unitName, roundNum: 5,
+			});
+			document.getElementById(`lblPvSpeed`).textContent = getSpeedName();
+			applyOption(g_stateObj.speed);
+			markChips();
+			updateSpeedBtns();
+		};
+		// 設定の下限・上限に達している側のボタンは押せないようにする (一周しないため)
+		const updateSpeedBtns = () => {
+			const setBtnState = (_id, _disabled) => {
+				const btn = document.getElementById(_id);
+				btn.style.pointerEvents = _disabled ? C_DIS_NONE : C_DIS_AUTO;
+				btn.style.opacity = _disabled ? 0.4 : ``;
+			};
+			setBtnState(`btnPvSpeedUp`, g_settings.speedNum >= g_settings.speeds.length - 1);
+			setBtnState(`btnPvSpeedDown`, g_settings.speedNum <= 0);
+		};
+		multiAppend(colMain,
+			createDivCss2Label(`lblPvSpeed`, getSpeedName(), { x: 0, y: 0, w: colW, h: 22, siz: 14 }),
+			createCss2Button(`btnPvSpeedUp`, `Speed +`, () => changeSpeed(1), {
+				x: 0, y: 26, w: colW, h: 26, siz: 13,
+			}, g_cssObj.button_Default),
+			createCss2Button(`btnPvSpeedDown`, `Speed -`, () => changeSpeed(-1), {
+				x: 0, y: 56, w: colW, h: 26, siz: 13,
+			}, g_cssObj.button_Default),
+		);
+		updateSpeedBtns();
+		// 上キー: 加速、下キー: 減速 (上限・下限では動かさない)
+		g_helpPreviewMove = _dir => {
+			if ((_dir < 0 && g_settings.speedNum < g_settings.speeds.length - 1) || (_dir > 0 && g_settings.speedNum > 0)) {
+				changeSpeed(-_dir);
+			}
+		};
+	}
 
 	// 初期表示: 現在値
 	const current = g_stateObj[_key];

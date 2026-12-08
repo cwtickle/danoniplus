@@ -113,6 +113,7 @@ const g_settingPos = {
     option: {
         difficulty: { heightPos: 0, y: -5, dh: 10 },
         speed: { heightPos: 2 },
+        speedChange: { heightPos: 2 },
         motion: { heightPos: 3 },
         reverse: { heightPos: 4 },
         scroll: { heightPos: 4 },
@@ -465,6 +466,14 @@ const updateWindowSiz = () => {
         },
         lblBaseSpd: {
             x: g_sWidth - 100, y: 11, w: 100, h: 20, siz: 13, align: C_ALIGN_RIGHT
+        },
+        lblSpeedChange: {
+            x: -37.5, y: -15, w: 50, h: g_limitObj.setLblHeight,
+            siz: 12, align: C_ALIGN_CENTER,
+        },
+        btnSpeedChange: {
+            x: -30, y: 0, w: 30, h: g_limitObj.setLblHeight - 5,
+            siz: g_limitObj.difSelectorSiz, borderStyle: `solid`,
         },
         btnReverse: {
             x: 160, y: 0, w: 90, h: 21, siz: g_limitObj.difSelectorSiz, borderStyle: `solid`,
@@ -1132,6 +1141,7 @@ const g_emojiObj = {
     pause: `&#10074;&#10074;`, // 一時停止 (pause)
     close: `&#x2715;`,        // 閉じる (close)
 
+    Speed: `&#x23e9;`,
     Motion: `&#x1f680;`,
     Scroll: `↑↓`,
     Reverse: `↑↓`,
@@ -1359,6 +1369,7 @@ const g_stateObj = {
     scoreId: 0,
     dummyId: ``,
     speed: 3.5,
+    speedChange: C_FLG_OFF,
     motion: C_FLG_OFF,
     reverse: C_FLG_OFF,
     scroll: C_FLG_HYPHEN,
@@ -1543,6 +1554,14 @@ const g_settings = {
     speeds: makeSpeedList(C_MIN_SPEED, C_MAX_SPEED),
     speedNum: 0,
     speedTerms: [20, 5, 1],
+
+    // プレイ中の速度変更 (OFF: 無効 / ON: 有効。下限は初期速度、上限は初期速度のspeedChangeMaxRate倍)
+    speedChanges: [C_FLG_OFF, C_FLG_ON],
+    speedChangeNum: 0,
+    // プレイ中の速度変更の1回あたりの変更量
+    speedChangeStep: 0.25,
+    // プレイ中の速度変更の上限(初期速度に対する倍率)
+    speedChangeMaxRate: 2,
 
     motions: [C_FLG_OFF, `Boost`, `Hi-Boost`, `Brake`, `Compress`, `Fountain`, `Magnet`],
     motionNum: 0,
@@ -2619,6 +2638,9 @@ const g_keycons = {
     keySwitchNum: 0,
     colorCursorNum: 0,
 
+    // プレイ中の速度変更キー (Home: 加速 / End: 減速)
+    speedChangeKeys: { Up: 36, Down: 35 },
+
     shortcutTypes: [`Retry`, `TitleBack`, `Pause`],
     defaultShortCuts: { Retry: C_KEY_RETRY, TitleBack: C_KEY_TITLEBACK, Pause: C_KEY_PAUSE },
 };
@@ -2627,13 +2649,13 @@ let g_displays = [`stepZone`, `judgment`, `lifeGauge`, `score`, `musicInfo`, `fi
     `velocity`, `color`, `background`, `arrowEffect`, `special`];
 
 // ローカルストレージ保存対象
-let g_storeSettings = [`adjustment`, `volume`, `appearance`, `opacity`, `hitPosition`, `laneSpread`, `ringSpeed`, `ringGuide`];
+let g_storeSettings = [`adjustment`, `volume`, `appearance`, `opacity`, `hitPosition`, `laneSpread`, `ringSpeed`, `ringGuide`, `speedChange`];
 
 // 廃棄対象のリスト(過去の登録対象をリスト化。ここに乗せるとローカルストレージから自動消去される)
 let g_storeSettingsEx = [`d_stepzone`, `d_judgment`, `d_fastslow`, `d_lifegauge`,
     `d_score`, `d_musicinfo`, `d_filterline`];
 
-let g_canDisabledSettings = [`speed`, `motion`, `scroll`, `reverse`, `shuffle`, `autoPlay`, `gauge`, `ringSpeed`, `ringGuide`,
+let g_canDisabledSettings = [`speed`, `speedChange`, `motion`, `scroll`, `reverse`, `shuffle`, `autoPlay`, `gauge`, `ringSpeed`, `ringGuide`,
     `excessive`, `appearance`, `playWindow`, `stepArea`, `frzReturn`, `shaking`, `effect`, `camoufrage`, `camoufrageType`,
     `swapping`, `judgRange`, `autoRetry`];
 
@@ -3094,6 +3116,7 @@ const g_shortcutObj = {
         AltLeft_ArrowLeft: { id: `lnkSpeedHL` },
         AltRight_ArrowLeft: { id: `lnkSpeedHL` },
         ArrowLeft: { id: `lnkSpeedLL` },
+        KeyY: { id: `btnSpeedChange` },
 
         KeyL: { id: `lnkDifficulty` },
 
@@ -3509,7 +3532,7 @@ const g_btnPatterns = {
     title: { Start: 0, Comment: -10, MusicSelectRandom: -10 },
     dataMgt: { Back: 0, Environment: -35, Highscores: -35, CustomKey: -35, Others: -35 },
     precondition: { Back: 0 },
-    option: { Back: 0, KeyConfig: 0, Play: 0, NextSetting: -5, Save: -10, Graph: -25, SettingSummary: -10, Guide: -10 },
+    option: { Back: 0, KeyConfig: 0, Play: 0, NextSetting: -5, Save: -10, Graph: -25, SettingSummary: -10, Guide: -10, SpeedChange: -32 },
     difSelector: {},
     scoreDetail: {},
     settingsDisplay: { Back: 0, KeyConfig: 0, Play: 0, Save: -10, NextSetting: -5, SettingSummary: -10, Guide: -10 },
@@ -5214,6 +5237,7 @@ const g_linkObj = {
  */
 const g_lang_lblNameObj = {
     Ja: {
+        speedChange: `曲中変更`,
         dataDeleteOFFDesc: `消去したいデータの種類を選んで「Reset」を押してください`,
         dataDeleteONDesc: `セーフモード適用中はデータ消去は行えません。変更するにはセーフモードを解除してください`,
 
@@ -5285,6 +5309,7 @@ const g_lang_lblNameObj = {
         keymodeUrl: `https://github.com/cwtickle/danoniplus/wiki/Keys-`,
     },
     En: {
+        speedChange: `In-play`,
         dataDeleteOFFDesc: `Select the type of data you wish to delete and press "Reset".`,
         dataDeleteONDesc: `Data erasure cannot be performed while safe mode is applied. <br>Please deactivate the safe mode to change the data.`,
 
@@ -5420,6 +5445,8 @@ const g_lang_msgObj = {
 
         difficulty: `譜面を選択します。`,
         speed: `矢印の流れる速度を設定します。\n外側のボタンは1x単位、内側は0.25x単位で変更できます。`,
+        speedChange: `【曲中変更】\nプレイ中の速度変更を設定します。\n(Home: 加速 / End: 減速、ポーズ中はボタンでも変更可能)\n` +
+            `ONの場合、Speedで設定した速度を初期速度として、その2倍まで加速できます。\n(下限は初期速度。矢印・フリーズアロー・リングが対象。ハイスコアには影響しません)`,
         motion: `矢印の速度を一定ではなく、変動させるモーションをつけるか設定します。\n` +
             `[Boost] 初めは初速、ステップゾーンに近づくにつれて速くなります。\n` +
             `[Hi-Boost] 基本的にはBoostと同じですが、終端速度が初速に比例して速くなります。\n` +
@@ -5638,6 +5665,8 @@ const g_lang_msgObj = {
 
         difficulty: `Select a chart.`,
         speed: `Set the speed of the sequences.\nThe outer button can be changed in 1x increments and the inner button in 0.25x increments.`,
+        speedChange: `【In-play】\nSet whether the speed can be changed during play.\n (Home: up / End: down; buttons are also available while paused)\n` +
+            `When ON, the speed set in Speed is the initial speed and can be raised up to twice that. \n(The lower limit is the initial speed. Arrows, freeze arrows and rings are affected. High scores are not affected.)`,
         motion: `Set whether to turn on acceleration or deceleration in the middle of the sequence.\n` +
             `[Boost] The speed starts at the initial speed and increases as it approaches the step zone.\n` +
             `[Hi-Boost] Similar to Boost, but the terminal speed increases in proportion to the initial speed.\n` +
