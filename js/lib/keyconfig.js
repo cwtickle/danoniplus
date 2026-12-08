@@ -1078,6 +1078,12 @@ const keyConfigInit = (_kcType = g_kcType, _initFlg = false) => {
 		} else if ((keyIsDown(g_kCdNameObj.metaLKey) || keyIsDown(g_kCdNameObj.metaRKey)) && keyIsShift()) {
 			return;
 		}
+		// プレイ中に専用機能として使われるキー(PgUp/PgDn/Home/End)は割り当て禁止
+		// (割り当て後にこれらが有効になった場合は検知しない)
+		if (getReservedPlayKeys().includes(setKey)) {
+			makeInfoWindow(g_msgInfoObj.I_0002, `fadeOut0`);
+			return;
+		}
 		if (selectedKc === `TitleBack` || selectedKc === `Retry` || selectedKc === `Pause`) {
 			// タイトルバックキー、リトライキー、ポーズキーはプレイ中の操作キーと重複しないようにする（簡易的）
 			if (g_keyObj[`keyCtrl${keyCtrlPtn}`].flat().includes(setKey)) {
@@ -1308,6 +1314,18 @@ const getScButtonColor = _type => {
 	// 本当のデフォルト(BackSpace/Delete/Pause)と違う場合は、変更の経緯を問わずChangekey
 	return current !== g_keycons.defaultShortCuts[_type] ? g_cssObj.keyconfig_Changekey : g_cssObj.title_base;
 };
+/**
+ * プレイ中に専用機能として使われるキー (キー割り当てできないキー) の一覧
+ * - PageUp / PageDown: Appearance が g_appearanceRanges に含まれ、かつフィルターロックがOFFのとき
+ * - Home / End (g_keycons.speedChangeKeys): 曲中変更が有効なとき
+ * @returns {number[]}
+ */
+const getReservedPlayKeys = () => [
+	...(g_appearanceRanges.includes(g_stateObj.appearance) && g_stateObj.filterLock === C_FLG_OFF ? [34, 33] : []),
+	...(g_headerObj.speedChangeUse && g_stateObj.speedChange === C_FLG_ON
+		? [g_keycons.speedChangeKeys.Up, g_keycons.speedChangeKeys.Down] : []),
+];
+
 /**
  * キーボードレイアウトプレビュー（Canvas版）
  *
@@ -1546,7 +1564,6 @@ const keyconfigKeyboardPreview = (() => {
 		mappedSet: new Set(),     // メインキー（code文字列）
 		altSet: new Set(),        // 代替キー（code文字列）
 		shortcutSet: new Set(),   // ショートカットキー（code文字列）
-		speedShortcutSet: new Set(), // 有効な速度変更キー（code文字列）
 		laneMap: new Map(),       // code文字列 → { entries: [{ colorPos, alt }], cursor: boolean }
 		canvasBase: null,
 		canvasMap: null,
@@ -1897,9 +1914,8 @@ const keyconfigKeyboardPreview = (() => {
 	 * @param {Object} keyData
 	 * @param {{colorPos: number, alt: boolean}[]} entries
 	 * @param {boolean} cursorFlg カーソル中のレーンか
-	 * @param {boolean} speedShortcutFlg 速度変更キーを兼ねるか
 	 */
-	const drawLaneKey = (ctx, keyData, entries, cursorFlg, speedShortcutFlg) => {
+	const drawLaneKey = (ctx, keyData, entries, cursorFlg) => {
 		const { x, y, w: keyW, h: keyH } = keyData;
 		const styles = entries.map(val => getLaneStyle(val.colorPos, val.alt));
 		const segW = keyW / styles.length;
@@ -1914,13 +1930,9 @@ const keyconfigKeyboardPreview = (() => {
 			ctx.restore();
 		});
 
-		// 速度変更キーを兼ねる場合はレーン色を残してショートカット色の枠線を描画
+		// 枠線はキー全体に対して1回だけ、全キー共通の色で描画
 		roundRect(ctx, x + 0.5, y + 0.5, keyW - 1, keyH - 1, kr());
 		fillStrokeShape(ctx, { stroke: C_COLOR.laneStroke, lineWidth: 1.5 });
-		if (speedShortcutFlg) {
-			roundRect(ctx, x + 2.5, y + 2.5, keyW - 5, keyH - 5, kr());
-			fillStrokeShape(ctx, { stroke: C_COLOR.shortcut.stroke, lineWidth: 1.5 });
-		}
 
 		// 文字は全体に1回だけ描画（メインが含まれる場合はメインの文字色）
 		const mainIdx = entries.findIndex(val => !val.alt);
@@ -1935,19 +1947,18 @@ const keyconfigKeyboardPreview = (() => {
 	};
 
 	/**
-	 * レーン色分けモードのマッピング描画
+	 * レーン色分けモードのマッピング描画（ショートカットキーは専用色で最優先）
 	 * @param {CanvasRenderingContext2D} ctx
 	 */
 	const drawLaneMap = ctx => {
 		_state.keyDataList.forEach(keyData => {
-			const { code } = keyData;
-			const info = _state.laneMap.get(code);
-			const speedShortcutFlg = _state.speedShortcutSet.has(code);
-			const shortcutFlg = _state.shortcutSet.has(code);
-			if (info !== undefined && (speedShortcutFlg || !shortcutFlg)) {
-				drawLaneKey(ctx, keyData, info.entries, info.cursor, speedShortcutFlg);
-			} else if (speedShortcutFlg || shortcutFlg) {
+			if (_state.shortcutSet.has(keyData.code)) {
 				drawOneKey(ctx, { keyData, style: C_COLOR.shortcut, lw: 1.5 });
+				return;
+			}
+			const info = _state.laneMap.get(keyData.code);
+			if (info !== undefined) {
+				drawLaneKey(ctx, keyData, info.entries, info.cursor);
 			}
 		});
 	};
@@ -1967,14 +1978,12 @@ const keyconfigKeyboardPreview = (() => {
 			return;
 		}
 
-		// 速度変更キーを兼ねる場合は割り当て色とショートカットの枠線を併用
+		// キー状態に応じた色取得ロジック（優先度: ショートカット > メイン > 代替）
 		const getKeyStyle = (code) => {
-			const style = _state.mappedSet.has(code) ? C_COLOR.mapped : _state.altSet.has(code) ? C_COLOR.alt : null;
-			if (_state.speedShortcutSet.has(code)) {
-				return style ? { ...style, stroke: C_COLOR.shortcut.stroke } : C_COLOR.shortcut;
-			}
 			if (_state.shortcutSet.has(code)) return C_COLOR.shortcut;
-			return style;
+			if (_state.mappedSet.has(code)) return C_COLOR.mapped;
+			if (_state.altSet.has(code)) return C_COLOR.alt;
+			return null;
 		};
 
 		_state.keyDataList.forEach(keyData => {
@@ -2076,17 +2085,12 @@ const keyconfigKeyboardPreview = (() => {
 		_state.mappedSet = new Set(ctrl.map(arr => toCodeStr(arr[0])).filter(v => v !== ``));
 		_state.altSet = new Set(ctrl.flatMap(arr => arr.slice(1)).map(toCodeStr).filter(v => v !== ``));
 
-		// プレイ中ショートカット: 
-		// keyRetry / keyTitleBack / keyPause は g_headerObj から取得、PgDn(34) / PgUp(33) は固定
-		// ただし PgDn / PgUp は Appearance が Hidden+ / Sudden+ / Hid&Sud+ (g_appearanceRanges) かつ
-		// フィルターロックがOFFのときのみ有効なため、それ以外は対象外
+		// プレイ中ショートカット:
+		// keyRetry / keyTitleBack / keyPause は g_headerObj から取得し、
+		// PgDn / PgUp / Home / End は有効なときのみ対象 (getReservedPlayKeys)
 		_state.shortcutSet = new Set([
-			g_headerObj.keyRetry, g_headerObj.keyTitleBack, g_headerObj.keyPause,
-			...(g_appearanceRanges.includes(g_stateObj.appearance) && g_stateObj.filterLock === C_FLG_OFF ? [34, 33] : []),
+			g_headerObj.keyRetry, g_headerObj.keyTitleBack, g_headerObj.keyPause, ...getReservedPlayKeys(),
 		].map(toCodeStr).filter(v => v !== ``));
-		_state.speedShortcutSet = new Set(g_headerObj.speedChangeUse && g_stateObj.speedChange === C_FLG_ON
-			? [g_keycons.speedChangeKeys.Up, g_keycons.speedChangeKeys.Down].map(toCodeStr).filter(v => v !== ``)
-			: []);
 
 		// レーン色分け用: キーコード → 割り当て先レーンのカラーグループ情報
 		const colorList = g_keyObj[`color${tkObj.keyCtrlPtn}`];
@@ -2127,7 +2131,6 @@ const keyconfigKeyboardPreview = (() => {
 		_state.mappedSet = new Set();
 		_state.altSet = new Set();
 		_state.shortcutSet = new Set();
-		_state.speedShortcutSet = new Set();
 		_state.laneMap = new Map();
 		_state.keyDataList = [];
 		_state.canvasBase = null;
