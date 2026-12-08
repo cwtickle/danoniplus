@@ -5,7 +5,7 @@
  *
  * Source by tickle
  * Created : 2026/09/13
- * Revised : 2026/11/24 (v53.3.2)
+ * Revised : 2026/12/08 (v54.0.0)
  *
  * https://github.com/cwtickle/danoniplus
  */
@@ -843,7 +843,7 @@ const getSelectedSettingList = (_orgShuffleFlg) => {
 
 	// 設定の組み立て処理 (Ex: 4x, Brake, Reverse, Sudden+, NoRecovery)
 	let playStyleData = [
-		`${g_stateObj.speed}${g_lblNameObj.multi}`,
+		`${g_stateObj.speed}${g_lblNameObj.multi}${g_headerObj.speedChangeUse && g_stateObj.speedChange === C_FLG_ON ? `(+)` : ``}`,
 		withOptions(g_stateObj.motion, C_FLG_OFF),
 		`${withOptions(g_stateObj.reverse, C_FLG_OFF,
 			getStgDetailName(g_stateObj.scroll !== C_FLG_HYPHEN ? 'R-' : C_FLG_REVERSE))}${withOptions(g_stateObj.scroll, C_FLG_HYPHEN)}`,

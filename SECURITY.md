@@ -1,13 +1,15 @@
 **[English](https://github.com/cwtickle/danoniplus-docs/wiki/SecurityPolicy) | Japanese**
 
+| [< 更新を終了したバージョンの不具合情報](https://github.com/cwtickle/danoniplus/wiki/DeprecatedVersionBugs) | **Security Policy** | [リリース情報の構造 >](https://github.com/cwtickle/danoniplus/wiki/AboutReleaseInfo) |
+
 # Security Policy
 
 ## Supported Versions / サポートバージョン
 
 - 修正対象のバージョンは下記の通りです。
 - 基本的には、同一メジャーバージョンの最新版がサポート対象です。
-- v1 ～ v48, v50 は**更新を終了しました。**  
-  v51 の更新終了時期は v54 リリース開始時を予定しています。（変更可能性あり）  
+- v1 ～ v48, v50 ～ v51 は**更新を終了しました。**  
+  v52 の更新終了時期は v55 リリース開始時を予定しています。（変更可能性あり）  
   バージョン別の更新継続可否は現状、[ライフサイクルポリシー](https://github.com/cwtickle/danoniplus/wiki/LifecyclePolicy)に従います。
 - 各バージョンの概要は[更新情報](https://github.com/cwtickle/danoniplus/wiki/UpdateInfo)に記載しています。
 
@@ -18,9 +20,10 @@
 
 | Version      | Supported          | Latest Version                                                                 | Logs                                                                   | First Release | End of Support   |
 | ------------ | ------------------ | ------------------------------------------------------------------------------ | ---------------------------------------------------------------------- | ------------- | ---------------- |
-| v53          | :heavy_check_mark: | [v53.6.0](https://github.com/cwtickle/danoniplus/releases/tag/v53.6.0)         | [:memo:](https://github.com/cwtickle/danoniplus/wiki/Changelog-latest) | 2026-11-16    | (At Release v56) |
-| v52          | :heavy_check_mark: | [v52.7.2](https://github.com/cwtickle/danoniplus/releases/tag/v52.7.2)         | [:memo:](https://github.com/cwtickle/danoniplus/wiki/Changelog-v52) | 2026-11-01    | (At Release v55) |
-| v51          | :warning:          | [v51.4.5](https://github.com/cwtickle/danoniplus/releases/tag/v51.4.5)         | [:memo:](https://github.com/cwtickle/danoniplus/wiki/Changelog-v51) | 2026-09-23    | (At Release v54) |
+| v54 :anchor: | :heavy_check_mark: | [v54.0.0](https://github.com/cwtickle/danoniplus/releases/tag/v54.0.0) | [:memo:](https://github.com/cwtickle/danoniplus/wiki/Changelog-latest) | 2026-12-08 | (At Release v63) |
+| v53          | :heavy_check_mark: | [v53.6.0](https://github.com/cwtickle/danoniplus/releases/tag/v53.6.0)         | [:memo:](https://github.com/cwtickle/danoniplus/wiki/Changelog-v53) | 2026-11-16    | (At Release v56) |
+| v52          | :warning: | [v52.7.2](https://github.com/cwtickle/danoniplus/releases/tag/v52.7.2)         | [:memo:](https://github.com/cwtickle/danoniplus/wiki/Changelog-v52) | 2026-11-01    | (At Release v55) |
+| v51          | :x:          | [v51.4.5 (final)](https://github.com/cwtickle/danoniplus/releases/tag/v51.4.5)         | [:memo:](https://github.com/cwtickle/danoniplus/wiki/Changelog-v51) | 2026-09-23    | 2026-12-08 / Launched v54 |
 | v50          | :x:                | [v50.5.8 (final)](https://github.com/cwtickle/danoniplus/releases/tag/v50.5.8)         | [:memo:](https://github.com/cwtickle/danoniplus/wiki/Changelog-v50) | 2026-08-25    | 2026-11-16 / Launched v53 |
 | v49 :anchor: | :heavy_check_mark: | [v49.6.8](https://github.com/cwtickle/danoniplus/releases/tag/v49.6.8)         | [:memo:](https://github.com/cwtickle/danoniplus/wiki/Changelog-v49) | 2026-06-23    | (At Release **v58**) |
 
@@ -87,3 +90,5 @@
   [アップグレードガイド](https://github.com/cwtickle/danoniplus/wiki/MigrationGuide)、[本体のバージョンアップ](https://github.com/cwtickle/danoniplus/wiki/HowToUpdate)を参照して、  
   本体の更新を検討してください。
 - 更新を終了したバージョンの不具合情報は、[Wiki にてまとめています](https://github.com/cwtickle/danoniplus/wiki/DeprecatedVersionBugs)。
+
+| [< 更新を終了したバージョンの不具合情報](https://github.com/cwtickle/danoniplus/wiki/DeprecatedVersionBugs) | **Security Policy** | [リリース情報の構造 >](https://github.com/cwtickle/danoniplus/wiki/AboutReleaseInfo) |

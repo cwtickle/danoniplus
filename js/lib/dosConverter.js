@@ -5,7 +5,7 @@
  *
  * Source by tickle
  * Created : 2026/09/13
- * Revised : 2026/11/26 (v53.4.0)
+ * Revised : 2026/12/08 (v54.0.0)
  *
  * https://github.com/cwtickle/danoniplus
  */
@@ -553,6 +553,7 @@ const loadLocalStorage = (_musicId = ``) => {
 	checkLocalParam(`laneSpread`);
 	checkLocalParam(`ringSpeed`, C_TYP_FLOAT, Math.max(g_settings.ringSpeeds.indexOf(getKeyFamilyBaseVal(`g_stateObj.ringSpeed`)), 0));
 	checkLocalParam(`ringGuide`);
+	checkLocalParam(`speedChange`);
 
 	// ハイスコア取得準備
 	if (g_localStorage.highscores === undefined) {
