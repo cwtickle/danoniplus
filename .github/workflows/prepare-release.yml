@@ -196,3 +196,28 @@ jobs:
               --body-file /tmp/pr_body.md \
               --label release
           fi
+
+      - name: Job summary
+        if: always()
+        env:
+          GH_TOKEN: ${{ steps.app_token.outputs.token }}
+          VERSION: ${{ inputs.version }}
+          SUMMARY: ${{ inputs.summary }}
+          IS_SUPPORT: ${{ steps.kind.outputs.support }}
+          JOB_STATUS: ${{ job.status }}
+        run: |
+          {
+            echo "## Prepare release: v${VERSION} (${JOB_STATUS})"
+            echo ""
+            echo "- 実行ブランチ: \`${GITHUB_REF_NAME}\` ($([ "$IS_SUPPORT" = "true" ] && echo 'サポート版' || echo '最新版'))"
+            echo "- 更新内容: ${SUMMARY}"
+            if [ "$JOB_STATUS" = "success" ]; then
+              echo "- コミット: \`$(git log -1 --format='%h %s')\`"
+              if [ "$IS_SUPPORT" = "true" ]; then
+                echo "- タグ: \`v${VERSION}\` を作成・push 済み (R04 / R05 が続けて動きます)"
+              else
+                PR_URL=$(gh pr list --base master --head develop --state open --json url --jq '.[0].url' 2>/dev/null || true)
+                echo "- リリース PR: ${PR_URL:-取得できませんでした}"
+              fi
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"

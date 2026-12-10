@@ -292,3 +292,32 @@ jobs:
             git commit -m "Archive Changelog-${MAJOR} and update latest links to support/${MAJOR}"
             git push
           fi
+
+      - name: Job summary
+        if: always()
+        env:
+          JOB_STATUS: ${{ job.status }}
+        run: |
+          {
+            echo "## Migrate wiki changelog links: ${MAJOR} (${JOB_STATUS}, dry_run: ${DRY_RUN})"
+            echo ""
+            echo "| Wiki | 置換したファイル | 新規・再作成したファイル |"
+            echo "|---|---:|---:|"
+            for d in wiki-gh-main wiki-gh-docs wiki-gitlab; do
+              changed=$(wc -w 2>/dev/null < "/tmp/changed_${d}.txt" || echo "-")
+              created=$(wc -w 2>/dev/null < "/tmp/new_files_${d}.txt" || echo "-")
+              echo "| ${d} | ${changed} | ${created} |"
+            done
+            for d in wiki-gh-main wiki-gh-docs wiki-gitlab; do
+              files="$(cat "/tmp/new_files_${d}.txt" 2>/dev/null | tr '\n' ' ')"
+              if [ -n "${files// /}" ]; then
+                echo ""
+                echo "### ${d}: 新規・再作成"
+                for f in $files; do echo "- \`${f}\`"; done
+              fi
+            done
+            if [ "$DRY_RUN" = "true" ]; then
+              echo ""
+              echo "dry_run のため push していません。差分は各 step のログを確認してください。"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"

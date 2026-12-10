@@ -54,6 +54,13 @@ jobs:
             exit 1
           fi
 
+          {
+            echo "## Migrate release notes: ${MAJOR} (dry_run: ${DRY_RUN})"
+            echo ""
+            echo "| タグ | 結果 |"
+            echo "|---|---|"
+          } >> "$GITHUB_STEP_SUMMARY"
+
           for release_id in $releases; do
             release=$(gh api "repos/${REPO}/releases/${release_id}")
             tag=$(jq -r .tag_name <<< "$release")
@@ -76,6 +83,7 @@ jobs:
 
             if [ "$body" = "$new_body" ]; then
               echo "--- ${tag}: 変更なし(対象文字列が見つかりませんでした) ---"
+              echo "| ${tag} | 変更なし |" >> "$GITHUB_STEP_SUMMARY"
               continue
             fi
 
@@ -88,7 +96,9 @@ jobs:
                 "repos/${REPO}/releases/${release_id}" \
                 -f body="$new_body"
               echo "${tag}: 更新完了"
+              echo "| ${tag} | 更新済み |" >> "$GITHUB_STEP_SUMMARY"
             else
               echo "${tag}: dry_run のため更新はスキップしました"
+              echo "| ${tag} | 更新予定 (dry_run) |" >> "$GITHUB_STEP_SUMMARY"
             fi
           done
