@@ -54,3 +54,20 @@ jobs:
           git checkout master
           git tag "$TAG"
           git push origin "$TAG"
+
+      - name: Job summary
+        if: always()
+        env:
+          JOB_STATUS: ${{ job.status }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          VERSION=$(node -p "require('./package.json').version" 2>/dev/null || echo "?")
+          {
+            echo "## Post release: v${VERSION} (${JOB_STATUS})"
+            echo ""
+            echo "- リリース PR: #${PR_NUMBER}"
+            if [ "$JOB_STATUS" = "success" ]; then
+              echo "- develop へ逆マージ (fast-forward): 完了 (\`$(git rev-parse --short origin/develop 2>/dev/null || echo '?')\`)"
+              echo "- master にタグ \`v${VERSION}\` を作成・push 済み (R04 / R05 が続けて動きます)"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
