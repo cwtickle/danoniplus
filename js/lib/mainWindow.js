@@ -595,7 +595,8 @@ const mainInit = () => {
 		];
 		deleteDiv(divRoot, `lblSpeedChange`);
 		const lblArea = createEmptySprite(divRoot, `lblSpeedChange`, {
-			x: g_workObj.playingX, y: g_sHeight - 60, w: g_sWidth, h: 20, pointerEvents: C_DIS_NONE,
+			x: g_workObj.playingX + g_diffObj.speedUpX, y: g_sHeight - 60 + g_diffObj.speedUpY,
+			w: g_sWidth, h: 20, pointerEvents: C_DIS_NONE,
 		});
 		lblList.forEach((txt, i) => lblArea.appendChild(createDivCss2Label(`lblSpeedChange${i}`, txt, {
 			x: g_sWidth / lblList.length * i, y: 0, w: g_sWidth / lblList.length, h: 20,
