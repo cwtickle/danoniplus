@@ -1038,7 +1038,8 @@ const commonKeyDown = (_evt, _displayName, _func = _code => { }, _dfEvtFlg) => {
 		}
 		// 対象ボタン処理を実行
 		const targetId = document.getElementById(g_shortcutObj[_displayName][scLists[0]].id);
-		if (targetId !== null && targetId.style.display !== C_DIS_NONE && targetId.style.pointerEvents !== C_DIS_NONE) {
+		if (targetId !== null && targetId.style.display !== C_DIS_NONE && targetId.style.pointerEvents !== C_DIS_NONE
+			&& targetId.getAttribute(`aria-disabled`) !== `true`) {
 			targetId.click();
 		}
 		return blockCode(setCode);
@@ -1960,19 +1961,33 @@ const createColorObject2 = (_id,
  * @param {string} [object.title] ボタンオンマウス時のコメント
  * @param {string} [object.groupName] 画面名 (g_btnWaitFrameで定義しているプロパティ名を指定)
  * @param {boolean} [object.initDisabledFlg=true] ボタン有効化までの時間を設けるかどうか
+ * @param {string} [object.ariaLabel=''] 支援技術向けの名前 (テキストだけでは用途が伝わらない場合に指定)
+ * @param {boolean} [object.ariaHidden] 支援技術から隠すかどうか (デフォルト: 幅・高さが共に0のショートカット専用ボタンのとき true)
  * @param {Function} [object.resetFunc] カスタム処理後に実行する処理
  * @param {Function} [object.cxtFunc] 右クリック時に実行する処理
  * @param {...any} [object.rest]
- * @param {...any} _classes 
+ * @param {...any} _classes
  */
 const createCss2Button = (_id, _text, _func = () => true, {
 	x = 0, y = g_sHeight - 100, w = g_btnWidth() / 3, h = g_limitObj.btnHeight,
 	siz = g_limitObj.btnSiz, align = C_ALIGN_CENTER, title = ``, groupName = g_currentPage, initDisabledFlg = true,
+	ariaLabel = ``, ariaHidden = (w === 0 && h === 0),
 	resetFunc = () => true, cxtFunc = () => true, ...rest } = {}, ..._classes) => {
 
 	const div = createDiv(_id, x, y, w, h, [`button_common`, ..._classes]);
 	div.innerHTML = _text;
 	div.title = title;
+
+	// 支援技術向け: 不可視のショートカット専用ボタンは隠し、それ以外は button として公開する
+	// (tabindex は付与しない。Tab 等は画面別ショートカットで使用しているため、フォーカス移動の対象にはしない)
+	if (ariaHidden) {
+		div.setAttribute(`aria-hidden`, `true`);
+	} else {
+		div.setAttribute(`role`, `button`);
+		if (hasVal(ariaLabel)) {
+			div.setAttribute(`aria-label`, ariaLabel);
+		}
+	}
 
 	const style = div.style;
 	style.textAlign = align;
@@ -1991,13 +2006,19 @@ const createCss2Button = (_id, _text, _func = () => true, {
 			(g_initialFlg && g_btnWaitFrame[groupName].initial)) {
 		} else {
 			style.pointerEvents = C_DIS_NONE;
-			g_timerHandler.setTimeout(() => style.pointerEvents = rest.pointerEvents ?? C_DIS_AUTO,
+			// 待機中に setButtonDisabled で無効化された場合は、有効化しない
+			g_timerHandler.setTimeout(() => style.pointerEvents =
+				div.getAttribute(`aria-disabled`) === `true` ? C_DIS_NONE : (rest.pointerEvents ?? C_DIS_AUTO),
 				g_btnWaitFrame[groupName].b_frame * 1000 / g_fps);
 		}
 	}
 
 	// ボタンを押したときの動作
 	g_handler.addListener(div, `click`, evt => {
+		// 無効状態では、支援技術やプログラムからのクリックも受け付けない
+		if (div.getAttribute(`aria-disabled`) === `true`) {
+			return;
+		}
 		if (!setBoolVal(g_btnDeleteFlg[_id])) {
 			_func(evt);
 		}
@@ -2029,6 +2050,34 @@ const createCss2Button = (_id, _text, _func = () => true, {
 	};
 
 	return div;
+};
+
+/**
+ * ボタン(及びその入力欄)の有効・無効の切替
+ * - pointer-events / 見た目 / aria-disabled を一括で切り替える
+ * - 無効時のクリックは createCss2Button 側で無視されるため、支援技術やショートカットからも実行されない
+ * @param {HTMLElement|null} _el
+ * @param {boolean} _disabled
+ * @param {boolean} [object.dim=true] 無効時に薄く表示するか
+ * @param {boolean} [object.fixed=false] 以降の切替対象から外す (常時無効にするときに指定)
+ */
+const setButtonDisabled = (_el, _disabled, { dim = true, fixed = false } = {}) => {
+	if (_el === null || _el === undefined) {
+		return;
+	}
+	if (_el instanceof HTMLInputElement) {
+		_el.disabled = _disabled;
+	}
+	_el.style.pointerEvents = _disabled ? C_DIS_NONE : C_DIS_AUTO;
+	_el.style.opacity = _disabled && dim ? 0.4 : ``;
+	if (_disabled) {
+		_el.setAttribute(`aria-disabled`, `true`);
+	} else {
+		_el.removeAttribute(`aria-disabled`);
+	}
+	if (fixed) {
+		_el.setAttribute(`data-fixed-disabled`, `true`);
+	}
 };
 
 /**

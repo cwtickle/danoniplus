@@ -2145,8 +2145,12 @@ const createGeneralSetting = (_obj, _settingName, { unitName = ``,
 		createScText(_obj, settingUpper, { displayName: displayName, dfLabel: scLabel });
 
 	} else {
+		// 設定自体が使えない場合は、リングノートのみの譜面での無効化と同じ表現 (薄く表示・操作不可・aria-disabled) に揃える
+		// - 操作は何も受け付けないが、値表示のボタン(lnkXXX)は従来通り存在するため、setSetting 等の更新先として使える
 		document.getElementById(`lbl${settingUpper}`).classList.add(g_cssObj.settings_Disabled);
-		_obj.appendChild(makeDisabledLabel(linkId, 0, initName));
+		const disabledBtn = makeSettingLblCssButton(linkId, initName, 0, () => true, { initDisabledFlg: false });
+		setButtonDisabled(disabledBtn, true, { fixed: true });
+		_obj.appendChild(disabledBtn);
 	}
 };
 
@@ -3355,7 +3359,14 @@ const makeHelpPreview = (_parent, _key, _top, _height) => {
 	if (def.speedBtn === true && g_headerObj.speedUse && document.getElementById(`lnkSpeed`) !== null && !isRingOnlyScore()) {
 		const unitName = ` ${g_lblNameObj.multi}`;
 		const getSpeedName = () => `${getStgDetailName(g_stateObj.speed)}${unitName}`;
+		// 設定の下限・上限に達しているかどうか (_dir: 1=加速側, -1=減速側)
+		const isSpeedBound = _dir =>
+			(_dir > 0 && g_settings.speedNum >= g_settings.speeds.length - 1) || (_dir < 0 && g_settings.speedNum <= 0);
 		const changeSpeed = _dir => {
+			// setSetting は上限・下限で反対側へ一周するため、無効状態では確実に弾く
+			if (isSpeedBound(_dir)) {
+				return;
+			}
 			autoCnt = -g_limitObj.helpPreviewAutoFrames;
 			setSetting(g_settings.speedTerms[1] * _dir, `speed`, {
 				func: () => calculateTotalSpeed(), unitName, roundNum: 5,
@@ -3367,16 +3378,14 @@ const makeHelpPreview = (_parent, _key, _top, _height) => {
 		};
 		// 設定の下限・上限に達している側のボタンは押せないようにする (一周しないため)
 		const updateSpeedBtns = () => {
-			const setBtnState = (_id, _disabled) => {
-				const btn = document.getElementById(_id);
-				btn.style.pointerEvents = _disabled ? C_DIS_NONE : C_DIS_AUTO;
-				btn.style.opacity = _disabled ? 0.4 : ``;
-			};
-			setBtnState(`btnPvSpeedUp`, g_settings.speedNum >= g_settings.speeds.length - 1);
-			setBtnState(`btnPvSpeedDown`, g_settings.speedNum <= 0);
+			setButtonDisabled(document.getElementById(`btnPvSpeedUp`), isSpeedBound(1));
+			setButtonDisabled(document.getElementById(`btnPvSpeedDown`), isSpeedBound(-1));
 		};
+		const lblPvSpeed = createDivCss2Label(`lblPvSpeed`, getSpeedName(), { x: 0, y: 0, w: colW, h: 22, siz: 14 });
+		// 速度の表示が変わったときに支援技術へ伝える (要素は作り直さず、テキストのみ更新される)
+		lblPvSpeed.setAttribute(`aria-live`, `polite`);
 		multiAppend(colMain,
-			createDivCss2Label(`lblPvSpeed`, getSpeedName(), { x: 0, y: 0, w: colW, h: 22, siz: 14 }),
+			lblPvSpeed,
 			createCss2Button(`btnPvSpeedUp`, `Speed +`, () => changeSpeed(1), {
 				x: 0, y: 26, w: colW, h: 26, siz: 13,
 			}, g_cssObj.button_Default),
@@ -3387,9 +3396,7 @@ const makeHelpPreview = (_parent, _key, _top, _height) => {
 		updateSpeedBtns();
 		// 上キー: 加速、下キー: 減速 (上限・下限では動かさない)
 		g_helpPreviewMove = _dir => {
-			if ((_dir < 0 && g_settings.speedNum < g_settings.speeds.length - 1) || (_dir > 0 && g_settings.speedNum > 0)) {
-				changeSpeed(-_dir);
-			}
+			changeSpeed(-_dir);
 		};
 	}
 
@@ -4963,10 +4970,9 @@ const applyRingOnlyDisabled = _page => {
 		const els = target.classList.contains(`button_common`)
 			? [target] : [...target.querySelectorAll(`.button_common, input`)]
 				.filter(el => !g_ringOnlyExcludeIds.includes(el.id));
-		els.forEach(el => {
-			el.style.pointerEvents = flg ? C_DIS_NONE : C_DIS_AUTO;
-			el.style.opacity = flg ? 0.4 : ``;
-		});
+		// 設定自体が使えない項目 (xxxUse: false) は、譜面が変わっても無効のまま
+		els.filter(el => el.getAttribute(`data-fixed-disabled`) !== `true`)
+			.forEach(el => setButtonDisabled(el, flg));
 	});
 };
 

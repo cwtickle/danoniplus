@@ -301,13 +301,15 @@ const keyConfigInit = (_kcType = g_kcType, _initFlg = false) => {
 			}),
 		);
 		if (g_headerObj.shuffleUse && g_keyObj[`shuffle${keyCtrlPtn}`] !== undefined) {
-			keyconSprite.appendChild(
-				createCss2Button(`sArrow${j}`, ``, () => changeTmpShuffleNum(j), {
-					x: keyconX, y: keyconY - 12, w: C_ARW_WIDTH, h: 15, siz: 12, fontWeight: `bold`,
-					pointerEvents: (g_settings.shuffles.filter(val => val.endsWith(`+`)).length > 0 ? C_DIS_AUTO : C_DIS_NONE),
-					cxtFunc: () => changeTmpShuffleNum(j, -1),
-				}, g_cssObj.button_Default_NoColor, g_cssObj.title_base)
-			);
+			const sArrowBtn = createCss2Button(`sArrow${j}`, ``, () => changeTmpShuffleNum(j), {
+				x: keyconX, y: keyconY - 12, w: C_ARW_WIDTH, h: 15, siz: 12, fontWeight: `bold`,
+				cxtFunc: () => changeTmpShuffleNum(j, -1),
+			}, g_cssObj.button_Default_NoColor, g_cssObj.title_base);
+			// 個別シャッフル(+)が使えない場合は操作不可 (見た目は変えない)
+			if (g_settings.shuffles.filter(val => val.endsWith(`+`)).length === 0) {
+				setButtonDisabled(sArrowBtn, true, { dim: false });
+			}
+			keyconSprite.appendChild(sArrowBtn);
 		}
 		if (g_isDebug) {
 			keyconSprite.appendChild(

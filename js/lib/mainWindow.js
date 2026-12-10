@@ -2075,13 +2075,7 @@ const mainInit = () => {
 	 */
 	const updatePauseSpeedBtns = () => {
 		const maxRate = Math.max(1, g_settings.speedChangeMaxRate);
-		const setBtnState = (_id, _disabled) => {
-			const btn = document.getElementById(_id);
-			if (btn !== null) {
-				btn.style.pointerEvents = _disabled ? C_DIS_NONE : C_DIS_AUTO;
-				btn.style.opacity = _disabled ? 0.4 : ``;
-			}
-		};
+		const setBtnState = (_id, _disabled) => setButtonDisabled(document.getElementById(_id), _disabled);
 		setBtnState(`btnPauseSpdDown`, g_workObj.userSpeedRate <= 1);
 		setBtnState(`btnPauseSpdUp`, g_workObj.userSpeedRate >= maxRate - 1e-9);
 	};
