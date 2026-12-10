@@ -60,7 +60,7 @@ jobs:
         env:
           JOB_STATUS: ${{ job.status }}
         run: |
-          VERSION=$(node -p "require('./package.json').version")
+          VERSION=$(node -p "require('./package.json').version" 2>/dev/null || echo "不明")
           LATEST_VERSION=$(npm view danoniplus version 2>/dev/null || echo "不明")
           {
             echo "## Publish Package: v${VERSION} (${JOB_STATUS})"
