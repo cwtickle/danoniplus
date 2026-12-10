@@ -4494,6 +4494,35 @@ const buildPreviewUI = (_frame, _playW, _playH) => {
 	};
 	makeElementDraggable(scGroup, `shortcut`, _playW, _playH, { w: 80, h: 100 }, scConfig);
 
+	// ============================================================
+	// 速度の変更表示
+	// ============================================================
+	if (g_stateObj.speedChange === C_FLG_ON) {
+		const speedGroup = createEmptySprite(_frame, `previewSpeedGroup`, {
+			x: g_diffObj.speedUpX, y: _playH - 60 + g_diffObj.speedUpY, w: g_sWidth, h: 20,
+			pointerEvents: C_DIS_AUTO,
+		});
+		const ringOnlyFlg = isRingOnlyScore();
+		const ringUseFlg = hasRingNotes();
+		const speedTxt = (_name, _base) => `${_name}: ${_base.toFixed(2)}x → ${(_base * 1.5).toFixed(2)}x`;
+		const lblList = [
+			...(ringOnlyFlg ? [] : [speedTxt(`Speed`, g_stateObj.speed)]),
+			...(ringUseFlg ? [speedTxt(`RingSpeed`, g_stateObj.ringSpeed)] : []),
+		];
+		lblList.forEach((txt, i) => speedGroup.appendChild(createDivCss2Label(`lblSpeedChange${i}`, txt, {
+			x: g_sWidth / lblList.length * i, y: 0, w: g_sWidth / lblList.length, h: 20,
+			siz: lblList.length > 1 ? 14 : 16, align: C_ALIGN_CENTER, pointerEvents: C_DIS_NONE,
+		})));
+		const speedConfig = {
+			toastTitle: g_lblNameObj.speedUpdate,
+			getStdPos: () => ({
+				x: 0,
+				y: _playH - 60
+			}),
+		};
+		makeElementDraggable(speedGroup, `speedUp`, _playW, _playH, { w: g_sWidth, h: 20 }, speedConfig);
+	}
+
 	// ユーザカスタムイベント(プレビュー表示用)
 	safeExecuteCustomHooks(`g_customJsObj.displayPreview`, g_customJsObj.displayPreview, _frame, _playW, _playH);
 };

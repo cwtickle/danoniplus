@@ -2727,6 +2727,8 @@ const g_diffObj = {
     frzJdgY: 0,
     shortcutX: 0,
     shortcutY: 0,
+    speedUpX: 0,
+    speedUpY: 0,
 };
 
 const g_diffInitObj = {
@@ -2736,6 +2738,8 @@ const g_diffInitObj = {
     frzJdgY: 0,
     shortcutX: 0,
     shortcutY: 0,
+    speedUpX: 0,
+    speedUpY: 0,
 };
 
 // キーコンフィグカーソル
@@ -5261,6 +5265,7 @@ const g_lang_lblNameObj = {
         arrowJdgUpdate: `矢印判定の座標を更新`,
         frzJdgUpdate: `フリーズアロー判定の座標を更新`,
         shortcutUpdate: `ショートカット表示の座標を更新`,
+        speedUpdate: `速度変更表示の座標を更新`,
         resultImageDesc: `画像を右クリックしてコピーできます`,
         ringHint: `リングはマウス・タッチで触れます`,
 
@@ -5333,6 +5338,7 @@ const g_lang_lblNameObj = {
         arrowJdgUpdate: `Update the coordinates (arrow)`,
         frzJdgUpdate: `Update the coordinates (freeze)`,
         shortcutUpdate: `Update the coordinates (shortcut)`,
+        speedUpdate: `Update the coordinates (speedChange)`,
         resultImageDesc: `You can copy the image by right-clicking on it.`,
         ringHint: `Move the mouse (or touch) over the rings`,
 
