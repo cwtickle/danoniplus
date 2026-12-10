@@ -4497,11 +4497,7 @@ const buildPreviewUI = (_frame, _playW, _playH) => {
 	// ============================================================
 	// 速度の変更表示
 	// ============================================================
-	if (g_stateObj.speedChange === C_FLG_ON) {
-		const speedGroup = createEmptySprite(_frame, `previewSpeedGroup`, {
-			x: g_diffObj.speedUpX, y: _playH - 60 + g_diffObj.speedUpY, w: g_sWidth, h: 20,
-			pointerEvents: C_DIS_AUTO,
-		});
+	if (g_headerObj.speedChangeUse && g_stateObj.speedChange === C_FLG_ON) {
 		const ringOnlyFlg = isRingOnlyScore();
 		const ringUseFlg = hasRingNotes();
 		const speedTxt = (_name, _base) => `${_name}: ${_base.toFixed(2)}x → ${(_base * 1.5).toFixed(2)}x`;
@@ -4509,18 +4505,29 @@ const buildPreviewUI = (_frame, _playW, _playH) => {
 			...(ringOnlyFlg ? [] : [speedTxt(`Speed`, g_stateObj.speed)]),
 			...(ringUseFlg ? [speedTxt(`RingSpeed`, g_stateObj.ringSpeed)] : []),
 		];
-		lblList.forEach((txt, i) => speedGroup.appendChild(createDivCss2Label(`lblSpeedChange${i}`, txt, {
-			x: g_sWidth / lblList.length * i, y: 0, w: g_sWidth / lblList.length, h: 20,
-			siz: lblList.length > 1 ? 14 : 16, align: C_ALIGN_CENTER, pointerEvents: C_DIS_NONE,
+		const font = getBasicFont();
+		const siz = lblList.length > 1 ? 14 : 16;
+		const labelSlotW = g_sWidth / lblList.length;
+		// 本番と同じ位置に文字を配置し、ドラッグ範囲は文字列の幅に合わせる
+		const labels = lblList.map((txt, i) => {
+			const w = Math.ceil(getStrWidth(txt, siz, font));
+			return { txt, x: labelSlotW * (i + 0.5) - w / 2, w };
+		});
+		const stdX = Math.floor(Math.min(...labels.map(({ x }) => x)));
+		const groupW = Math.ceil(Math.max(...labels.map(({ x, w }) => x + w))) - stdX;
+		// 本番の画面座標をプレイ領域内の相対座標に変換する
+		const stdY = g_sHeight - 60 - g_headerObj.playingY;
+		const speedGroup = createEmptySprite(_frame, `previewSpeedGroup`, {
+			x: stdX + g_diffObj.speedUpX, y: stdY + g_diffObj.speedUpY, w: groupW, h: 20,
+			pointerEvents: C_DIS_AUTO,
+		});
+		labels.forEach(({ txt, x, w }, i) => speedGroup.appendChild(createDivCss2Label(`lblSpeedChange${i}`, txt, {
+			x: x - stdX, y: 0, w, h: 20, siz, align: C_ALIGN_CENTER, whiteSpace: `nowrap`,
 		})));
-		const speedConfig = {
+		makeElementDraggable(speedGroup, `speedUp`, _playW, _playH, { w: groupW, h: 20 }, {
 			toastTitle: g_lblNameObj.speedUpdate,
-			getStdPos: () => ({
-				x: 0,
-				y: _playH - 60
-			}),
-		};
-		makeElementDraggable(speedGroup, `speedUp`, _playW, _playH, { w: g_sWidth, h: 20 }, speedConfig);
+			getStdPos: () => ({ x: stdX, y: stdY }),
+		});
 	}
 
 	// ユーザカスタムイベント(プレビュー表示用)
