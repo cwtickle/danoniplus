@@ -2056,29 +2056,47 @@ const createCss2Button = (_id, _text, _func = () => true, {
  * ボタン(及びその入力欄)の有効・無効の切替
  * - pointer-events / 見た目 / aria-disabled を一括で切り替える
  * - 無効時のクリックは createCss2Button 側で無視されるため、支援技術やショートカットからも実行されない
+ * - 無効にする理由(_reason)ごとに状態を持ち、理由が1つでも残っている間は無効のままとする
+ *   (例: リングのみ譜面による無効化と、設定自体の無効化 (xxxUse: false) や今後の譜面別の無効化が重なっても、
+ *    片方を解除しただけでは有効に戻らない)
  * @param {HTMLElement|null} _el
  * @param {boolean} _disabled
  * @param {boolean} [object.dim=true] 無効時に薄く表示するか
- * @param {boolean} [object.fixed=false] 以降の切替対象から外す (常時無効にするときに指定)
+ * @param {string} [object.reason=`default`] 無効にする理由 (同じ理由で有効・無効を切り替える)
  */
-const setButtonDisabled = (_el, _disabled, { dim = true, fixed = false } = {}) => {
+const setButtonDisabled = (_el, _disabled, { dim = true, reason = `default` } = {}) => {
 	if (_el === null || _el === undefined) {
 		return;
 	}
-	if (_el instanceof HTMLInputElement) {
-		_el.disabled = _disabled;
-	}
-	_el.style.pointerEvents = _disabled ? C_DIS_NONE : C_DIS_AUTO;
-	_el.style.opacity = _disabled && dim ? 0.4 : ``;
+	const reasons = new Set((_el.getAttribute(`data-disabled-by`) ?? ``).split(` `).filter(val => val !== ``));
 	if (_disabled) {
+		reasons.add(reason);
+	} else {
+		reasons.delete(reason);
+	}
+	const disabled = reasons.size > 0;
+	if (disabled) {
+		_el.setAttribute(`data-disabled-by`, [...reasons].join(` `));
 		_el.setAttribute(`aria-disabled`, `true`);
 	} else {
+		_el.removeAttribute(`data-disabled-by`);
 		_el.removeAttribute(`aria-disabled`);
 	}
-	if (fixed) {
-		_el.setAttribute(`data-fixed-disabled`, `true`);
+	if (_el instanceof HTMLInputElement) {
+		_el.disabled = disabled;
 	}
+	_el.style.pointerEvents = disabled ? C_DIS_NONE : C_DIS_AUTO;
+	_el.style.opacity = disabled && dim ? 0.4 : ``;
 };
+
+/**
+ * ボタンが、指定した理由で無効化されているかどうか
+ * @param {HTMLElement|null} _el
+ * @param {string} _reason
+ * @returns {boolean}
+ */
+const isButtonDisabledBy = (_el, _reason) =>
+	(_el?.getAttribute(`data-disabled-by`) ?? ``).split(` `).includes(_reason);
 
 /**
  * オブジェクトのスタイル一括変更
@@ -3354,8 +3372,11 @@ const g_idInspector = (() => {
  */
 const isGuideTargetUsable = _id => {
 	const el = document.getElementById(_id);
+	// 設定自体が使えない項目 (xxxUse: false) は、設定名ラベル(lblXXX)ではなく、ボタン(lnkXXX)側が無効状態になっている
+	// (リングのみ譜面の無効化は、ガイドの対象外にはしない)
 	return el !== null && el.getBoundingClientRect().width > 0 &&
-		!el.classList.contains(g_cssObj.settings_Disabled);
+		!el.classList.contains(g_cssObj.settings_Disabled) &&
+		!isButtonDisabledBy(el, `use`) && !isButtonDisabledBy(document.getElementById(_id.replace(/^lbl/, `lnk`)), `use`);
 };
 
 /**

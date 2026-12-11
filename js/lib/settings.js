@@ -2090,69 +2090,75 @@ const createGeneralSetting = (_obj, _settingName, { unitName = ``,
 	const initName = `${getStgDetailName(g_stateObj[_settingName])}${unitName}`;
 	_obj.appendChild(createLblSetting(settingUpper, adjY, toCapitalize(settingLabel)));
 
-	if (g_headerObj[`${_settingName}Use`] === undefined || g_headerObj[`${_settingName}Use`]) {
+	// 設定自体が使えない場合 (xxxUse: false) も同じボタン構成で表示し、リングノートのみの譜面と同じ表現 (ボタンを薄く表示・操作不可・aria-disabled) で無効にする
+	const disabledFlg = g_headerObj[`${_settingName}Use`] !== undefined && !g_headerObj[`${_settingName}Use`];
 
+	multiAppend(_obj,
+		makeSettingLblCssButton(linkId, `${initName}${g_localStorage[_settingName] === g_stateObj[_settingName] ? ' *' : ''}`, 0,
+			() => {
+				setSetting(skipTerms[1], _settingName, { func: () => addRFunc(), unitName, roundNum });
+			}, {
+			cxtFunc: () => {
+				setSetting(skipTerms[1] * (-1), _settingName, { func: () => addLFunc(), unitName, roundNum });
+			}
+		}),
+
+		// 右回し・左回しボタン（外側）
+		makeMiniCssButton(linkId, `R`, 0, () =>
+			setSetting(skipTerms[0], _settingName, { func: () => addRFunc(), unitName, roundNum })),
+		makeMiniCssButton(linkId, `L`, 0, () =>
+			setSetting(skipTerms[0] * (-1), _settingName, { func: () => addLFunc(), unitName, roundNum })),
+	);
+
+	// 右回し・左回しボタン（内側）
+	if (skipTerms[1] > 1) {
 		multiAppend(_obj,
-			makeSettingLblCssButton(linkId, `${initName}${g_localStorage[_settingName] === g_stateObj[_settingName] ? ' *' : ''}`, 0,
-				() => {
-					setSetting(skipTerms[1], _settingName, { func: () => addRFunc(), unitName, roundNum });
-				}, {
-				cxtFunc: () => {
-					setSetting(skipTerms[1] * (-1), _settingName, { func: () => addLFunc(), unitName, roundNum });
-				}
-			}),
-
-			// 右回し・左回しボタン（外側）
-			makeMiniCssButton(linkId, `R`, 0, () =>
-				setSetting(skipTerms[0], _settingName, { func: () => addRFunc(), unitName, roundNum })),
-			makeMiniCssButton(linkId, `L`, 0, () =>
-				setSetting(skipTerms[0] * (-1), _settingName, { func: () => addLFunc(), unitName, roundNum })),
+			makeMiniCssButton(linkId, `RR`, 0, () =>
+				setSetting(skipTerms[1], _settingName, { func: () => addRFunc(), unitName, roundNum })),
+			makeMiniCssButton(linkId, `LL`, 0, () =>
+				setSetting(skipTerms[1] * (-1), _settingName, { func: () => addLFunc(), unitName, roundNum })),
 		);
-
-		// 右回し・左回しボタン（内側）
-		if (skipTerms[1] > 1) {
-			multiAppend(_obj,
-				makeMiniCssButton(linkId, `RR`, 0, () =>
-					setSetting(skipTerms[1], _settingName, { func: () => addRFunc(), unitName, roundNum })),
-				makeMiniCssButton(linkId, `LL`, 0, () =>
-					setSetting(skipTerms[1] * (-1), _settingName, { func: () => addLFunc(), unitName, roundNum })),
-			);
-		}
-
-		// 右回し・左回しボタン（最内側）
-		if (skipTerms[2] > 1) {
-			multiAppend(_obj,
-				makeMiniCssButton(linkId, `RRR`, 0, () =>
-					setSetting(skipTerms[2], _settingName, { func: () => addRFunc(), unitName, roundNum })
-					, { dw: -g_limitObj.setMiniWidth / 2 }),
-				makeMiniCssButton(linkId, `LLL`, 0, () =>
-					setSetting(skipTerms[2] * (-1), _settingName, { func: () => addLFunc(), unitName, roundNum })
-					, { dw: -g_limitObj.setMiniWidth / 2 }),
-			);
-		}
-
-		// 右回し・左回しボタン（不可視）
-		if (hiddenBtn) {
-			multiAppend(_obj,
-				makeMiniCssButton(linkId, `HR`, 0, () =>
-					setSetting(1, _settingName, { func: () => addRFunc(), unitName, roundNum }), { visibility: `hidden` }),
-				makeMiniCssButton(linkId, `HL`, 0, () =>
-					setSetting(-1, _settingName, { func: () => addLFunc(), unitName, roundNum }), { visibility: `hidden` }),
-			);
-		}
-
-		// ショートカットキー表示
-		createScText(_obj, settingUpper, { displayName: displayName, dfLabel: scLabel });
-
-	} else {
-		// 設定自体が使えない場合は、リングノートのみの譜面での無効化と同じ表現 (薄く表示・操作不可・aria-disabled) に揃える
-		// - 操作は何も受け付けないが、値表示のボタン(lnkXXX)は従来通り存在するため、setSetting 等の更新先として使える
-		document.getElementById(`lbl${settingUpper}`).classList.add(g_cssObj.settings_Disabled);
-		const disabledBtn = makeSettingLblCssButton(linkId, initName, 0, () => true, { initDisabledFlg: false });
-		setButtonDisabled(disabledBtn, true, { fixed: true });
-		_obj.appendChild(disabledBtn);
 	}
+
+	// 右回し・左回しボタン（最内側）
+	if (skipTerms[2] > 1) {
+		multiAppend(_obj,
+			makeMiniCssButton(linkId, `RRR`, 0, () =>
+				setSetting(skipTerms[2], _settingName, { func: () => addRFunc(), unitName, roundNum })
+				, { dw: -g_limitObj.setMiniWidth / 2 }),
+			makeMiniCssButton(linkId, `LLL`, 0, () =>
+				setSetting(skipTerms[2] * (-1), _settingName, { func: () => addLFunc(), unitName, roundNum })
+				, { dw: -g_limitObj.setMiniWidth / 2 }),
+		);
+	}
+
+	// 右回し・左回しボタン（不可視）
+	if (hiddenBtn) {
+		multiAppend(_obj,
+			makeMiniCssButton(linkId, `HR`, 0, () =>
+				setSetting(1, _settingName, { func: () => addRFunc(), unitName, roundNum }), { visibility: `hidden` }),
+			makeMiniCssButton(linkId, `HL`, 0, () =>
+				setSetting(-1, _settingName, { func: () => addLFunc(), unitName, roundNum }), { visibility: `hidden` }),
+		);
+	}
+
+	// ショートカットキー表示
+	createScText(_obj, settingUpper, { displayName: displayName, dfLabel: scLabel });
+
+	setSettingDisabled(_settingName, disabledFlg);
 };
+
+/**
+ * 設定項目 (createGeneralSetting で作成した一式) の有効・無効の切替
+ * - 譜面ごとに設定項目の有効・無効を切り替える場合も、この関数を使う
+ * - 無効にする理由(reason)ごとに状態を持つため、他の理由 (リングのみ譜面など) の無効化とは干渉しない
+ * @param {string} _settingName 設定名 (motion, hitPosition など)
+ * @param {boolean} _disabled
+ * @param {string} [object.reason=`use`] 無効にする理由。`use` は設定自体が使えない (xxxUse: false) 場合
+ */
+const setSettingDisabled = (_settingName, _disabled, { reason = `use` } = {}) =>
+	[``, `R`, `L`, `RR`, `LL`, `RRR`, `LLL`, `HR`, `HL`].forEach(suffix =>
+		setButtonDisabled(document.getElementById(`lnk${toCapitalize(_settingName)}${suffix}`), _disabled, { reason }));
 
 /**
  * 設定画面用ラベルの作成
@@ -4970,9 +4976,8 @@ const applyRingOnlyDisabled = _page => {
 		const els = target.classList.contains(`button_common`)
 			? [target] : [...target.querySelectorAll(`.button_common, input`)]
 				.filter(el => !g_ringOnlyExcludeIds.includes(el.id));
-		// 設定自体が使えない項目 (xxxUse: false) は、譜面が変わっても無効のまま
-		els.filter(el => el.getAttribute(`data-fixed-disabled`) !== `true`)
-			.forEach(el => setButtonDisabled(el, flg));
+		// 他の理由 (xxxUse: false など) で無効な項目は、リングのみ譜面でなくなっても無効のまま残る
+		els.forEach(el => setButtonDisabled(el, flg, { reason: `ring` }));
 	});
 };
 
