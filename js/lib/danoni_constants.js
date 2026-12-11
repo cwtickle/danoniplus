@@ -1712,7 +1712,7 @@ g_settings.opacityNum = g_settings.opacitys.length - 1;
 /** リングノートのみの譜面で無効化する要素 (画面別)。ここを編集して調整 */
 const g_ringOnlyDisabled = {
     option: [`speedSprite`, `shuffleSprite`, `lnkExcessive`],
-    settingsDisplay: [`lnkstepZone`, `lnkstepZoneR`, `lnkcolor`, `lnkfilterLine`, `appearanceSprite`, `hitPositionSprite`],
+    settingsDisplay: [`lnkstepZone`, `lnkcolor`, `lnkfilterLine`, `appearanceSprite`, `hitPositionSprite`],
     exSetting: [`stepAreaSprite`, `frzReturnSprite`, `camoufrageSprite`, `swappingSprite`],
 };
 

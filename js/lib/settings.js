@@ -4764,6 +4764,9 @@ const showToast = _msg => {
  */
 const createSettingsDisplayWindow = _sprite => {
 
+	// 前回の画面で登録したDisplayボタンの表示切替関数を破棄
+	Object.keys(g_displayDisabledViews).forEach(key => delete g_displayDisabledViews[key]);
+
 	/**
 	 * Display表示/非表示ボタン
 	 * @param {string} _name 
@@ -4774,6 +4777,16 @@ const createSettingsDisplayWindow = _sprite => {
 
 		const flg = g_stateObj[`d_${_name.toLowerCase()}`];
 		const linkId = `lnk${_name}`;
+
+		/**
+		 * 使用できない場合の表示 (「設定名:ON/OFF」の灰色ラベル)
+		 * - 設定自体が使えない場合 (xxxUse: false) と、リングのみの譜面などで無効にする場合で共通
+		 */
+		const makeDisabledDisplayLabel = (_id, _stateText, _flg, _extraStyle = {}) =>
+			createDivCss2Label(_id, `${g_lblNameObj[`d_${toCapitalize(_name)}`]}:${_stateText}`, {
+				x: 30 + 180 * _widthPos, y: 3 + 20 * _heightPos,
+				w: 170, siz: g_limitObj.difSelectorSiz, ..._extraStyle,
+			}, g_cssObj[`button_Disabled${_flg}`]);
 
 		if (g_headerObj[`${_name}Use`]) {
 
@@ -4835,13 +4848,28 @@ const createSettingsDisplayWindow = _sprite => {
 					}, g_cssObj.button_Mini)
 				);
 			}
+
+			// リングのみの譜面など、譜面ごとに無効にする場合の表示用ラベル (通常は非表示)
+			// ボタンと切り替えて表示する (setDisplayDisabled から呼ばれる)
+			const disabledLbl = makeDisabledDisplayLabel(`${linkId}Disabled`, flg, flg, { display: C_DIS_NONE });
+			displaySprite.appendChild(disabledLbl);
+			g_displayDisabledViews[_name] = _disabled => {
+				const nowFlg = g_stateObj[`d_${_name.toLowerCase()}`];
+				const stateFlg = [C_FLG_OFF, C_FLG_ON].includes(nowFlg) ? nowFlg : C_FLG_ON;
+				disabledLbl.textContent = `${g_lblNameObj[`d_${toCapitalize(_name)}`]}:${[C_FLG_OFF, C_FLG_ON].includes(nowFlg) ? nowFlg : dispView()}`;
+				disabledLbl.classList.remove(g_cssObj.button_DisabledON, g_cssObj.button_DisabledOFF);
+				disabledLbl.classList.add(g_cssObj[`button_Disabled${stateFlg}`]);
+
+				disabledLbl.style.display = _disabled ? C_DIS_INHERIT : C_DIS_NONE;
+				[linkId, `${linkId}R`].forEach(id => {
+					const el = document.getElementById(id);
+					if (el !== null) {
+						el.style.display = _disabled ? C_DIS_NONE : ``;
+					}
+				});
+			};
 		} else {
-			displaySprite.appendChild(
-				createDivCss2Label(linkId, g_lblNameObj[`d_${toCapitalize(_name)}`] + `:${g_headerObj[`${_name}Set`]}`, {
-					x: 30 + 180 * _widthPos, y: 3 + 20 * _heightPos,
-					w: 170, siz: g_limitObj.difSelectorSiz,
-				}, g_cssObj[`button_Disabled${flg}`])
-			);
+			displaySprite.appendChild(makeDisabledDisplayLabel(linkId, g_headerObj[`${_name}Set`], flg));
 		}
 	};
 
@@ -4985,6 +5013,26 @@ const isRingOnlyScore = (_scoreId = g_stateObj.scoreId) =>
 	sumData(g_detailObj.arrowCnt[_scoreId]) + sumData(g_detailObj.frzCnt[_scoreId]) <= 0;
 
 /**
+ * Displayボタンを無効にしたときの表示切替関数 (Displayボタン名 -> 関数)
+ * - createSettingsDisplayWindow で、有効なDisplayボタンごとに登録する
+ */
+const g_displayDisabledViews = {};
+
+/**
+ * Displayボタンの有効・無効の切替
+ * - 無効時は、設定自体が使えない場合 (xxxUse: false) と同じ表示 (「設定名:ON/OFF」の灰色ラベル、ショートカットキー非表示) にする
+ * - 譜面ごとに切り替える場合を含め、無効にする理由(reason)ごとに状態を持つ
+ * @param {string} _name Displayボタン名 (stepZone, color など)
+ * @param {boolean} _disabled
+ * @param {string} [object.reason=`ring`] 無効にする理由
+ */
+const setDisplayDisabled = (_name, _disabled, { reason = `ring` } = {}) => {
+	const btn = document.getElementById(`lnk${_name}`);
+	[btn, document.getElementById(`lnk${_name}R`)].forEach(el => setButtonDisabled(el, _disabled, { reason, dim: false }));
+	g_displayDisabledViews[_name]?.(btn?.hasAttribute(`aria-disabled`) ?? false);
+};
+
+/**
  * リングノートのみの譜面のとき、関係しない設定を操作不可にする (違う譜面なら元に戻す)
  * - ショートカットは pointerEvents を見て弾かれるため、ボタン側を無効化すれば効く
  * @param {string} _page g_ringOnlyDisabled のキー
@@ -4994,6 +5042,11 @@ const applyRingOnlyDisabled = _page => {
 	(g_ringOnlyDisabled[_page] ?? []).forEach(id => {
 		const target = document.getElementById(id);
 		if (target === null) return;
+		// Displayボタンは、設定自体が使えない場合と同じ表示にする
+		if (id.startsWith(`lnk`) && g_displayDisabledViews[id.slice(`lnk`.length)] !== undefined) {
+			setDisplayDisabled(id.slice(`lnk`.length), flg, { reason: `ring` });
+			return;
+		}
 		// 設定項目のスプライトは、設定名ラベル・ショートカットキー表示も含めて切り替える
 		if (id.endsWith(`Sprite`)) {
 			setSettingDisabled(id.slice(0, -`Sprite`.length), flg, { reason: `ring` });
