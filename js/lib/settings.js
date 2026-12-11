@@ -2145,7 +2145,10 @@ const createGeneralSetting = (_obj, _settingName, { unitName = ``,
 	// ショートカットキー表示
 	createScText(_obj, settingUpper, { displayName: displayName, dfLabel: scLabel });
 
-	setSettingDisabled(_settingName, disabledFlg);
+	// 有効な項目は何もしない (createCss2Button による初期待機の状態をそのまま使う)
+	if (disabledFlg) {
+		setSettingDisabled(_settingName, true);
+	}
 };
 
 /**

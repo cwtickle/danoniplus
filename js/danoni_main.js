@@ -2006,10 +2006,13 @@ const createCss2Button = (_id, _text, _func = () => true, {
 			(g_initialFlg && g_btnWaitFrame[groupName].initial)) {
 		} else {
 			style.pointerEvents = C_DIS_NONE;
-			// 待機中に setButtonDisabled で無効化された場合は、有効化しない
-			g_timerHandler.setTimeout(() => style.pointerEvents =
-				div.getAttribute(`aria-disabled`) === `true` ? C_DIS_NONE : (rest.pointerEvents ?? C_DIS_AUTO),
-				g_btnWaitFrame[groupName].b_frame * 1000 / g_fps);
+			// 待機中であることを示す。setButtonDisabled で有効に切り替えても、待機が終わるまでは有効にしない
+			div.setAttribute(`data-init-wait`, `true`);
+			g_timerHandler.setTimeout(() => {
+				div.removeAttribute(`data-init-wait`);
+				// 待機中に setButtonDisabled で無効化された場合は、有効化しない
+				style.pointerEvents = div.getAttribute(`aria-disabled`) === `true` ? C_DIS_NONE : (rest.pointerEvents ?? C_DIS_AUTO);
+			}, g_btnWaitFrame[groupName].b_frame * 1000 / g_fps);
 		}
 	}
 
@@ -2085,7 +2088,8 @@ const setButtonDisabled = (_el, _disabled, { dim = true, reason = `default` } = 
 	if (_el instanceof HTMLInputElement) {
 		_el.disabled = disabled;
 	}
-	_el.style.pointerEvents = disabled ? C_DIS_NONE : C_DIS_AUTO;
+	// 初期待機中 (createCss2Button の initDisabledFlg) のボタンは、待機が終わるまで pointer-events を戻さない
+	_el.style.pointerEvents = disabled || _el.hasAttribute(`data-init-wait`) ? C_DIS_NONE : C_DIS_AUTO;
 	_el.style.opacity = disabled && dim ? 0.4 : ``;
 };
 
