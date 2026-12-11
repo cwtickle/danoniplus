@@ -2090,7 +2090,7 @@ const createGeneralSetting = (_obj, _settingName, { unitName = ``,
 	const initName = `${getStgDetailName(g_stateObj[_settingName])}${unitName}`;
 	_obj.appendChild(createLblSetting(settingUpper, adjY, toCapitalize(settingLabel)));
 
-	// 設定自体が使えない場合 (xxxUse: false) も同じボタン構成で表示し、リングノートのみの譜面と同じ表現 (ボタンを薄く表示・操作不可・aria-disabled) で無効にする
+	// 設定自体が使えない場合 (xxxUse: false) も同じボタン構成で表示し、ボタンはリングノートのみの譜面と同じ表現 (薄く表示・操作不可・aria-disabled) で無効にする
 	const disabledFlg = g_headerObj[`${_settingName}Use`] !== undefined && !g_headerObj[`${_settingName}Use`];
 
 	multiAppend(_obj,
@@ -2142,12 +2142,14 @@ const createGeneralSetting = (_obj, _settingName, { unitName = ``,
 		);
 	}
 
-	// ショートカットキー表示
-	createScText(_obj, settingUpper, { displayName: displayName, dfLabel: scLabel });
-
-	// 有効な項目は何もしない (createCss2Button による初期待機の状態をそのまま使う)
 	if (disabledFlg) {
+		// 設定名ラベルは従来どおり灰色にし、ショートカットキーは表示しない
+		document.getElementById(`lbl${settingUpper}`).classList.add(g_cssObj.settings_Disabled);
 		setSettingDisabled(_settingName, true);
+	} else {
+		// ショートカットキー表示
+		// (有効な項目のボタンは、createCss2Button による初期待機の状態をそのまま使う)
+		createScText(_obj, settingUpper, { displayName: displayName, dfLabel: scLabel });
 	}
 };
 
