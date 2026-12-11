@@ -2142,28 +2142,44 @@ const createGeneralSetting = (_obj, _settingName, { unitName = ``,
 		);
 	}
 
+	// ショートカットキー表示
+	createScText(_obj, settingUpper, { displayName: displayName, dfLabel: scLabel });
+
+	// 設定自体が使えない場合。有効な項目は何もしない (ボタンは createCss2Button による初期待機の状態をそのまま使う)
 	if (disabledFlg) {
-		// 設定名ラベルは従来どおり灰色にし、ショートカットキーは表示しない
-		document.getElementById(`lbl${settingUpper}`).classList.add(g_cssObj.settings_Disabled);
 		setSettingDisabled(_settingName, true);
-	} else {
-		// ショートカットキー表示
-		// (有効な項目のボタンは、createCss2Button による初期待機の状態をそのまま使う)
-		createScText(_obj, settingUpper, { displayName: displayName, dfLabel: scLabel });
 	}
 };
 
 /**
  * 設定項目 (createGeneralSetting で作成した一式) の有効・無効の切替
- * - 譜面ごとに設定項目の有効・無効を切り替える場合も、この関数を使う
- * - 無効にする理由(reason)ごとに状態を持つため、他の理由 (リングのみ譜面など) の無効化とは干渉しない
+ * - ボタンは薄く表示して操作不可 (aria-disabled)、設定名ラベルは灰色、ショートカットキー表示は非表示にする
+ * - 設定自体が使えない場合 (xxxUse: false)、リングのみの譜面など、譜面ごとに設定項目の有効・無効を切り替える場合は
+ *   いずれもこの関数を使う
+ * - 無効にする理由(reason)ごとに状態を持つため、他の理由の無効化とは干渉しない
+ *   (すべての理由が解除されたときだけ、有効の表示に戻る)
  * @param {string} _settingName 設定名 (motion, hitPosition など)
  * @param {boolean} _disabled
- * @param {string} [object.reason=`use`] 無効にする理由。`use` は設定自体が使えない (xxxUse: false) 場合
+ * @param {string} [object.reason=`use`] 無効にする理由。`use`: 設定自体が使えない (xxxUse: false)、`ring`: リングのみの譜面
  */
-const setSettingDisabled = (_settingName, _disabled, { reason = `use` } = {}) =>
+const setSettingDisabled = (_settingName, _disabled, { reason = `use` } = {}) => {
+	const settingUpper = toCapitalize(_settingName);
+
 	[``, `R`, `L`, `RR`, `LL`, `RRR`, `LLL`, `HR`, `HL`].forEach(suffix =>
-		setButtonDisabled(document.getElementById(`lnk${toCapitalize(_settingName)}${suffix}`), _disabled, { reason }));
+		setButtonDisabled(document.getElementById(`lnk${settingUpper}${suffix}`), _disabled, { reason }));
+
+	// 設定名ラベル (灰色)
+	const lbl = document.getElementById(`lbl${settingUpper}`);
+	if (lbl !== null) {
+		lbl.classList.toggle(g_cssObj.settings_Disabled, updateDisabledReasons(lbl, _disabled, reason));
+	}
+
+	// ショートカットキー表示 (非表示)
+	const sc = document.getElementById(`sc${settingUpper}`);
+	if (sc !== null) {
+		sc.style.display = updateDisabledReasons(sc, _disabled, reason) ? C_DIS_NONE : ``;
+	}
+};
 
 /**
  * 設定画面用ラベルの作成
@@ -4978,6 +4994,10 @@ const applyRingOnlyDisabled = _page => {
 	(g_ringOnlyDisabled[_page] ?? []).forEach(id => {
 		const target = document.getElementById(id);
 		if (target === null) return;
+		// 設定項目のスプライトは、設定名ラベル・ショートカットキー表示も含めて切り替える
+		if (id.endsWith(`Sprite`)) {
+			setSettingDisabled(id.slice(0, -`Sprite`.length), flg, { reason: `ring` });
+		}
 		const els = target.classList.contains(`button_common`)
 			? [target] : [...target.querySelectorAll(`.button_common, input`)]
 				.filter(el => !g_ringOnlyExcludeIds.includes(el.id));

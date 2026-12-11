@@ -2071,18 +2071,10 @@ const setButtonDisabled = (_el, _disabled, { dim = true, reason = `default` } = 
 	if (_el === null || _el === undefined) {
 		return;
 	}
-	const reasons = new Set((_el.getAttribute(`data-disabled-by`) ?? ``).split(` `).filter(val => val !== ``));
-	if (_disabled) {
-		reasons.add(reason);
-	} else {
-		reasons.delete(reason);
-	}
-	const disabled = reasons.size > 0;
+	const disabled = updateDisabledReasons(_el, _disabled, reason);
 	if (disabled) {
-		_el.setAttribute(`data-disabled-by`, [...reasons].join(` `));
 		_el.setAttribute(`aria-disabled`, `true`);
 	} else {
-		_el.removeAttribute(`data-disabled-by`);
 		_el.removeAttribute(`aria-disabled`);
 	}
 	if (_el instanceof HTMLInputElement) {
@@ -2094,13 +2086,27 @@ const setButtonDisabled = (_el, _disabled, { dim = true, reason = `default` } = 
 };
 
 /**
- * ボタンが、指定した理由で無効化されているかどうか
- * @param {HTMLElement|null} _el
+ * 要素の「無効にしている理由」の一覧 (data-disabled-by 属性) を更新する
+ * - ボタン (setButtonDisabled)、設定名ラベル・ショートカットキー表示 (setSettingDisabled) で共通
+ * @param {HTMLElement} _el
+ * @param {boolean} _disabled
  * @param {string} _reason
- * @returns {boolean}
+ * @returns {boolean} 理由が1つでも残っている (= 無効のまま) 場合 true
  */
-const isButtonDisabledBy = (_el, _reason) =>
-	(_el?.getAttribute(`data-disabled-by`) ?? ``).split(` `).includes(_reason);
+const updateDisabledReasons = (_el, _disabled, _reason) => {
+	const reasons = new Set((_el.getAttribute(`data-disabled-by`) ?? ``).split(` `).filter(val => val !== ``));
+	if (_disabled) {
+		reasons.add(_reason);
+	} else {
+		reasons.delete(_reason);
+	}
+	if (reasons.size > 0) {
+		_el.setAttribute(`data-disabled-by`, [...reasons].join(` `));
+	} else {
+		_el.removeAttribute(`data-disabled-by`);
+	}
+	return reasons.size > 0;
+};
 
 /**
  * オブジェクトのスタイル一括変更
@@ -3376,11 +3382,8 @@ const g_idInspector = (() => {
  */
 const isGuideTargetUsable = _id => {
 	const el = document.getElementById(_id);
-	// 設定自体が使えない項目 (xxxUse: false) は、設定名ラベル(lblXXX)ではなく、ボタン(lnkXXX)側が無効状態になっている
-	// (リングのみ譜面の無効化は、ガイドの対象外にはしない)
 	return el !== null && el.getBoundingClientRect().width > 0 &&
-		!el.classList.contains(g_cssObj.settings_Disabled) &&
-		!isButtonDisabledBy(el, `use`) && !isButtonDisabledBy(document.getElementById(_id.replace(/^lbl/, `lnk`)), `use`);
+		!el.classList.contains(g_cssObj.settings_Disabled);
 };
 
 /**
