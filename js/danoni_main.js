@@ -4,12 +4,12 @@
  * 
  * Source by tickle
  * Created : 2018/10/08
- * Revised : 2026/11/26
+ * Revised : 2026/12/12
  *
  * https://github.com/cwtickle/danoniplus
  */
-const g_version = `Ver 52.7.2`;
-const g_revisedDate = `2026/11/26`;
+const g_version = `Ver 52.7.3`;
+const g_revisedDate = `2026/12/12`;
 
 // カスタム用バージョン (danoni_custom.js 等で指定可)
 let g_localVersion = ``;
