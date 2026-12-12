@@ -1116,15 +1116,21 @@ const mainInit = () => {
 			}
 			const prevDifFrame = getAttrDifFrame(prevFrz, prevFrz.cnt);
 
+			// 判定済み(失敗)のフリーズアローは、次のノーツが入力受付範囲内なら削除して対象を移す
+			if (prevFrz.judgEndFlg) {
+				if (isNextNoteInFrzRange(nextDifFrame)) {
+					judgeObjDelete.frz(_j, prevFrzName);
+				}
+				return;
+			}
+
 			// 自身より前のフリーズアローが移動中かつキター(O.K.)の領域外のとき
 			if (prevFrz.isMoving && canAdvanceFrzTarget(prevDifFrame, nextDifFrame)) {
 
-				// 自身より前のフリーズアローが未判定の場合、強制的に枠外判定を行う
-				if (prevDifFrame >= (-1) * (g_judgObj.frzJ[g_judgPosObj.iknai] + C_JUDG_RANGE_OFFSET) && !prevFrz.judgEndFlg) {
-					judgeIknai(prevDifFrame, _j);
-					if (g_headerObj.frzStartjdgUse) {
-						judgeUwan(prevDifFrame, _j);
-					}
+				// 自身より前のフリーズアローは未判定のため、強制的に枠外判定を行う
+				judgeIknai(prevDifFrame, _j);
+				if (g_headerObj.frzStartjdgUse) {
+					judgeUwan(prevDifFrame, _j);
 				}
 				// 自身より前のフリーズアローを削除して判定対象を自身に変更 (g_workObj.judgFrzCnt[_j]をカウントアップ)
 				judgeObjDelete.frz(_j, prevFrzName);
@@ -3520,6 +3526,16 @@ const canAdvanceFrzTarget = (_prevDifFrame, _nextDifFrame) =>
 	_prevDifFrame < -(g_judgObj.frzJ[g_judgPosObj.kita] + C_JUDG_RANGE_OFFSET);
 
 /**
+ * 判定済みフリーズアローを次のノーツへ譲ってよいか
+ * - 既に判定済みで入力を受け付けられないため、次のノーツが入力受付範囲に入った時点で譲る
+ * - キター(O.K.)の範囲で譲ると、その手前の押下が判定されずに捨てられてしまう
+ * @param {number} _nextDifFrame 次のノーツの判定ズレ
+ * @returns {boolean}
+ */
+const isNextNoteInFrzRange = _nextDifFrame =>
+	_nextDifFrame <= g_judgObj.frzJ[g_judgPosObj.iknai] + C_JUDG_RANGE_OFFSET;
+
+/**
  * 入力時点でフリーズアローを削除し、判定対象を次へ進める
  * @param {number} _j 対象レーン
  * @param {string} _frzName 削除するフリーズアロー名
@@ -3569,6 +3585,39 @@ const finalizeHeldFrzAtInput = (_j, _eventTime) => {
 	delete g_transforms[frzName];
 	document.getElementById(frzName).remove();
 	delete g_attrObj[frzName];
+	g_workObj.judgFrzCnt[_j]++;
+	return true;
+};
+
+/**
+ * 入力時点で判定範囲を過ぎた先頭フリーズアローを枠外判定する
+ * - 判定対象の移行で新しい先頭が期限切れになる場合があるため、都度呼び出せるようにする
+ * @param {number} _j 対象レーン
+ * @param {number} _eventTime 入力イベントの発生時刻 (performance.now基準)
+ * @returns {boolean} 枠外判定して削除したか
+ */
+const judgeExpiredFrzAtInput = (_j, _eventTime) => {
+	const expiredNo = g_workObj.judgFrzCnt[_j];
+	const expiredName = `frz${_j}_${expiredNo}`;
+	const expiredFrz = g_attrObj[expiredName];
+	if (expiredFrz === undefined || !expiredFrz.isMoving || expiredFrz.judgEndFlg ||
+		g_workObj.judgFrzHitCnt[_j] > expiredNo ||
+		document.getElementById(expiredName) === null) {
+		return false;
+	}
+	const difFrame = getJudgeDifFrame(expiredFrz, _eventTime);
+	if (difFrame >= -(g_judgObj.frzJ[g_judgPosObj.iknai] + C_JUDG_RANGE_OFFSET)) {
+		return false;
+	}
+	judgeIknai(difFrame, _j);
+	expiredFrz.judgEndFlg = true;
+	changeFailedFrz(_j, expiredNo);
+	if (g_headerObj.frzStartjdgUse) {
+		judgeUwan(difFrame, _j);
+	}
+	delete g_transforms[expiredName];
+	document.getElementById(expiredName).remove();
+	delete g_attrObj[expiredName];
 	g_workObj.judgFrzCnt[_j]++;
 	return true;
 };
@@ -3626,7 +3675,21 @@ const advanceFrzTargetAtInput = (_j, _eventTime) => {
 
 	const prevFrzName = `frz${_j}_${currentNo}`;
 	const prevFrz = g_attrObj[prevFrzName];
-	if (prevFrz === undefined || !prevFrz.isMoving || document.getElementById(prevFrzName) === null) {
+	if (prevFrz === undefined || document.getElementById(prevFrzName) === null) {
+		return false;
+	}
+
+	// 判定済み(失敗)のフリーズアローは、次のフリーズアローが入力受付範囲内なら削除して対象を移す
+	// - 描画側の枠外削除を待たずに、入力時点で次ノーツを判定できるようにする
+	if (prevFrz.judgEndFlg) {
+		if (!isNextNoteInFrzRange(nextDifFrame)) {
+			return false;
+		}
+		deleteFrzAtInput(_j, prevFrzName);
+		return true;
+	}
+
+	if (!prevFrz.isMoving) {
 		return false;
 	}
 	const prevDifFrame = getJudgeDifFrame(prevFrz, _eventTime);
@@ -3634,12 +3697,10 @@ const advanceFrzTargetAtInput = (_j, _eventTime) => {
 		return false;
 	}
 
-	// 自身より前のフリーズアローが未判定の場合、強制的に枠外判定を行う
-	if (prevDifFrame >= -(g_judgObj.frzJ[g_judgPosObj.iknai] + C_JUDG_RANGE_OFFSET) && !prevFrz.judgEndFlg) {
-		judgeIknai(prevDifFrame, _j);
-		if (g_headerObj.frzStartjdgUse) {
-			judgeUwan(prevDifFrame, _j);
-		}
+	// 自身より前のフリーズアローは未判定のため、強制的に枠外判定を行う
+	judgeIknai(prevDifFrame, _j);
+	if (g_headerObj.frzStartjdgUse) {
+		judgeUwan(prevDifFrame, _j);
 	}
 	deleteFrzAtInput(_j, prevFrzName);
 	return true;
@@ -3656,26 +3717,36 @@ const advanceFrzForArrowAtInput = (_j, _eventTime) => {
 	const currentNo = g_workObj.judgFrzCnt[_j];
 	const prevFrzName = `frz${_j}_${currentNo}`;
 	const prevFrz = g_attrObj[prevFrzName];
-	if (prevFrz === undefined || !prevFrz.isMoving) {
+	if (prevFrz === undefined) {
 		return false;
 	}
 	const currentArrow = g_attrObj[`arrow${_j}_${g_workObj.judgArrowCnt[_j]}`];
 	if (currentArrow === undefined || document.getElementById(prevFrzName) === null) {
 		return false;
 	}
-	const prevDifFrame = getJudgeDifFrame(prevFrz, _eventTime);
 	const nextDifFrame = getJudgeDifFrame(currentArrow, _eventTime);
+
+	// 判定済み(失敗)のフリーズアローは、次の矢印が入力受付範囲内なら削除して対象を移す
+	if (prevFrz.judgEndFlg) {
+		if (!isNextNoteInFrzRange(nextDifFrame)) {
+			return false;
+		}
+		deleteFrzAtInput(_j, prevFrzName);
+		return true;
+	}
+
+	if (!prevFrz.isMoving) {
+		return false;
+	}
+	const prevDifFrame = getJudgeDifFrame(prevFrz, _eventTime);
 	if (!canAdvanceFrzTarget(prevDifFrame, nextDifFrame)) {
 		return false;
 	}
 
-	// 自身より前のフリーズアローが未判定の場合、強制的に枠外判定を行う
-	if (!prevFrz.judgEndFlg &&
-		prevDifFrame >= -(g_judgObj.frzJ[g_judgPosObj.iknai] + C_JUDG_RANGE_OFFSET)) {
-		judgeIknai(prevDifFrame, _j);
-		if (g_headerObj.frzStartjdgUse) {
-			judgeUwan(prevDifFrame, _j);
-		}
+	// 自身より前のフリーズアローは未判定のため、強制的に枠外判定を行う
+	judgeIknai(prevDifFrame, _j);
+	if (g_headerObj.frzStartjdgUse) {
+		judgeUwan(prevDifFrame, _j);
 	}
 	deleteFrzAtInput(_j, prevFrzName);
 	return true;
@@ -3708,38 +3779,24 @@ const judgeArrow = (_j, _eventTime) => {
 		delete g_attrObj[expiredName];
 		g_workObj.judgArrowCnt[_j]++;
 	}
-	while (isManualPlay) {
-		const expiredNo = g_workObj.judgFrzCnt[_j];
-		const expiredName = `frz${_j}_${expiredNo}`;
-		const expiredFrz = g_attrObj[expiredName];
-		if (expiredFrz === undefined || !expiredFrz.isMoving || expiredFrz.judgEndFlg ||
-			g_workObj.judgFrzHitCnt[_j] > expiredNo ||
-			document.getElementById(expiredName) === null) {
-			break;
-		}
-		const difFrame = getJudgeDifFrame(expiredFrz, _eventTime);
-		if (difFrame >= -(g_judgObj.frzJ[g_judgPosObj.iknai] + C_JUDG_RANGE_OFFSET)) {
-			break;
-		}
-		judgeIknai(difFrame, _j);
-		expiredFrz.judgEndFlg = true;
-		changeFailedFrz(_j, expiredNo);
-		if (g_headerObj.frzStartjdgUse) {
-			judgeUwan(difFrame, _j);
-		}
-		delete g_transforms[expiredName];
-		document.getElementById(expiredName).remove();
-		delete g_attrObj[expiredName];
-		g_workObj.judgFrzCnt[_j]++;
-	}
 	if (isManualPlay) {
+		// 判定範囲を過ぎた先頭フリーズアローは、入力時点の時刻で枠外判定する
+		while (judgeExpiredFrzAtInput(_j, _eventTime)) { }
+
 		// 終点を過ぎた保持中フリーズアローを入力時点で確定する
 		finalizeHeldFrzAtInput(_j, _eventTime);
 
 		// 次ノーツが判定範囲内なら、入力時点のズレで判定対象を次へ移す
 		let moved = true;
 		while (moved) {
-			moved = advanceArrowTargetAtInput(_j, _eventTime);
+			moved = false;
+			// 判定対象の移行で新しい先頭が期限切れになる場合があるため、都度再評価する
+			while (judgeExpiredFrzAtInput(_j, _eventTime)) {
+				moved = true;
+			}
+			if (advanceArrowTargetAtInput(_j, _eventTime)) {
+				moved = true;
+			}
 			if (advanceFrzForArrowAtInput(_j, _eventTime)) {
 				moved = true;
 			}
