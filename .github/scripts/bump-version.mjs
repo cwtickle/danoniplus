@@ -1,8 +1,10 @@
 // .github/scripts/bump-version.mjs
 // usage: node .github/scripts/bump-version.mjs 54.0.0 [--base origin/master] [--date 2026/11/25] [--no-security]
 //   --no-security: SECURITY.md を更新しない (サポートバージョン用)
+//   (最新版では、自メジャー行のほか、他メジャー行の Latest Version も実在する最新タグへ同期する)
 import { execSync, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
+import { listTags, syncLatestVersions } from './sync-security-latest.mjs';
 
 const [, , version, ...rest] = process.argv;
 if (!/^\d+\.\d+\.\d+$/.test(version ?? '')) {
@@ -97,7 +99,17 @@ if (!skipSecurity) {
         // 新メジャー: 行の追加・終了/警告ステータス・説明文は Wiki と同じスクリプトで更新する (書き出し後に実行)
         delegateNewMajor = true;
     }
-    if (!delegateNewMajor) pendingWrites.push({ path: 'SECURITY.md', content: sec, log: 'updated: SECURITY.md' });
+
+    // 他メジャー (サポート版) の Latest Version を、実在する最新タグへ揃える。
+    // サポート版は最新版より先にタグを付けるため、この時点でタグが存在する (checkout は fetch-depth: 0 が前提)。
+    // 新メジャーの場合も、委譲先が終了メジャーの行に (final) を付ける前に同期しておく必要がある。
+    const synced = syncLatestVersions(sec, listTags(), { skipMajor: majorStr });
+    for (const w of synced.warnings) console.warn(`warning (SECURITY.md): ${w}`);
+    for (const c of synced.changes) console.log(`SECURITY.md: v${c.major} Latest Version ${c.from} -> ${c.to}`);
+    const secChanged = synced.text !== sec || !delegateNewMajor;
+    sec = synced.text;
+
+    if (secChanged) pendingWrites.push({ path: 'SECURITY.md', content: sec, log: 'updated: SECURITY.md' });
     securityDelegate = delegateNewMajor;
 }
 
