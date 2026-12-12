@@ -58,34 +58,6 @@ jobs:
         with:
           node-version: '24.x'
 
-      # サポート版の取り込み PR・項目。R01 の prs 入力はリリースコミットの Release-PRs トレーラーに残る
-      # (手動実行時は prs 入力が優先される)。最新版は PR から自動検出するため空のままでよい
-      - name: Resolve PR spec
-        id: prs
-        run: |
-          set -euo pipefail
-          SPEC="$PRS_INPUT"
-          TRAILER=""
-          if [ -z "$SPEC" ]; then
-            TRAILER=$(git log -1 --format=%B "refs/tags/${TAG}" \
-              | git interpret-trailers --parse --no-divider \
-              | sed -nE '/^Release-PRs:/Ip' | tail -n1)
-            SPEC=${TRAILER#*: }
-          fi
-          # コミットメッセージ由来の値もデータとして扱い、形式を再検証する
-          if [ -n "$SPEC" ] || [ -n "$TRAILER" ]; then
-            if [[ ! "$SPEC" =~ ^[0-9]+(:[0-9]+(\+[0-9]+)*)?(,[0-9]+(:[0-9]+(\+[0-9]+)*)?)*$ ]]; then
-              echo "::error::PR 指定の形式が不正です (例: 2333:2+3,2340。空白なし)"
-              exit 1
-            fi
-            if ! tr ',' '\n' <<< "$SPEC" | awk -F: '{ sub(/^0+/, "", $1); if (seen[$1]++) exit 1 }'; then
-              echo "::error::PR 番号が重複しています。同じ PR の項目は + でつないでください (例: 2333:2+3)"
-              exit 1
-            fi
-          fi
-          echo "spec=${SPEC}" >> "$GITHUB_OUTPUT"
-          echo "PR spec: ${SPEC:-なし}"
-
       - name: Decide diff base
         id: base
         run: |
@@ -143,6 +115,36 @@ jobs:
             echo ""
             echo "ドラフト Release を作成しました。内容を確認し、Release Notes を記載してから手動で Publish してください。"
           } >> "$GITHUB_STEP_SUMMARY"
+
+      # サポート版の取り込み PR・項目。R01 の prs 入力はリリースコミットの Release-PRs トレーラーに残る
+      # (手動実行時は prs 入力が優先される)。最新版は PR から自動検出するため空のままでよい
+      # Assets のドラフト作成後に解決する。指定が不正でもドラフトは (本文が空のまま) 作成済みで、
+      # 本文は release-facts.yml (R06) で取り直せる
+      - name: Resolve PR spec
+        id: prs
+        run: |
+          set -euo pipefail
+          SPEC="$PRS_INPUT"
+          TRAILER=""
+          if [ -z "$SPEC" ]; then
+            TRAILER=$(git log -1 --format=%B "refs/tags/${TAG}" \
+              | git interpret-trailers --parse --no-divider \
+              | sed -nE '/^Release-PRs:/Ip' | tail -n1)
+            SPEC=${TRAILER#*: }
+          fi
+          # コミットメッセージ由来の値もデータとして扱い、形式を再検証する
+          if [ -n "$SPEC" ] || [ -n "$TRAILER" ]; then
+            if [[ ! "$SPEC" =~ ^[0-9]+(:[0-9]+(\+[0-9]+)*)?(,[0-9]+(:[0-9]+(\+[0-9]+)*)?)*$ ]]; then
+              echo "::error::PR 指定の形式が不正です (例: 2333:2+3,2340。空白なし)。ドラフトは作成済みのため、Release Notes は R06 で作成してください"
+              exit 1
+            fi
+            if ! tr ',' '\n' <<< "$SPEC" | awk -F: '{ sub(/^0+/, "", $1); if (seen[$1]++) exit 1 }'; then
+              echo "::error::PR 番号が重複しています。同じ PR の項目は + でつないでください (例: 2333:2+3)。ドラフトは作成済みのため、Release Notes は R06 で作成してください"
+              exit 1
+            fi
+          fi
+          echo "spec=${SPEC}" >> "$GITHUB_OUTPUT"
+          echo "PR spec: ${SPEC:-なし}"
 
       # Release Notes / Changelog の下書き用データ。失敗しても Assets のドラフト作成は止めない
       # サポート版は取り込む PR・項目の指定が必要で、未指定なら自動でスキップされる
