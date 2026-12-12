@@ -4737,8 +4737,12 @@ const headerConvert = _dosObj => {
 	}
 
 	// オプション利用可否設定
-	g_canDisabledSettings.forEach(option =>
-		obj[`${option}Use`] = setBoolVal(_dosObj[`${option}Use`] ?? g_presetObj.settingUse?.[option], true));
+	g_canDisabledSettings.forEach(option => {
+		obj[`${option}Use`] = setBoolVal(_dosObj[`${option}Use`] ?? g_presetObj.settingUse?.[option], true);
+
+		// サブ設定 (xxxType) の利用可否設定 |playWindowTypeUse=false|
+		obj[`${option}TypeUse`] = setBoolVal(_dosObj[`${option}TypeUse`] ?? g_presetObj.settingUse?.[`${option}Type`], true);
+	});
 
 	let interlockingErrorFlg = false;
 	g_displays.forEach((option, j) => {
