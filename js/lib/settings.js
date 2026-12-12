@@ -4867,7 +4867,18 @@ const createSettingsDisplayWindow = _sprite => {
 				});
 			};
 		} else {
-			displaySprite.appendChild(makeDisabledDisplayLabel(linkId, g_headerObj[`${_name}Set`], flg));
+			// 固定表示のラベル。リングのみの譜面などで無効にする場合は、他のボタンと同様に OFF 表示にする
+			// (通常時は、設定された状態 (xxxUse=false,ON/OFF) のまま。ファミリーが強制中の値ではなく、復元値を基準にする)
+			const baseFlg = getKeyFamilyBaseVal(`g_stateObj.d_${_name.toLowerCase()}`);
+			const staticLbl = makeDisabledDisplayLabel(linkId, g_headerObj[`${_name}Set`], baseFlg);
+			displaySprite.appendChild(staticLbl);
+			g_displayDisabledViews[_name] = (_disabled, _state = C_FLG_OFF) => {
+				// 無効でない場合は、その時点の設定値 (連動更新後の値を含む) に戻す
+				const viewFlg = _disabled ? _state : getKeyFamilyBaseVal(`g_stateObj.d_${_name.toLowerCase()}`);
+				staticLbl.textContent = `${g_lblNameObj[`d_${toCapitalize(_name)}`]}:${viewFlg}`;
+				staticLbl.classList.remove(g_cssObj.button_DisabledON, g_cssObj.button_DisabledOFF);
+				staticLbl.classList.add(g_cssObj[`button_Disabled${viewFlg}`]);
+			};
 		}
 	};
 
@@ -5030,8 +5041,18 @@ const g_displayDisabledViews = {};
  */
 const setDisplayDisabled = (_name, _disabled, { reason = `ring`, state = C_FLG_OFF } = {}) => {
 	const btn = document.getElementById(`lnk${_name}`);
-	[btn, document.getElementById(`lnk${_name}R`)].forEach(el => setButtonDisabled(el, _disabled, { reason, dim: false }));
-	g_displayDisabledViews[_name]?.(btn?.hasAttribute(`aria-disabled`) ?? false, state);
+	if (btn === null) {
+		return;
+	}
+	let disabled;
+	if (btn.classList.contains(`button_common`)) {
+		[btn, document.getElementById(`lnk${_name}R`)].forEach(el => setButtonDisabled(el, _disabled, { reason, dim: false }));
+		disabled = btn.hasAttribute(`aria-disabled`);
+	} else {
+		// 固定表示のラベル (xxxUse: false) は操作対象ではないため、理由の管理と表示の切替のみ行う
+		disabled = updateDisabledReasons(btn, _disabled, reason);
+	}
+	g_displayDisabledViews[_name]?.(disabled, state);
 };
 
 /**
@@ -5087,11 +5108,12 @@ const interlockingButton = (_headerObj, _name, _current, _next, _buttonFlg = fal
 		// 連動してOFFにするボタンの設定
 		_headerObj[`${_name}ChainOFF`].filter(defaultOption => !includeDefaults.includes(defaultOption))
 			.forEach(defaultOption => {
-				// リングのみの譜面などでファミリーが強制中の場合は、強制値を保つため復元値のみ更新する
-				if (!updateKeyFamilySnapshot(`g_stateObj.d_${defaultOption.toLowerCase()}`, _next)) {
+				// リングのみの譜面などでファミリーが強制中の場合は、強制値を保つため復元値のみ更新し、表示も変えない
+				const owned = updateKeyFamilySnapshot(`g_stateObj.d_${defaultOption.toLowerCase()}`, _next);
+				if (!owned) {
 					g_stateObj[`d_${defaultOption.toLowerCase()}`] = _next;
 				}
-				if (_buttonFlg) {
+				if (_buttonFlg && !owned) {
 					let txtDisabled = ``;
 					if (!g_headerObj[`${defaultOption}Use`]) {
 						txtDisabled = `Disabled`;
