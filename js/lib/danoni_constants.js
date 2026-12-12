@@ -1719,6 +1719,9 @@ const g_ringOnlyDisabled = {
 /** 無効化から除外する要素 (譜面明細ボタンは Speed スプライト内にあるため) */
 const g_ringOnlyExcludeIds = [`btnGraph`, `btnGraphB`];
 
+/** リングノートのみの譜面で、無効時の表示(灰色ラベル)自体を出さないボタン (Appearanceがvisible固定のため不要なもの) */
+const g_ringOnlyHiddenIds = [`lnkfilterLine`];
+
 const g_settingWindowTitleKeys = new Map([
     [optionInit, `Option`],
     [settingsDisplayInit, `Display`],
