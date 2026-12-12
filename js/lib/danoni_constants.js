@@ -1712,15 +1712,12 @@ g_settings.opacityNum = g_settings.opacitys.length - 1;
 /** リングノートのみの譜面で無効化する要素 (画面別)。ここを編集して調整 */
 const g_ringOnlyDisabled = {
     option: [`speedSprite`, `shuffleSprite`, `lnkExcessive`],
-    settingsDisplay: [`lnkstepZone`, `lnkcolor`, `lnkfilterLine`, `appearanceSprite`, `hitPositionSprite`],
+    settingsDisplay: [`lnkstepZone`, `lnkcolor`, `appearanceSprite`, `hitPositionSprite`],
     exSetting: [`stepAreaSprite`, `frzReturnSprite`, `camoufrageSprite`, `swappingSprite`],
 };
 
 /** 無効化から除外する要素 (譜面明細ボタンは Speed スプライト内にあるため) */
 const g_ringOnlyExcludeIds = [`btnGraph`, `btnGraphB`];
-
-/** リングノートのみの譜面で、無効時の表示(灰色ラベル)自体を出さないボタン (Appearanceがvisible固定のため不要なもの) */
-const g_ringOnlyHiddenIds = [`lnkfilterLine`];
 
 const g_settingWindowTitleKeys = new Map([
     [optionInit, `Option`],

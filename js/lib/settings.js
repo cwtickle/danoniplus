@@ -4853,13 +4853,12 @@ const createSettingsDisplayWindow = _sprite => {
 			// ボタンと切り替えて表示する (setDisplayDisabled から呼ばれる)
 			const disabledLbl = makeDisabledDisplayLabel(`${linkId}Disabled`, flg, flg, { display: C_DIS_NONE });
 			displaySprite.appendChild(disabledLbl);
-			g_displayDisabledViews[_name] = (_disabled, _state = C_FLG_OFF, _hidden = false) => {
+			g_displayDisabledViews[_name] = (_disabled, _state = C_FLG_OFF) => {
 				disabledLbl.textContent = `${g_lblNameObj[`d_${toCapitalize(_name)}`]}:${_state}`;
 				disabledLbl.classList.remove(g_cssObj.button_DisabledON, g_cssObj.button_DisabledOFF);
 				disabledLbl.classList.add(g_cssObj[`button_Disabled${_state}`]);
 
-				// 無効時の表示自体が不要な場合 (_hidden) は、ラベルも表示しない
-				disabledLbl.style.display = _disabled && !_hidden ? C_DIS_INHERIT : C_DIS_NONE;
+				disabledLbl.style.display = _disabled ? C_DIS_INHERIT : C_DIS_NONE;
 				[linkId, `${linkId}R`].forEach(id => {
 					const el = document.getElementById(id);
 					if (el !== null) {
@@ -4998,7 +4997,6 @@ const registerRingOnlyFamily = () => {
 		// Display (使えない設定。Displayボタンは setDisplayDisabled で無効表示にする)
 		'g_stateObj.d_stepzone': C_FLG_OFF,
 		'g_stateObj.d_color': C_FLG_OFF,
-		'g_stateObj.d_filterline': C_FLG_OFF,
 	};
 	const appliers = {};
 	Object.keys(forced).forEach(path => appliers[path] = makeRingOnlyApplier(path.split(`.`)[1]));
@@ -5029,12 +5027,11 @@ const g_displayDisabledViews = {};
  * @param {boolean} _disabled
  * @param {string} [object.reason=`ring`] 無効にする理由
  * @param {string} [object.state=`OFF`] 無効時に表示する状態 (ON/OFF)。使えない設定は OFF とする
- * @param {boolean} [object.hidden=false] 無効時の表示 (灰色ラベル) 自体を出さない場合 true
  */
-const setDisplayDisabled = (_name, _disabled, { reason = `ring`, state = C_FLG_OFF, hidden = false } = {}) => {
+const setDisplayDisabled = (_name, _disabled, { reason = `ring`, state = C_FLG_OFF } = {}) => {
 	const btn = document.getElementById(`lnk${_name}`);
 	[btn, document.getElementById(`lnk${_name}R`)].forEach(el => setButtonDisabled(el, _disabled, { reason, dim: false }));
-	g_displayDisabledViews[_name]?.(btn?.hasAttribute(`aria-disabled`) ?? false, state, hidden);
+	g_displayDisabledViews[_name]?.(btn?.hasAttribute(`aria-disabled`) ?? false, state);
 };
 
 /**
@@ -5049,7 +5046,7 @@ const applyRingOnlyDisabled = _page => {
 		if (target === null) return;
 		// Displayボタンは、設定自体が使えない場合と同じ表示にする
 		if (id.startsWith(`lnk`) && g_displayDisabledViews[id.slice(`lnk`.length)] !== undefined) {
-			setDisplayDisabled(id.slice(`lnk`.length), flg, { reason: `ring`, hidden: g_ringOnlyHiddenIds.includes(id) });
+			setDisplayDisabled(id.slice(`lnk`.length), flg, { reason: `ring` });
 			return;
 		}
 		// 設定項目のスプライトは、設定名ラベル・ショートカットキー表示も含めて切り替える
