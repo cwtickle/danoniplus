@@ -188,18 +188,34 @@ function prSpecFromBody(body) {
         .join(',');
 }
 
+/** @returns {{ n: number, soft: boolean }[]} soft: 件名の (#N) から推測した番号 (Issue 番号の可能性がある) */
 function detectPrNumbers(o) {
-    if (o.prSpec) return [...parsePrSpec(o.prSpec).keys()];
-    if (o.prNumbers) return o.prNumbers.split(',').map((s) => Number(s.trim())).filter(Boolean);
+    if (o.prSpec) return [...parsePrSpec(o.prSpec).keys()].map((n) => ({ n, soft: false }));
+    if (o.prNumbers) return o.prNumbers.split(',').map((s) => Number(s.trim())).filter(Boolean).map((n) => ({ n, soft: false }));
     const log = git(['log', '--format=%s%x00', `${o.base}..${o.tag}`]);
-    const nums = new Set();
+    const strict = new Set();
+    const soft = new Set();
     for (const subject of log.split('\0').map((s) => s.trim()).filter(Boolean)) {
         const m1 = subject.match(/^Merge pull request #(\d+)/);
         const m2 = subject.match(/\(#(\d+)\)\s*$/);
-        if (m1) nums.add(Number(m1[1]));
-        else if (m2) nums.add(Number(m2[1]));
+        if (m1) strict.add(Number(m1[1]));
+        else if (m2) soft.add(Number(m2[1]));
     }
-    return [...nums];
+    return [
+        ...[...strict].map((n) => ({ n, soft: false })),
+        // (#N) は Issue 番号のこともあるため、PR と確認できたものだけ採用する
+        ...[...soft].filter((n) => !strict.has(n)).map((n) => ({ n, soft: true })),
+    ];
+}
+
+/** 件名の (#N) が Issue 番号か (API で Issue と確認できたときだけ true) */
+function isIssueNumber(o, n) {
+    if (o.prsDir) return false;
+    try {
+        return !JSON.parse(gh(['api', `repos/${o.repo}/issues/${n}`])).pull_request;
+    } catch {
+        return false; // 判定できない場合は従来どおり PR として扱う (取得失敗で止まる)
+    }
 }
 
 function fetchPr(o, n) {
@@ -229,7 +245,15 @@ function normalizePr(raw, repo) {
 }
 
 function collectPrs(o) {
-    const found = detectPrNumbers(o).map((n) => normalizePr(fetchPr(o, n), o.repo));
+    const found = detectPrNumbers(o)
+        .filter(({ n, soft }) => {
+            if (soft && isIssueNumber(o, n)) {
+                console.error(`::notice::#${n} は Issue のため PR 検出から除外しました`);
+                return false;
+            }
+            return true;
+        })
+        .map(({ n }) => normalizePr(fetchPr(o, n), o.repo));
     const all = new Map(found.map((p) => [p.number, p]));
     const releasePrs = found.filter((p) => /^\[ver\d/i.test(p.title));
 
