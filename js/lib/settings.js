@@ -5087,7 +5087,10 @@ const interlockingButton = (_headerObj, _name, _current, _next, _buttonFlg = fal
 		// 連動してOFFにするボタンの設定
 		_headerObj[`${_name}ChainOFF`].filter(defaultOption => !includeDefaults.includes(defaultOption))
 			.forEach(defaultOption => {
-				g_stateObj[`d_${defaultOption.toLowerCase()}`] = _next;
+				// リングのみの譜面などでファミリーが強制中の場合は、強制値を保つため復元値のみ更新する
+				if (!updateKeyFamilySnapshot(`g_stateObj.d_${defaultOption.toLowerCase()}`, _next)) {
+					g_stateObj[`d_${defaultOption.toLowerCase()}`] = _next;
+				}
 				if (_buttonFlg) {
 					let txtDisabled = ``;
 					if (!g_headerObj[`${defaultOption}Use`]) {
