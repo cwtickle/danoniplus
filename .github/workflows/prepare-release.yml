@@ -10,6 +10,10 @@ on:
       summary:
         description: '更新内容 (PRタイトル / コミットメッセージ)'
         required: true
+      prs:
+        description: '[サポート版のみ] Release Notes に取り込む PR と項目 ("PR番号:項目番号+項目番号" をカンマ区切り。例: 2333:2,2340)。空欄なら本文は空のまま (R06 で作成)'
+        required: false
+        default: ''
 
 permissions:
   contents: write
@@ -42,8 +46,25 @@ jobs:
         env:
           VERSION: ${{ inputs.version }}
           IS_SUPPORT: ${{ steps.kind.outputs.support }}
+          PRS: ${{ inputs.prs }}
         run: |
           set -euo pipefail
+          if [ -n "$PRS" ]; then
+            if [ "$IS_SUPPORT" != "true" ]; then
+              echo "::error::prs はサポート版 (support/vXX) でのみ指定できます。最新版は PR から自動検出されます"
+              exit 1
+            fi
+            if [[ ! "$PRS" =~ ^[0-9]+(:[0-9]+(\+[0-9]+)*)?(,[0-9]+(:[0-9]+(\+[0-9]+)*)?)*$ ]]; then
+              echo "::error::prs の形式が不正です (例: 2333:2+3,2340。空白なし)"
+              exit 1
+            fi
+            if ! tr ',' '\n' <<< "$PRS" | awk -F: '{ sub(/^0+/, "", $1); if (seen[$1]++) exit 1 }'; then
+              echo "::error::PR 番号が重複しています。同じ PR の項目は + でつないでください (例: 2333:2+3)"
+              exit 1
+            fi
+          elif [ "$IS_SUPPORT" = "true" ]; then
+            echo "::warning::prs が未指定です。Release Notes 本文を作るには、後で R06 の実行が必要です"
+          fi
           if [[ ! "$VERSION" =~ ^(0|[1-9][0-9]*)(\.(0|[1-9][0-9]*)){2}$ ]]; then
             echo "::error::version は X.Y.Z 形式で指定してください (指定値: ${VERSION})"
             exit 1
@@ -135,13 +156,17 @@ jobs:
         env:
           VERSION: ${{ inputs.version }}
           SUMMARY: ${{ inputs.summary }}
+          PRS: ${{ inputs.prs }}
         run: |
           git add -A
           if git diff --cached --quiet; then
             echo "::error::コミット対象の変更がありません"
             exit 1
           fi
-          git commit -m "[ver${VERSION}] ${SUMMARY}"
+          MSG=(-m "[ver${VERSION}] ${SUMMARY}")
+          # R05 が Release Notes の取り込み対象 PR を復元するためのトレーラー
+          if [ -n "$PRS" ]; then MSG+=(-m "Release-PRs: ${PRS}"); fi
+          git commit "${MSG[@]}"
           git tag "v${VERSION}"
           # ブランチとタグを同時に反映 (片方だけ成功する状態を避ける)
           git push --atomic origin "HEAD:refs/heads/${GITHUB_REF_NAME}" "refs/tags/v${VERSION}"
@@ -203,6 +228,7 @@ jobs:
           GH_TOKEN: ${{ steps.app_token.outputs.token }}
           VERSION: ${{ inputs.version }}
           SUMMARY: ${{ inputs.summary }}
+          PRS: ${{ inputs.prs }}
           IS_SUPPORT: ${{ steps.kind.outputs.support }}
           JOB_STATUS: ${{ job.status }}
         run: |
@@ -215,6 +241,7 @@ jobs:
               echo "- コミット: \`$(git log -1 --format='%h %s')\`"
               if [ "$IS_SUPPORT" = "true" ]; then
                 echo "- タグ: \`v${VERSION}\` を作成・push 済み (R04 / R05 が続けて動きます)"
+                echo "- 取り込み PR: ${PRS:-未指定 (Release Notes 本文には R06 が必要です)}"
               else
                 PR_URL=$(gh pr list --base master --head develop --state open --json url --jq '.[0].url' 2>/dev/null || true)
                 echo "- リリース PR: ${PR_URL:-取得できませんでした}"

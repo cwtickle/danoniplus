@@ -35,12 +35,12 @@ R11 [→ R21 → R22] → R12 (サポート版 → 最新版) → 英語版 Chan
 
 | 番号 | 名前 | 起動 | 最新版 | サポート版 | 何をするか |
 | :-- | :-- | :-- | :--: | :--: | :-- |
-| R01 | Prepare release<br>(`prepare-release.yml`) | **[manual]** | ○ | ○ | バージョンを更新する。最新版は develop へコミットしてリリース PR を作成 (SECURITY.md は自メジャー行に加え、他メジャー行 (サポート版) の Latest Version も実在する最新タグへ同期する)。サポート版は support/vXX へコミットし、そのままタグを付ける (SECURITY.md は更新しない) |
+| R01 | Prepare release<br>(`prepare-release.yml`) | **[manual]** | ○ | ○ | バージョンを更新する。最新版は develop へコミットしてリリース PR を作成 (SECURITY.md は自メジャー行に加え、他メジャー行 (サポート版) の Latest Version も実在する最新タグへ同期する)。サポート版は support/vXX へコミットし、そのままタグを付ける (SECURITY.md は更新しない。`prs` を指定すると、Release Notes に取り込む PR をコミットメッセージに残す) |
 | R02 | Check release version<br>(`check-release-version.yml`) | **[auto]** リリース PR の作成・更新時 | ○ | − | package.json / danoni_main.js / SECURITY.md のバージョン整合を検査する (SECURITY.md は、他メジャー行の Latest Version がサポート版の最新タグと一致しているかも検査) |
 | R03 | Post release<br>(`post-release.yml`) | **[auto]** リリース PR のマージ時 | ○ | − | develop へ逆マージし、master にタグを付ける |
 | R04 | Publish Package<br>(`publish-to-npm.yml`) | **[auto]** タグ作成時 | ○ | ○ | npm へ公開する (過去バージョンは `legacy` タグ) |
-| R05 | Release assets (draft)<br>(`release-assets.yml`) | **[auto]** タグ作成時 / 再実行は **[manual]** | ○ | ○ | Assets を生成・検証し、**ドラフト**の Release を作る。最新版は Release Notes 本文も自動で書き込む |
-| R06 | Release facts<br>(`release-facts.yml`) | **[manual]** | 再実行時のみ | ○ (必須) | Release Notes の下書きを作り直す。サポート版は取り込む PR を指定して本文を作る |
+| R05 | Release assets (draft)<br>(`release-assets.yml`) | **[auto]** タグ作成時 / 再実行は **[manual]** | ○ | ○ | Assets を生成・検証し、**ドラフト**の Release を作る。最新版は Release Notes 本文も自動で書き込む (サポート版は R01 の `prs` を指定した場合のみ) |
+| R06 | Release facts<br>(`release-facts.yml`) | **[manual]** | 再実行時のみ | ○ (R01 で `prs` 省略時・指定の修正時) | Release Notes の下書きを作り直す。サポート版は取り込む PR を指定して本文を作る |
 | R11 | Sync related releases<br>(`sync-related-releases.yml`) | **[manual]** | ○ | − | 最新版の公開後に、サポート版 Release 本文の 🎣 Related Releases を完成させる |
 | R12 | Release changelog (wiki)<br>(`release-changelog.yml`) | **[manual]** | ○ | ○ | 公開済みの Release から Changelog を作り、4 つの Wiki へ反映する。あわせて SecurityPolicy の Latest Version を更新する。新メジャーのときは `end_of_support` で R23 を続けて実行する |
 | R13 | Release UpdateInfo (wiki)<br>(`release-updateinfo.yml`) | **[manual]** | ○ | − | UpdateInfo を 4 つの Wiki へ反映する (マイナーが上がったときだけ変更される)。R12 の反映と、英語版 Changelog の手直しのあとに実行する |
@@ -61,7 +61,7 @@ R02・R03 はリリース PR を経由する最新版だけで動きます。サ
 | 1. バージョン更新 | R01 を **support/vXX** を選んで実行 (コミット+タグまで自動) | R01 を **develop** を選んで実行 (リリース PR を作成) |
 | 2. 検査・タグ付け | − | R02 が PR を検査。PR をマージすると R03 がタグを付ける |
 | 3. 自動で動くもの | タグ作成で R04 (npm) と R05 (ドラフト Release) | タグ作成で R04 (npm) と R05 (ドラフト Release + Release Notes 本文) |
-| 4. Release Notes | R06 を実行 (`prs` 必須、`update_draft` を true) → 本文を確認・修正 | 本文を確認・修正 (やり直したいときだけ R06) |
+| 4. Release Notes | R01 の `prs` 指定で R05 が自動作成 → 本文を確認・修正 (`prs` 省略時・やり直し時は R06 を `update_draft` を true で実行) | 本文を確認・修正 (やり直したいときだけ R06) |
 | 5. 公開 | ドラフトを **Publish** (最新版より先) | ドラフトを **Publish** (最後。「Set as latest」はここだけ) |
 | 6. 関連リリースの完成 | − | R11 を最新版のタグで実行 |
 | 7. Changelog | R12 を実行 (`prs` は省略可。空欄なら Release 本文から復元) | R12 を実行 (サポート版の 🎣 行を後追いで補う)。**新メジャーのときは `end_of_support` を true** |
@@ -91,13 +91,14 @@ R02・R03 はリリース PR を経由する最新版だけで動きます。サ
 ### 3-1. サポート版 (support/vXX) — 先に行う
 
 1. **R01** を「Use workflow from: `support/vXX`」で実行する。
-   - `version`: 例 `52.7.2` / `summary`: 更新内容。
-   - コミットとタグ (`v52.7.2`) の作成まで自動で行われる。
-2. **自動**: R04 が npm へ公開し、R05 が Assets を検証してドラフト Release を作る。
-   - サポート版は取り込む PR を自動判定できないため、Release Notes 本文はまだ空 (`[DRAFT]` の文言のまま)。
-3. **R06** を実行して Release Notes の下書きを作る。
-   - `tag`: `v52.7.2` / `prs`: `PR番号:項目番号+項目番号` をカンマ区切り (例: `2333:2`、複数なら `2333:2,2340`) / `update_draft`: true。
+   - `version`: 例 `52.7.2` / `summary`: 更新内容 / `prs`: 取り込む PR と項目 (`PR番号:項目番号+項目番号` をカンマ区切り。例: `2333:2`、複数なら `2333:2,2340`)。
    - サポート版の PR 番号は develop 側と同じ番号を指定する。
+   - コミットとタグ (`v52.7.2`) の作成まで自動で行われる。`prs` はリリースコミットのメッセージに `Release-PRs:` として残り、R05 が読み取る。
+2. **自動**: R04 が npm へ公開し、R05 が Assets を検証してドラフト Release を作る。
+   - `prs` を指定していれば、Release Notes 本文も自動で書き込まれる。
+   - `prs` を省略した場合は、本文は空 (`[DRAFT]` の文言のまま) になる。
+3. `prs` を省略した場合、または指定を直したい場合のみ **R06** を実行して Release Notes の下書きを作る。
+   - `tag`: `v52.7.2` / `prs`: 手順 1 と同じ書式 / `update_draft`: true。
 4. ドラフト Release の本文と Assets を確認し、必要なら本文を手で直す。
 5. 最新版より**先に** Release を **Publish** する (「Set as latest」は付けない)。
 
