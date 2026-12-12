@@ -2165,7 +2165,10 @@ const createGeneralSetting = (_obj, _settingName, { unitName = ``,
 const setSettingDisabled = (_settingName, _disabled, { reason = `use` } = {}) => {
 	const settingUpper = toCapitalize(_settingName);
 
-	[``, `R`, `L`, `RR`, `LL`, `RRR`, `LLL`, `HR`, `HL`, `Type`].forEach(suffix =>
+	// サブ設定 (xxxType) の利用可否は xxxTypeUse で別に決まるため、xxxUse=false (理由: use) では対象にしない
+	const typeFlg = reason !== `use`;
+
+	[``, `R`, `L`, `RR`, `LL`, `RRR`, `LLL`, `HR`, `HL`, ...(typeFlg ? [`Type`] : [])].forEach(suffix =>
 		setButtonDisabled(document.getElementById(`lnk${settingUpper}${suffix}`), _disabled, { reason }));
 
 	// 設定名ラベル (灰色)
@@ -2175,7 +2178,7 @@ const setSettingDisabled = (_settingName, _disabled, { reason = `use` } = {}) =>
 	}
 
 	// ショートカットキー表示 (非表示)。サブ設定 (xxxType) のショートカットキーも対象
-	[settingUpper, `${settingUpper}Type`].forEach(name => {
+	[settingUpper, ...(typeFlg ? [`${settingUpper}Type`] : [])].forEach(name => {
 		const sc = document.getElementById(`sc${name}`);
 		if (sc !== null) {
 			sc.style.display = updateDisabledReasons(sc, _disabled, reason) ? C_DIS_NONE : ``;
@@ -5294,10 +5297,10 @@ const createGeneralSettingEx = (_spriteList, _name, { defaultList = [C_FLG_OFF],
 		setExpandedBtnSiz();
 		createExpandedScView();
 
-		// 設定項目が既に無効の場合 (xxxUse=false など) は、後から作成した拡張ボタンとショートカットキー表示にも
-		// 同じ理由を引き継ぐ。無効の理由が無い場合は何もしない
+		// 設定項目が既に無効の場合 (リングのみ譜面など) は、後から作成した拡張ボタンとショートカットキー表示にも
+		// 同じ理由を引き継ぐ。xxxUse=false (use) は引き継がない。無効の理由が無い場合は何もしない
 		(document.getElementById(`lbl${toCapitalize(_name)}`)?.getAttribute(`data-disabled-by`) ?? ``)
-			.split(` `).filter(reason => reason !== ``)
+			.split(` `).filter(reason => reason !== `` && reason !== `use`)
 			.forEach(reason => setSettingDisabled(_name, true, { reason }));
 	}
 };
