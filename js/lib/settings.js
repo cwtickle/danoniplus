@@ -4995,6 +4995,10 @@ const registerRingOnlyFamily = () => {
 		'g_stateObj.camoufrage': C_FLG_OFF,
 		'g_stateObj.camoufrageType': C_FLG_HYPHEN,
 		'g_stateObj.swapping': C_FLG_OFF,
+		// Display (使えない設定。Displayボタンは setDisplayDisabled で無効表示にする)
+		'g_stateObj.d_stepzone': C_FLG_OFF,
+		'g_stateObj.d_color': C_FLG_OFF,
+		'g_stateObj.d_filterline': C_FLG_OFF,
 	};
 	const appliers = {};
 	Object.keys(forced).forEach(path => appliers[path] = makeRingOnlyApplier(path.split(`.`)[1]));

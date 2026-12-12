@@ -759,7 +759,11 @@ const keyConfigInit = (_kcType = g_kcType, _initFlg = false) => {
 		g_colorType = g_keycons.colorTypes[nextNum];
 		const isDefault = g_keycons.colorDefTypes.includes(g_colorType);
 		if (g_headerObj.colorUse) {
-			g_stateObj.d_color = boolToSwitch(g_keycons.colorDefTypes.findIndex(val => val === g_colorType) !== -1);
+			const colorFlg = boolToSwitch(g_keycons.colorDefTypes.findIndex(val => val === g_colorType) !== -1);
+			// リングのみの譜面などでファミリーが強制中の場合は、復元値のみ更新する
+			if (!updateKeyFamilySnapshot(`g_stateObj.d_color`, colorFlg)) {
+				g_stateObj.d_color = colorFlg;
+			}
 		}
 		changeSetColor();
 		viewGroupObj.color(`_${g_keycons.colorGroupNum}`);
