@@ -924,6 +924,16 @@ const mainInit = () => {
 		});
 
 	/**
+	 * 到達フレームとの判定ズレを取得 (60fps基準)
+	 * - 小数フレームを含む targetFrame を優先し、未設定時は cnt にフォールバック
+	 * @param {object} _attr 矢印・フリーズアローの属性情報
+	 * @param {number} _cnt ステップゾーン到達までのフレーム数
+	 * @returns {number}
+	 */
+	const getAttrDifFrame = (_attr, _cnt) => _attr?.targetFrame !== undefined ?
+		getJudgeDifFrame(_attr) : toBaseFrame(_cnt);
+
+	/**
 	 * 自動判定
 	 * ※mainInit内部で指定必須（arrowSprite指定）
 	 * 
@@ -939,8 +949,9 @@ const mainInit = () => {
 
 		// 矢印(枠外判定、AutoPlay: OFF)
 		arrowOFF: (_j, _arrowName, _cnt) => {
-			if (_cnt < (-1) * judgFrame(g_judgObj.arrowJ[g_judgPosObj.shobon])) {
-				judgeUwan(toBaseFrame(_cnt), _j);
+			const difFrame = getAttrDifFrame(g_attrObj[_arrowName], _cnt);
+			if (difFrame < (-1) * (g_judgObj.arrowJ[g_judgPosObj.shobon] + C_JUDG_RANGE_OFFSET)) {
+				judgeUwan(difFrame, _j);
 				judgeObjDelete.arrow(_j, _arrowName);
 			}
 		},
@@ -994,13 +1005,19 @@ const mainInit = () => {
 
 		// フリーズアロー(枠外判定)
 		frzNG: (_j, _k, _frzName, _cnt) => {
-			if (_cnt < (-1) * judgFrame(g_judgObj.frzJ[g_judgPosObj.iknai])) {
-				judgeIknai(toBaseFrame(_cnt), _j);
+			const frz = g_attrObj[_frzName];
+			// 保持中は終点判定(holdFrz)に任せる
+			if (frz === undefined || !frz.isMoving) {
+				return;
+			}
+			const difFrame = getAttrDifFrame(frz, _cnt);
+			if (difFrame < (-1) * (g_judgObj.frzJ[g_judgPosObj.iknai] + C_JUDG_RANGE_OFFSET)) {
+				judgeIknai(difFrame, _j);
 				g_attrObj[_frzName].judgEndFlg = true;
 
 				changeFailedFrz(_j, _k);
 				if (g_headerObj.frzStartjdgUse) {
-					judgeUwan(toBaseFrame(_cnt), _j);
+					judgeUwan(difFrame, _j);
 				}
 			}
 		},
@@ -1049,17 +1066,26 @@ const mainInit = () => {
 			// 本来はシャキン(Great)の範囲内としたいところだが、実装が複雑になるため上記条件とする
 			judgeNextFunc.frzOFF(_j, g_workObj.judgFrzCnt[_j] + 1, _cnt);
 
-			if (g_workObj.judgArrowCnt[_j] === _k - 1 && _cnt <= judgFrame(g_judgObj.arrowJ[g_judgPosObj.shakin])) {
-				const prevArrowName = `arrow${_j}_${g_workObj.judgArrowCnt[_j]}`;
-				const prevArrow = g_attrObj[prevArrowName];
+			if (g_workObj.judgArrowCnt[_j] !== _k - 1) {
+				return;
+			}
+			const nextDifFrame = getAttrDifFrame(g_attrObj[`arrow${_j}_${_k}`], _cnt);
+			if (nextDifFrame > g_judgObj.arrowJ[g_judgPosObj.shakin] + C_JUDG_RANGE_OFFSET) {
+				return;
+			}
+			const prevArrowName = `arrow${_j}_${g_workObj.judgArrowCnt[_j]}`;
+			const prevArrow = g_attrObj[prevArrowName];
+			if (prevArrow === undefined) {
+				return;
+			}
+			const prevDifFrame = getAttrDifFrame(prevArrow, prevArrow.cnt);
 
-				if (prevArrow.cnt < (-1) * judgFrame(g_judgObj.arrowJ[g_judgPosObj.ii])) {
+			if (prevDifFrame < (-1) * (g_judgObj.arrowJ[g_judgPosObj.ii] + C_JUDG_RANGE_OFFSET)) {
 
-					// 自身より前の矢印が未判定の場合、強制的に枠外判定を行い矢印を削除
-					if (prevArrow.cnt >= (-1) * judgFrame(g_judgObj.arrowJ[g_judgPosObj.uwan])) {
-						judgeUwan(toBaseFrame(prevArrow.cnt), _j);
-						judgeObjDelete.arrow(_j, prevArrowName);
-					}
+				// 自身より前の矢印が未判定の場合、強制的に枠外判定を行い矢印を削除
+				if (prevDifFrame >= (-1) * (g_judgObj.arrowJ[g_judgPosObj.uwan] + C_JUDG_RANGE_OFFSET)) {
+					judgeUwan(prevDifFrame, _j);
+					judgeObjDelete.arrow(_j, prevArrowName);
 				}
 			}
 		},
@@ -1075,23 +1101,32 @@ const mainInit = () => {
 		frzOFF: (_j, _k, _cnt) => {
 
 			// 判定対象が自身より前のフリーズアローで、自身の判定範囲がキター(O.K.)の範囲内のとき
-			if (g_workObj.judgFrzCnt[_j] === _k - 1 && _cnt <= judgFrame(g_judgObj.frzJ[g_judgPosObj.sfsf])) {
-				const prevFrzName = `frz${_j}_${g_workObj.judgFrzCnt[_j]}`;
-				const prevFrz = g_attrObj[prevFrzName];
+			if (g_workObj.judgFrzCnt[_j] !== _k - 1) {
+				return;
+			}
+			const nextDifFrame = getAttrDifFrame(g_attrObj[`frz${_j}_${_k}`], _cnt);
+			if (nextDifFrame > g_judgObj.frzJ[g_judgPosObj.sfsf] + C_JUDG_RANGE_OFFSET) {
+				return;
+			}
+			const prevFrzName = `frz${_j}_${g_workObj.judgFrzCnt[_j]}`;
+			const prevFrz = g_attrObj[prevFrzName];
+			if (prevFrz === undefined) {
+				return;
+			}
+			const prevDifFrame = getAttrDifFrame(prevFrz, prevFrz.cnt);
 
-				// 自身より前のフリーズアローが移動中かつキター(O.K.)の領域外のとき
-				if (prevFrz && prevFrz.isMoving && prevFrz.cnt < (-1) * judgFrame(g_judgObj.frzJ[g_judgPosObj.kita])) {
+			// 自身より前のフリーズアローが移動中かつキター(O.K.)の領域外のとき
+			if (prevFrz.isMoving && prevDifFrame < (-1) * (g_judgObj.frzJ[g_judgPosObj.kita] + C_JUDG_RANGE_OFFSET)) {
 
-					// 自身より前のフリーズアローが未判定の場合、強制的に枠外判定を行う
-					if (prevFrz.cnt >= (-1) * judgFrame(g_judgObj.frzJ[g_judgPosObj.iknai]) && !prevFrz.judgEndFlg) {
-						judgeIknai(toBaseFrame(prevFrz.cnt), _j);
-						if (g_headerObj.frzStartjdgUse) {
-							judgeUwan(toBaseFrame(prevFrz.cnt), _j);
-						}
+				// 自身より前のフリーズアローが未判定の場合、強制的に枠外判定を行う
+				if (prevDifFrame >= (-1) * (g_judgObj.frzJ[g_judgPosObj.iknai] + C_JUDG_RANGE_OFFSET) && !prevFrz.judgEndFlg) {
+					judgeIknai(prevDifFrame, _j);
+					if (g_headerObj.frzStartjdgUse) {
+						judgeUwan(prevDifFrame, _j);
 					}
-					// 自身より前のフリーズアローを削除して判定対象を自身に変更 (g_workObj.judgFrzCnt[_j]をカウントアップ)
-					judgeObjDelete.frz(_j, prevFrzName);
 				}
+				// 自身より前のフリーズアローを削除して判定対象を自身に変更 (g_workObj.judgFrzCnt[_j]をカウントアップ)
+				judgeObjDelete.frz(_j, prevFrzName);
 			}
 		},
 
