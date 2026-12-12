@@ -2165,7 +2165,7 @@ const createGeneralSetting = (_obj, _settingName, { unitName = ``,
 const setSettingDisabled = (_settingName, _disabled, { reason = `use` } = {}) => {
 	const settingUpper = toCapitalize(_settingName);
 
-	[``, `R`, `L`, `RR`, `LL`, `RRR`, `LLL`, `HR`, `HL`].forEach(suffix =>
+	[``, `R`, `L`, `RR`, `LL`, `RRR`, `LLL`, `HR`, `HL`, `Type`].forEach(suffix =>
 		setButtonDisabled(document.getElementById(`lnk${settingUpper}${suffix}`), _disabled, { reason }));
 
 	// 設定名ラベル (灰色)
@@ -2174,11 +2174,13 @@ const setSettingDisabled = (_settingName, _disabled, { reason = `use` } = {}) =>
 		lbl.classList.toggle(g_cssObj.settings_Disabled, updateDisabledReasons(lbl, _disabled, reason));
 	}
 
-	// ショートカットキー表示 (非表示)
-	const sc = document.getElementById(`sc${settingUpper}`);
-	if (sc !== null) {
-		sc.style.display = updateDisabledReasons(sc, _disabled, reason) ? C_DIS_NONE : ``;
-	}
+	// ショートカットキー表示 (非表示)。サブ設定 (xxxType) のショートカットキーも対象
+	[settingUpper, `${settingUpper}Type`].forEach(name => {
+		const sc = document.getElementById(`sc${name}`);
+		if (sc !== null) {
+			sc.style.display = updateDisabledReasons(sc, _disabled, reason) ? C_DIS_NONE : ``;
+		}
+	});
 };
 
 /**
@@ -5270,6 +5272,13 @@ const createGeneralSettingEx = (_spriteList, _name, { defaultList = [C_FLG_OFF],
 			createScText(document.getElementById(`lnk${settingLabel}`), settingLabel, {
 				displayName, targetLabel: `lnk${settingLabel}`, x: -13
 			});
+			// 設定項目が既に無効の場合は、作成したショートカットキー表示にも反映する
+			const sc = document.getElementById(`sc${settingLabel}`);
+			const reasons = document.getElementById(`lbl${toCapitalize(_name)}`)?.getAttribute(`data-disabled-by`) ?? ``;
+			if (sc !== null && reasons !== ``) {
+				sc.setAttribute(`data-disabled-by`, reasons);
+				sc.style.display = C_DIS_NONE;
+			}
 		}
 		document.getElementById(`lnk${settingLabel}`).classList.remove(g_cssObj.button_RevON, g_cssObj.button_RevOFF);
 		document.getElementById(`lnk${settingLabel}`).classList.add(
