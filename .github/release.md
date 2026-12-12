@@ -35,8 +35,8 @@ R11 [→ R21 → R22] → R12 (サポート版 → 最新版) → 英語版 Chan
 
 | 番号 | 名前 | 起動 | 最新版 | サポート版 | 何をするか |
 | :-- | :-- | :-- | :--: | :--: | :-- |
-| R01 | Prepare release<br>(`prepare-release.yml`) | **[manual]** | ○ | ○ | バージョンを更新する。最新版は develop へコミットしてリリース PR を作成。サポート版は support/vXX へコミットし、そのままタグを付ける |
-| R02 | Check release version<br>(`check-release-version.yml`) | **[auto]** リリース PR の作成・更新時 | ○ | − | package.json / danoni_main.js / SECURITY.md のバージョン整合を検査する |
+| R01 | Prepare release<br>(`prepare-release.yml`) | **[manual]** | ○ | ○ | バージョンを更新する。最新版は develop へコミットしてリリース PR を作成 (SECURITY.md は自メジャー行に加え、他メジャー行 (サポート版) の Latest Version も実在する最新タグへ同期する)。サポート版は support/vXX へコミットし、そのままタグを付ける (SECURITY.md は更新しない) |
+| R02 | Check release version<br>(`check-release-version.yml`) | **[auto]** リリース PR の作成・更新時 | ○ | − | package.json / danoni_main.js / SECURITY.md のバージョン整合を検査する (SECURITY.md は、他メジャー行の Latest Version がサポート版の最新タグと一致しているかも検査) |
 | R03 | Post release<br>(`post-release.yml`) | **[auto]** リリース PR のマージ時 | ○ | − | develop へ逆マージし、master にタグを付ける |
 | R04 | Publish Package<br>(`publish-to-npm.yml`) | **[auto]** タグ作成時 | ○ | ○ | npm へ公開する (過去バージョンは `legacy` タグ) |
 | R05 | Release assets (draft)<br>(`release-assets.yml`) | **[auto]** タグ作成時 / 再実行は **[manual]** | ○ | ○ | Assets を生成・検証し、**ドラフト**の Release を作る。最新版は Release Notes 本文も自動で書き込む |
@@ -107,6 +107,7 @@ R02・R03 はリリース PR を経由する最新版だけで動きます。サ
    - `version`: 例 `53.4.0` / `summary`: 更新内容。
    - develop へコミットし、master 宛てのリリース PR を作る。
 2. **自動**: R02 が PR のバージョン整合を検査する。失敗したら指摘どおりに直して PR を更新する。
+   - SECURITY.md の他メジャー行 (サポート版) の Latest Version が最新タグと一致しないと指摘されたときは、R01 を同じバージョンで再実行する (最新版のサポート版タグを後から作った場合など)。
 3. リリース PR をマージする。
 4. **自動**: R03 が develop へ逆マージし、master にタグを付ける。続けて R04 (npm) と R05 (ドラフト Release + Release Notes 本文) が動く。
 5. ドラフト Release の本文と Assets を確認する。
@@ -227,6 +228,8 @@ Release Notes・Changelog の自動生成は PR 本文を読み取ります。PR
 
 ## 4. 注意
 
+- サポート版の R01 は SECURITY.md を更新しない。サポート版の Latest Version は、**次に最新版の R01 を実行したとき**に SECURITY.md へ反映される (サポート版を先に出す運用のため、その時点でタグは存在する)。
+  最新版を伴わずサポート版だけを出した場合は、次の最新版のリリースまで SECURITY.md の該当行は古いままになる。
 - Release は公開後に Assets を変更できない (immutable)。**R05 の検証結果を確認してから Publish する**。
 - Release Notes の本文は公開後も修正できる。Changelog は本文を元に作るため、本文を直した後に R12 を実行する。
   - 英語の手直しをした Changelog に R12 を再実行すると、そのエントリは日本語に戻る。再実行するときは、英語の手直しをやり直すこと。

@@ -5,7 +5,7 @@
  *
  * Source by tickle
  * Created : 2026/09/13
- * Revised : 2026/12/08 (v54.0.0)
+ * Revised : 2026/12/12 (v54.1.0)
  *
  * https://github.com/cwtickle/danoniplus
  */
@@ -2090,64 +2090,100 @@ const createGeneralSetting = (_obj, _settingName, { unitName = ``,
 	const initName = `${getStgDetailName(g_stateObj[_settingName])}${unitName}`;
 	_obj.appendChild(createLblSetting(settingUpper, adjY, toCapitalize(settingLabel)));
 
-	if (g_headerObj[`${_settingName}Use`] === undefined || g_headerObj[`${_settingName}Use`]) {
+	// 設定自体が使えない場合 (xxxUse: false) も同じボタン構成で表示し、ボタンはリングノートのみの譜面と同じ表現 (薄く表示・操作不可・aria-disabled) で無効にする
+	const disabledFlg = g_headerObj[`${_settingName}Use`] !== undefined && !g_headerObj[`${_settingName}Use`];
 
+	multiAppend(_obj,
+		makeSettingLblCssButton(linkId, `${initName}${g_localStorage[_settingName] === g_stateObj[_settingName] ? ' *' : ''}`, 0,
+			() => {
+				setSetting(skipTerms[1], _settingName, { func: () => addRFunc(), unitName, roundNum });
+			}, {
+			cxtFunc: () => {
+				setSetting(skipTerms[1] * (-1), _settingName, { func: () => addLFunc(), unitName, roundNum });
+			}
+		}),
+
+		// 右回し・左回しボタン（外側）
+		makeMiniCssButton(linkId, `R`, 0, () =>
+			setSetting(skipTerms[0], _settingName, { func: () => addRFunc(), unitName, roundNum })),
+		makeMiniCssButton(linkId, `L`, 0, () =>
+			setSetting(skipTerms[0] * (-1), _settingName, { func: () => addLFunc(), unitName, roundNum })),
+	);
+
+	// 右回し・左回しボタン（内側）
+	if (skipTerms[1] > 1) {
 		multiAppend(_obj,
-			makeSettingLblCssButton(linkId, `${initName}${g_localStorage[_settingName] === g_stateObj[_settingName] ? ' *' : ''}`, 0,
-				() => {
-					setSetting(skipTerms[1], _settingName, { func: () => addRFunc(), unitName, roundNum });
-				}, {
-				cxtFunc: () => {
-					setSetting(skipTerms[1] * (-1), _settingName, { func: () => addLFunc(), unitName, roundNum });
-				}
-			}),
-
-			// 右回し・左回しボタン（外側）
-			makeMiniCssButton(linkId, `R`, 0, () =>
-				setSetting(skipTerms[0], _settingName, { func: () => addRFunc(), unitName, roundNum })),
-			makeMiniCssButton(linkId, `L`, 0, () =>
-				setSetting(skipTerms[0] * (-1), _settingName, { func: () => addLFunc(), unitName, roundNum })),
+			makeMiniCssButton(linkId, `RR`, 0, () =>
+				setSetting(skipTerms[1], _settingName, { func: () => addRFunc(), unitName, roundNum })),
+			makeMiniCssButton(linkId, `LL`, 0, () =>
+				setSetting(skipTerms[1] * (-1), _settingName, { func: () => addLFunc(), unitName, roundNum })),
 		);
-
-		// 右回し・左回しボタン（内側）
-		if (skipTerms[1] > 1) {
-			multiAppend(_obj,
-				makeMiniCssButton(linkId, `RR`, 0, () =>
-					setSetting(skipTerms[1], _settingName, { func: () => addRFunc(), unitName, roundNum })),
-				makeMiniCssButton(linkId, `LL`, 0, () =>
-					setSetting(skipTerms[1] * (-1), _settingName, { func: () => addLFunc(), unitName, roundNum })),
-			);
-		}
-
-		// 右回し・左回しボタン（最内側）
-		if (skipTerms[2] > 1) {
-			multiAppend(_obj,
-				makeMiniCssButton(linkId, `RRR`, 0, () =>
-					setSetting(skipTerms[2], _settingName, { func: () => addRFunc(), unitName, roundNum })
-					, { dw: -g_limitObj.setMiniWidth / 2 }),
-				makeMiniCssButton(linkId, `LLL`, 0, () =>
-					setSetting(skipTerms[2] * (-1), _settingName, { func: () => addLFunc(), unitName, roundNum })
-					, { dw: -g_limitObj.setMiniWidth / 2 }),
-			);
-		}
-
-		// 右回し・左回しボタン（不可視）
-		if (hiddenBtn) {
-			multiAppend(_obj,
-				makeMiniCssButton(linkId, `HR`, 0, () =>
-					setSetting(1, _settingName, { func: () => addRFunc(), unitName, roundNum }), { visibility: `hidden` }),
-				makeMiniCssButton(linkId, `HL`, 0, () =>
-					setSetting(-1, _settingName, { func: () => addLFunc(), unitName, roundNum }), { visibility: `hidden` }),
-			);
-		}
-
-		// ショートカットキー表示
-		createScText(_obj, settingUpper, { displayName: displayName, dfLabel: scLabel });
-
-	} else {
-		document.getElementById(`lbl${settingUpper}`).classList.add(g_cssObj.settings_Disabled);
-		_obj.appendChild(makeDisabledLabel(linkId, 0, initName));
 	}
+
+	// 右回し・左回しボタン（最内側）
+	if (skipTerms[2] > 1) {
+		multiAppend(_obj,
+			makeMiniCssButton(linkId, `RRR`, 0, () =>
+				setSetting(skipTerms[2], _settingName, { func: () => addRFunc(), unitName, roundNum })
+				, { dw: -g_limitObj.setMiniWidth / 2 }),
+			makeMiniCssButton(linkId, `LLL`, 0, () =>
+				setSetting(skipTerms[2] * (-1), _settingName, { func: () => addLFunc(), unitName, roundNum })
+				, { dw: -g_limitObj.setMiniWidth / 2 }),
+		);
+	}
+
+	// 右回し・左回しボタン（不可視）
+	if (hiddenBtn) {
+		multiAppend(_obj,
+			makeMiniCssButton(linkId, `HR`, 0, () =>
+				setSetting(1, _settingName, { func: () => addRFunc(), unitName, roundNum }), { visibility: `hidden` }),
+			makeMiniCssButton(linkId, `HL`, 0, () =>
+				setSetting(-1, _settingName, { func: () => addLFunc(), unitName, roundNum }), { visibility: `hidden` }),
+		);
+	}
+
+	// ショートカットキー表示
+	createScText(_obj, settingUpper, { displayName: displayName, dfLabel: scLabel });
+
+	// 設定自体が使えない場合。有効な項目は何もしない (ボタンは createCss2Button による初期待機の状態をそのまま使う)
+	if (disabledFlg) {
+		setSettingDisabled(_settingName, true);
+	}
+};
+
+/**
+ * 設定項目 (createGeneralSetting で作成した一式) の有効・無効の切替
+ * - ボタンは薄く表示して操作不可 (aria-disabled)、設定名ラベルは灰色、ショートカットキー表示は非表示にする
+ * - 設定自体が使えない場合 (xxxUse: false)、リングのみの譜面など、譜面ごとに設定項目の有効・無効を切り替える場合は
+ *   いずれもこの関数を使う
+ * - 無効にする理由(reason)ごとに状態を持つため、他の理由の無効化とは干渉しない
+ *   (すべての理由が解除されたときだけ、有効の表示に戻る)
+ * @param {string} _settingName 設定名 (motion, hitPosition など)
+ * @param {boolean} _disabled
+ * @param {string} [object.reason=`use`] 無効にする理由。`use`: 設定自体が使えない (xxxUse: false)、`ring`: リングのみの譜面
+ */
+const setSettingDisabled = (_settingName, _disabled, { reason = `use` } = {}) => {
+	const settingUpper = toCapitalize(_settingName);
+
+	// サブ設定 (xxxType) の利用可否は xxxTypeUse で別に決まるため、xxxUse=false (理由: use) では対象にしない
+	const typeFlg = reason !== `use`;
+
+	[``, `R`, `L`, `RR`, `LL`, `RRR`, `LLL`, `HR`, `HL`, ...(typeFlg ? [`Type`] : [])].forEach(suffix =>
+		setButtonDisabled(document.getElementById(`lnk${settingUpper}${suffix}`), _disabled, { reason }));
+
+	// 設定名ラベル (灰色)
+	const lbl = document.getElementById(`lbl${settingUpper}`);
+	if (lbl !== null) {
+		lbl.classList.toggle(g_cssObj.settings_Disabled, updateDisabledReasons(lbl, _disabled, reason));
+	}
+
+	// ショートカットキー表示 (非表示)。サブ設定 (xxxType) のショートカットキーも対象
+	[settingUpper, ...(typeFlg ? [`${settingUpper}Type`] : [])].forEach(name => {
+		const sc = document.getElementById(`sc${name}`);
+		if (sc !== null) {
+			sc.style.display = updateDisabledReasons(sc, _disabled, reason) ? C_DIS_NONE : ``;
+		}
+	});
 };
 
 /**
@@ -3355,7 +3391,14 @@ const makeHelpPreview = (_parent, _key, _top, _height) => {
 	if (def.speedBtn === true && g_headerObj.speedUse && document.getElementById(`lnkSpeed`) !== null && !isRingOnlyScore()) {
 		const unitName = ` ${g_lblNameObj.multi}`;
 		const getSpeedName = () => `${getStgDetailName(g_stateObj.speed)}${unitName}`;
+		// 設定の下限・上限に達しているかどうか (_dir: 1=加速側, -1=減速側)
+		const isSpeedBound = _dir =>
+			(_dir > 0 && g_settings.speedNum >= g_settings.speeds.length - 1) || (_dir < 0 && g_settings.speedNum <= 0);
 		const changeSpeed = _dir => {
+			// setSetting は上限・下限で反対側へ一周するため、無効状態では確実に弾く
+			if (isSpeedBound(_dir)) {
+				return;
+			}
 			autoCnt = -g_limitObj.helpPreviewAutoFrames;
 			setSetting(g_settings.speedTerms[1] * _dir, `speed`, {
 				func: () => calculateTotalSpeed(), unitName, roundNum: 5,
@@ -3367,16 +3410,14 @@ const makeHelpPreview = (_parent, _key, _top, _height) => {
 		};
 		// 設定の下限・上限に達している側のボタンは押せないようにする (一周しないため)
 		const updateSpeedBtns = () => {
-			const setBtnState = (_id, _disabled) => {
-				const btn = document.getElementById(_id);
-				btn.style.pointerEvents = _disabled ? C_DIS_NONE : C_DIS_AUTO;
-				btn.style.opacity = _disabled ? 0.4 : ``;
-			};
-			setBtnState(`btnPvSpeedUp`, g_settings.speedNum >= g_settings.speeds.length - 1);
-			setBtnState(`btnPvSpeedDown`, g_settings.speedNum <= 0);
+			setButtonDisabled(document.getElementById(`btnPvSpeedUp`), isSpeedBound(1));
+			setButtonDisabled(document.getElementById(`btnPvSpeedDown`), isSpeedBound(-1));
 		};
+		const lblPvSpeed = createDivCss2Label(`lblPvSpeed`, getSpeedName(), { x: 0, y: 0, w: colW, h: 22, siz: 14 });
+		// 速度の表示が変わったときに支援技術へ伝える (要素は作り直さず、テキストのみ更新される)
+		lblPvSpeed.setAttribute(`aria-live`, `polite`);
 		multiAppend(colMain,
-			createDivCss2Label(`lblPvSpeed`, getSpeedName(), { x: 0, y: 0, w: colW, h: 22, siz: 14 }),
+			lblPvSpeed,
 			createCss2Button(`btnPvSpeedUp`, `Speed +`, () => changeSpeed(1), {
 				x: 0, y: 26, w: colW, h: 26, siz: 13,
 			}, g_cssObj.button_Default),
@@ -3387,9 +3428,7 @@ const makeHelpPreview = (_parent, _key, _top, _height) => {
 		updateSpeedBtns();
 		// 上キー: 加速、下キー: 減速 (上限・下限では動かさない)
 		g_helpPreviewMove = _dir => {
-			if ((_dir < 0 && g_settings.speedNum < g_settings.speeds.length - 1) || (_dir > 0 && g_settings.speedNum > 0)) {
-				changeSpeed(-_dir);
-			}
+			changeSpeed(-_dir);
 		};
 	}
 
@@ -4494,6 +4533,42 @@ const buildPreviewUI = (_frame, _playW, _playH) => {
 	};
 	makeElementDraggable(scGroup, `shortcut`, _playW, _playH, { w: 80, h: 100 }, scConfig);
 
+	// ============================================================
+	// 速度の変更表示
+	// ============================================================
+	if (g_headerObj.speedChangeUse && g_stateObj.speedChange === C_FLG_ON) {
+		const ringOnlyFlg = isRingOnlyScore();
+		const ringUseFlg = hasRingNotes();
+		const speedTxt = (_name, _base) => `${_name}: ${_base.toFixed(2)}x → ${(_base * 1.5).toFixed(2)}x`;
+		const lblList = [
+			...(ringOnlyFlg ? [] : [speedTxt(`Speed`, g_stateObj.speed)]),
+			...(ringUseFlg ? [speedTxt(`RingSpeed`, g_stateObj.ringSpeed)] : []),
+		];
+		const font = getBasicFont();
+		const siz = lblList.length > 1 ? 14 : 16;
+		const labelSlotW = g_sWidth / lblList.length;
+		// 本番と同じ位置に文字を配置し、ドラッグ範囲は文字列の幅に合わせる
+		const labels = lblList.map((txt, i) => {
+			const w = Math.ceil(getStrWidth(txt, siz, font));
+			return { txt, x: labelSlotW * (i + 0.5) - w / 2, w };
+		});
+		const stdX = Math.floor(Math.min(...labels.map(({ x }) => x)));
+		const groupW = Math.ceil(Math.max(...labels.map(({ x, w }) => x + w))) - stdX;
+		// 本番の画面座標をプレイ領域内の相対座標に変換する
+		const stdY = g_sHeight - 60 - g_headerObj.playingY;
+		const speedGroup = createEmptySprite(_frame, `previewSpeedGroup`, {
+			x: stdX + g_diffObj.speedUpX, y: stdY + g_diffObj.speedUpY, w: groupW, h: 20,
+			pointerEvents: C_DIS_AUTO,
+		});
+		labels.forEach(({ txt, x, w }, i) => speedGroup.appendChild(createDivCss2Label(`lblSpeedChange${i}`, txt, {
+			x: x - stdX, y: 0, w, h: 20, siz, align: C_ALIGN_CENTER, whiteSpace: `nowrap`,
+		})));
+		makeElementDraggable(speedGroup, `speedUp`, _playW, _playH, { w: groupW, h: 20 }, {
+			toastTitle: g_lblNameObj.speedUpdate,
+			getStdPos: () => ({ x: stdX, y: stdY }),
+		});
+	}
+
 	// ユーザカスタムイベント(プレビュー表示用)
 	safeExecuteCustomHooks(`g_customJsObj.displayPreview`, g_customJsObj.displayPreview, _frame, _playW, _playH);
 };
@@ -4694,6 +4769,9 @@ const showToast = _msg => {
  */
 const createSettingsDisplayWindow = _sprite => {
 
+	// 前回の画面で登録したDisplayボタンの表示切替関数を破棄
+	Object.keys(g_displayDisabledViews).forEach(key => delete g_displayDisabledViews[key]);
+
 	/**
 	 * Display表示/非表示ボタン
 	 * @param {string} _name 
@@ -4704,6 +4782,16 @@ const createSettingsDisplayWindow = _sprite => {
 
 		const flg = g_stateObj[`d_${_name.toLowerCase()}`];
 		const linkId = `lnk${_name}`;
+
+		/**
+		 * 使用できない場合の表示 (「設定名:ON/OFF」の灰色ラベル)
+		 * - 設定自体が使えない場合 (xxxUse: false) と、リングのみの譜面などで無効にする場合で共通
+		 */
+		const makeDisabledDisplayLabel = (_id, _stateText, _flg, _extraStyle = {}) =>
+			createDivCss2Label(_id, `${g_lblNameObj[`d_${toCapitalize(_name)}`]}:${_stateText}`, {
+				x: 30 + 180 * _widthPos, y: 3 + 20 * _heightPos,
+				w: 170, siz: g_limitObj.difSelectorSiz, ..._extraStyle,
+			}, g_cssObj[`button_Disabled${_flg}`]);
 
 		if (g_headerObj[`${_name}Use`]) {
 
@@ -4765,13 +4853,37 @@ const createSettingsDisplayWindow = _sprite => {
 					}, g_cssObj.button_Mini)
 				);
 			}
+
+			// リングのみの譜面など、譜面ごとに無効にする場合の表示用ラベル (通常は非表示)
+			// ボタンと切り替えて表示する (setDisplayDisabled から呼ばれる)
+			const disabledLbl = makeDisabledDisplayLabel(`${linkId}Disabled`, flg, flg, { display: C_DIS_NONE });
+			displaySprite.appendChild(disabledLbl);
+			g_displayDisabledViews[_name] = (_disabled, _state = C_FLG_OFF) => {
+				disabledLbl.textContent = `${g_lblNameObj[`d_${toCapitalize(_name)}`]}:${_state}`;
+				disabledLbl.classList.remove(g_cssObj.button_DisabledON, g_cssObj.button_DisabledOFF);
+				disabledLbl.classList.add(g_cssObj[`button_Disabled${_state}`]);
+
+				disabledLbl.style.display = _disabled ? C_DIS_INHERIT : C_DIS_NONE;
+				[linkId, `${linkId}R`].forEach(id => {
+					const el = document.getElementById(id);
+					if (el !== null) {
+						el.style.display = _disabled ? C_DIS_NONE : ``;
+					}
+				});
+			};
 		} else {
-			displaySprite.appendChild(
-				createDivCss2Label(linkId, g_lblNameObj[`d_${toCapitalize(_name)}`] + `:${g_headerObj[`${_name}Set`]}`, {
-					x: 30 + 180 * _widthPos, y: 3 + 20 * _heightPos,
-					w: 170, siz: g_limitObj.difSelectorSiz,
-				}, g_cssObj[`button_Disabled${flg}`])
-			);
+			// 固定表示のラベル。リングのみの譜面などで無効にする場合は、他のボタンと同様に OFF 表示にする
+			// (通常時は、設定された状態 (xxxUse=false,ON/OFF) のまま。ファミリーが強制中の値ではなく、復元値を基準にする)
+			const baseFlg = getKeyFamilyBaseVal(`g_stateObj.d_${_name.toLowerCase()}`);
+			const staticLbl = makeDisabledDisplayLabel(linkId, g_headerObj[`${_name}Set`], baseFlg);
+			displaySprite.appendChild(staticLbl);
+			g_displayDisabledViews[_name] = (_disabled, _state = C_FLG_OFF) => {
+				// 無効でない場合は、その時点の設定値 (連動更新後の値を含む) に戻す
+				const viewFlg = _disabled ? _state : getKeyFamilyBaseVal(`g_stateObj.d_${_name.toLowerCase()}`);
+				staticLbl.textContent = `${g_lblNameObj[`d_${toCapitalize(_name)}`]}:${viewFlg}`;
+				staticLbl.classList.remove(g_cssObj.button_DisabledON, g_cssObj.button_DisabledOFF);
+				staticLbl.classList.add(g_cssObj[`button_Disabled${viewFlg}`]);
+			};
 		}
 	};
 
@@ -4898,6 +5010,9 @@ const registerRingOnlyFamily = () => {
 		'g_stateObj.camoufrage': C_FLG_OFF,
 		'g_stateObj.camoufrageType': C_FLG_HYPHEN,
 		'g_stateObj.swapping': C_FLG_OFF,
+		// Display (使えない設定。Displayボタンは setDisplayDisabled で無効表示にする)
+		'g_stateObj.d_stepzone': C_FLG_OFF,
+		'g_stateObj.d_color': C_FLG_OFF,
 	};
 	const appliers = {};
 	Object.keys(forced).forEach(path => appliers[path] = makeRingOnlyApplier(path.split(`.`)[1]));
@@ -4915,6 +5030,37 @@ const isRingOnlyScore = (_scoreId = g_stateObj.scoreId) =>
 	sumData(g_detailObj.arrowCnt[_scoreId]) + sumData(g_detailObj.frzCnt[_scoreId]) <= 0;
 
 /**
+ * Displayボタンを無効にしたときの表示切替関数 (Displayボタン名 -> 関数)
+ * - createSettingsDisplayWindow で、有効なDisplayボタンごとに登録する
+ */
+const g_displayDisabledViews = {};
+
+/**
+ * Displayボタンの有効・無効の切替
+ * - 無効時は、設定自体が使えない場合 (xxxUse: false) と同じ表示 (「設定名:ON/OFF」の灰色ラベル、ショートカットキー非表示) にする
+ * - 譜面ごとに切り替える場合を含め、無効にする理由(reason)ごとに状態を持つ
+ * @param {string} _name Displayボタン名 (stepZone, color など)
+ * @param {boolean} _disabled
+ * @param {string} [object.reason=`ring`] 無効にする理由
+ * @param {string} [object.state=`OFF`] 無効時に表示する状態 (ON/OFF)。使えない設定は OFF とする
+ */
+const setDisplayDisabled = (_name, _disabled, { reason = `ring`, state = C_FLG_OFF } = {}) => {
+	const btn = document.getElementById(`lnk${_name}`);
+	if (btn === null) {
+		return;
+	}
+	let disabled;
+	if (btn.classList.contains(`button_common`)) {
+		[btn, document.getElementById(`lnk${_name}R`)].forEach(el => setButtonDisabled(el, _disabled, { reason, dim: false }));
+		disabled = btn.hasAttribute(`aria-disabled`);
+	} else {
+		// 固定表示のラベル (xxxUse: false) は操作対象ではないため、理由の管理と表示の切替のみ行う
+		disabled = updateDisabledReasons(btn, _disabled, reason);
+	}
+	g_displayDisabledViews[_name]?.(disabled, state);
+};
+
+/**
  * リングノートのみの譜面のとき、関係しない設定を操作不可にする (違う譜面なら元に戻す)
  * - ショートカットは pointerEvents を見て弾かれるため、ボタン側を無効化すれば効く
  * @param {string} _page g_ringOnlyDisabled のキー
@@ -4924,13 +5070,20 @@ const applyRingOnlyDisabled = _page => {
 	(g_ringOnlyDisabled[_page] ?? []).forEach(id => {
 		const target = document.getElementById(id);
 		if (target === null) return;
+		// Displayボタンは、設定自体が使えない場合と同じ表示にする
+		if (id.startsWith(`lnk`) && g_displayDisabledViews[id.slice(`lnk`.length)] !== undefined) {
+			setDisplayDisabled(id.slice(`lnk`.length), flg, { reason: `ring` });
+			return;
+		}
+		// 設定項目のスプライトは、設定名ラベル・ショートカットキー表示も含めて切り替える
+		if (id.endsWith(`Sprite`)) {
+			setSettingDisabled(id.slice(0, -`Sprite`.length), flg, { reason: `ring` });
+		}
 		const els = target.classList.contains(`button_common`)
 			? [target] : [...target.querySelectorAll(`.button_common, input`)]
 				.filter(el => !g_ringOnlyExcludeIds.includes(el.id));
-		els.forEach(el => {
-			el.style.pointerEvents = flg ? C_DIS_NONE : C_DIS_AUTO;
-			el.style.opacity = flg ? 0.4 : ``;
-		});
+		// 他の理由 (xxxUse: false など) で無効な項目は、リングのみ譜面でなくなっても無効のまま残る
+		els.forEach(el => setButtonDisabled(el, flg, { reason: `ring` }));
 	});
 };
 
@@ -4960,8 +5113,12 @@ const interlockingButton = (_headerObj, _name, _current, _next, _buttonFlg = fal
 		// 連動してOFFにするボタンの設定
 		_headerObj[`${_name}ChainOFF`].filter(defaultOption => !includeDefaults.includes(defaultOption))
 			.forEach(defaultOption => {
-				g_stateObj[`d_${defaultOption.toLowerCase()}`] = _next;
-				if (_buttonFlg) {
+				// リングのみの譜面などでファミリーが強制中の場合は、強制値を保つため復元値のみ更新し、表示も変えない
+				const owned = updateKeyFamilySnapshot(`g_stateObj.d_${defaultOption.toLowerCase()}`, _next);
+				if (!owned) {
+					g_stateObj[`d_${defaultOption.toLowerCase()}`] = _next;
+				}
+				if (_buttonFlg && !owned) {
 					let txtDisabled = ``;
 					if (!g_headerObj[`${defaultOption}Use`]) {
 						txtDisabled = `Disabled`;
@@ -5139,5 +5296,11 @@ const createGeneralSettingEx = (_spriteList, _name, { defaultList = [C_FLG_OFF],
 		_spriteList[_name].appendChild(createExpandedBtn());
 		setExpandedBtnSiz();
 		createExpandedScView();
+
+		// 設定項目が既に無効の場合 (リングのみ譜面など) は、後から作成した拡張ボタンとショートカットキー表示にも
+		// 同じ理由を引き継ぐ。xxxUse=false (use) は引き継がない。無効の理由が無い場合は何もしない
+		(document.getElementById(`lbl${toCapitalize(_name)}`)?.getAttribute(`data-disabled-by`) ?? ``)
+			.split(` `).filter(reason => reason !== `` && reason !== `use`)
+			.forEach(reason => setSettingDisabled(_name, true, { reason }));
 	}
 };

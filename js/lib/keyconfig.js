@@ -5,7 +5,7 @@
  *
  * Source by tickle
  * Created : 2026/09/13
- * Revised : 2026/12/08 (v54.0.0)
+ * Revised : 2026/12/12 (v54.1.0)
  *
  * https://github.com/cwtickle/danoniplus
  */
@@ -301,13 +301,15 @@ const keyConfigInit = (_kcType = g_kcType, _initFlg = false) => {
 			}),
 		);
 		if (g_headerObj.shuffleUse && g_keyObj[`shuffle${keyCtrlPtn}`] !== undefined) {
-			keyconSprite.appendChild(
-				createCss2Button(`sArrow${j}`, ``, () => changeTmpShuffleNum(j), {
-					x: keyconX, y: keyconY - 12, w: C_ARW_WIDTH, h: 15, siz: 12, fontWeight: `bold`,
-					pointerEvents: (g_settings.shuffles.filter(val => val.endsWith(`+`)).length > 0 ? C_DIS_AUTO : C_DIS_NONE),
-					cxtFunc: () => changeTmpShuffleNum(j, -1),
-				}, g_cssObj.button_Default_NoColor, g_cssObj.title_base)
-			);
+			const sArrowBtn = createCss2Button(`sArrow${j}`, ``, () => changeTmpShuffleNum(j), {
+				x: keyconX, y: keyconY - 12, w: C_ARW_WIDTH, h: 15, siz: 12, fontWeight: `bold`,
+				cxtFunc: () => changeTmpShuffleNum(j, -1),
+			}, g_cssObj.button_Default_NoColor, g_cssObj.title_base);
+			// 個別シャッフル(+)が使えない場合は操作不可 (見た目は変えない)
+			if (g_settings.shuffles.filter(val => val.endsWith(`+`)).length === 0) {
+				setButtonDisabled(sArrowBtn, true, { dim: false });
+			}
+			keyconSprite.appendChild(sArrowBtn);
 		}
 		if (g_isDebug) {
 			keyconSprite.appendChild(
@@ -757,7 +759,11 @@ const keyConfigInit = (_kcType = g_kcType, _initFlg = false) => {
 		g_colorType = g_keycons.colorTypes[nextNum];
 		const isDefault = g_keycons.colorDefTypes.includes(g_colorType);
 		if (g_headerObj.colorUse) {
-			g_stateObj.d_color = boolToSwitch(g_keycons.colorDefTypes.findIndex(val => val === g_colorType) !== -1);
+			const colorFlg = boolToSwitch(g_keycons.colorDefTypes.findIndex(val => val === g_colorType) !== -1);
+			// リングのみの譜面などでファミリーが強制中の場合は、復元値のみ更新する
+			if (!updateKeyFamilySnapshot(`g_stateObj.d_color`, colorFlg)) {
+				g_stateObj.d_color = colorFlg;
+			}
 		}
 		changeSetColor();
 		viewGroupObj.color(`_${g_keycons.colorGroupNum}`);

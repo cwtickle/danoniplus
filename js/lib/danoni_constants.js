@@ -5,7 +5,7 @@
  *
  * Source by tickle
  * Created : 2019/11/19
- * Revised : 2026/12/08 (v54.0.0)
+ * Revised : 2026/12/12 (v54.1.0)
  *
  * https://github.com/cwtickle/danoniplus
  */
@@ -1545,7 +1545,7 @@ const g_settings = {
         others: 0,
     },
     environments: [`adjustment`, `volume`, `colorType`, `appearance`, `opacity`, `hitPosition`, `laneSpread`, `ringSpeed`, `ringGuide`,
-        `arrowJdgX`, `arrowJdgY`, `frzJdgX`, `frzJdgY`, `shortcutX`, `shortcutY`],
+        `arrowJdgX`, `arrowJdgY`, `frzJdgX`, `frzJdgY`, `shortcutX`, `shortcutY`, `speedUpX`, `speedUpY`],
     keyStorages: [`reverse`, `keyCtrl`, `keyCtrlPtn`, `shuffle`, `color`, `stepRtn`, `shortcut`],
     colorStorages: [`setColor`, `setShadowColor`, `frzColor`, `frzShadowColor`],
 
@@ -1712,7 +1712,7 @@ g_settings.opacityNum = g_settings.opacitys.length - 1;
 /** リングノートのみの譜面で無効化する要素 (画面別)。ここを編集して調整 */
 const g_ringOnlyDisabled = {
     option: [`speedSprite`, `shuffleSprite`, `lnkExcessive`],
-    settingsDisplay: [`lnkstepZone`, `lnkstepZoneR`, `lnkcolor`, `lnkfilterLine`, `appearanceSprite`, `hitPositionSprite`],
+    settingsDisplay: [`lnkstepZone`, `lnkcolor`, `appearanceSprite`, `hitPositionSprite`],
     exSetting: [`stepAreaSprite`, `frzReturnSprite`, `camoufrageSprite`, `swappingSprite`],
 };
 
@@ -2727,6 +2727,8 @@ const g_diffObj = {
     frzJdgY: 0,
     shortcutX: 0,
     shortcutY: 0,
+    speedUpX: 0,
+    speedUpY: 0,
 };
 
 const g_diffInitObj = {
@@ -2736,6 +2738,8 @@ const g_diffInitObj = {
     frzJdgY: 0,
     shortcutX: 0,
     shortcutY: 0,
+    speedUpX: 0,
+    speedUpY: 0,
 };
 
 // キーコンフィグカーソル
@@ -5256,11 +5260,12 @@ const g_lang_lblNameObj = {
         transKeyDesc: `別キーモードではキーコンフィグ、ColorType等は保存されません`,
         colorTypeDesc: `現在のColorTypeの設定では、色変化(Display:Color)は自動的にOFFになります`,
         sdShortcutDesc: `Hid+/Sud+時ショートカット：「pageUp」カバーを上へ / 「pageDown」下へ`,
-        displayPreviewDesc: `判定キャラクタ部分、ショートカット表示はドラッグで移動するとその位置に補正されます`,
+        displayPreviewDesc: `判定キャラクタ、ショートカット、速度途中変更の表示はドラッグで移動するとその位置に補正されます`,
         displayPreviewDesc2: `枠外への移動はショートカットがデフォルトと異なるか、位置が通常と異なる場合のみ有効です`,
         arrowJdgUpdate: `矢印判定の座標を更新`,
         frzJdgUpdate: `フリーズアロー判定の座標を更新`,
         shortcutUpdate: `ショートカット表示の座標を更新`,
+        speedUpdate: `速度変更表示の座標を更新`,
         resultImageDesc: `画像を右クリックしてコピーできます`,
         ringHint: `リングはマウス・タッチで触れます`,
 
@@ -5328,11 +5333,12 @@ const g_lang_lblNameObj = {
         transKeyDesc: `Key config, Color type, etc. aren't saved for alternate keymode`,
         colorTypeDesc: `With the current ColorType setting, color change (Display:Color) will be automatically turned OFF.`,
         sdShortcutDesc: `When "Hidden+" or "Sudden+" select, "pageUp" cover up / "pageDown" cover down`,
-        displayPreviewDesc: `If you drag the judgment character section or shortcut display, it will be adjusted to that position.`,
+        displayPreviewDesc: `The display of judgment characters, shortcuts, and speed changes can be adjusted by dragging them to the desired position.`,
         displayPreviewDesc2: `Moving outside the frame is only effective when the shortcut display position differs from the default.`,
         arrowJdgUpdate: `Update the coordinates (arrow)`,
         frzJdgUpdate: `Update the coordinates (freeze)`,
         shortcutUpdate: `Update the coordinates (shortcut)`,
+        speedUpdate: `Update the coordinates (speedChange)`,
         resultImageDesc: `You can copy the image by right-clicking on it.`,
         ringHint: `Move the mouse (or touch) over the rings`,
 
@@ -5403,7 +5409,8 @@ const g_lang_msgObj = {
         github: `Dancing☆Onigiri (CW Edition)のGitHubページへ移動します。`,
         security: `Dancing☆Onigiri (CW Edition)のサポート情報ページへ移動します。`,
 
-        environment: `以下の設定を初期化します。\n  - Adjustment, Volume, ColorType, Appearance, Opacity, HitPosition, LaneSpread, 判定キャラクタ位置, ショートカット表示位置`,
+        environment: `以下の設定を初期化します。\n  - Adjustment, Volume, ColorType, Appearance, Opacity, HitPosition, LaneSpread, ` +
+            `判定キャラクタ位置, ショートカット表示位置, 速度途中変更表示位置`,
         highscores: `全譜面のハイスコアを初期化します。\n個別に初期化したい場合はSettings画面より行ってください。`,
         customKey: `カスタムキーに関する全ての保存データを消去します。\n下記のKeyDataから個別に消去可能できないときに使用してください。`,
         others: `標準以外に関する保存データを消去します。`,
@@ -5623,7 +5630,9 @@ const g_lang_msgObj = {
         github: `Go to the GitHub page of Dancing Onigiri "CW Edition".`,
         security: `Go to the support information page for Dancing Onigiri "CW Edition".`,
 
-        environment: `Initialize settings below:\n  - Adjustment, Volume, ColorType, Appearance, Opacity, HitPosition, LaneSpread, judgment character positions and shortcut display position.`,
+        environment: `Initialize settings below:\n` +
+            `  - Adjustment, Volume, ColorType, Appearance, Opacity, HitPosition, LaneSpread, ` +
+            `judgment character positions, shortcut display position and speed change display position.`,
         highscores: `Initializes the high score of all charts. \nIf you want to initialize each chart individually, \nplease do so from the Highscore view in the Settings screen.`,
         customKey: `Delete stored data related to all custom keymodes. \nUse this option when you cannot delete individual KeyData from the following KeyData.`,
         others: `Delete non-standard stored data.`,

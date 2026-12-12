@@ -5,7 +5,7 @@
  *
  * Source by tickle
  * Created : 2026/09/13
- * Revised : 2026/12/08 (v54.0.0)
+ * Revised : 2026/12/12 (v54.1.0)
  *
  * https://github.com/cwtickle/danoniplus
  */
@@ -595,7 +595,8 @@ const mainInit = () => {
 		];
 		deleteDiv(divRoot, `lblSpeedChange`);
 		const lblArea = createEmptySprite(divRoot, `lblSpeedChange`, {
-			x: g_workObj.playingX, y: g_sHeight - 60, w: g_sWidth, h: 20, pointerEvents: C_DIS_NONE,
+			x: g_workObj.playingX + g_diffObj.speedUpX, y: g_sHeight - 60 + g_diffObj.speedUpY,
+			w: g_sWidth, h: 20, pointerEvents: C_DIS_NONE,
 		});
 		lblList.forEach((txt, i) => lblArea.appendChild(createDivCss2Label(`lblSpeedChange${i}`, txt, {
 			x: g_sWidth / lblList.length * i, y: 0, w: g_sWidth / lblList.length, h: 20,
@@ -2074,13 +2075,7 @@ const mainInit = () => {
 	 */
 	const updatePauseSpeedBtns = () => {
 		const maxRate = Math.max(1, g_settings.speedChangeMaxRate);
-		const setBtnState = (_id, _disabled) => {
-			const btn = document.getElementById(_id);
-			if (btn !== null) {
-				btn.style.pointerEvents = _disabled ? C_DIS_NONE : C_DIS_AUTO;
-				btn.style.opacity = _disabled ? 0.4 : ``;
-			}
-		};
+		const setBtnState = (_id, _disabled) => setButtonDisabled(document.getElementById(_id), _disabled);
 		setBtnState(`btnPauseSpdDown`, g_workObj.userSpeedRate <= 1);
 		setBtnState(`btnPauseSpdUp`, g_workObj.userSpeedRate >= maxRate - 1e-9);
 	};

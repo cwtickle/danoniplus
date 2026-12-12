@@ -5,7 +5,7 @@
  *
  * Source by tickle
  * Created : 2026/09/13
- * Revised : 2026/12/08 (v54.0.0)
+ * Revised : 2026/12/12 (v54.1.0)
  *
  * https://github.com/cwtickle/danoniplus
  */
@@ -1829,8 +1829,12 @@ const headerConvert = _dosObj => {
 	}
 
 	// オプション利用可否設定
-	g_canDisabledSettings.forEach(option =>
-		obj[`${option}Use`] = setBoolVal(_dosObj[`${option}Use`] ?? g_presetObj.settingUse?.[option], true));
+	g_canDisabledSettings.forEach(option => {
+		obj[`${option}Use`] = setBoolVal(_dosObj[`${option}Use`] ?? g_presetObj.settingUse?.[option], true);
+
+		// サブ設定 (xxxType) の利用可否設定 |playWindowTypeUse=false|
+		obj[`${option}TypeUse`] = setBoolVal(_dosObj[`${option}TypeUse`] ?? g_presetObj.settingUse?.[`${option}Type`], true);
+	});
 
 	// 拡張機能の無効設定
 	if (!setBoolVal(_dosObj.displayWindowUse, true)) {

@@ -43,11 +43,29 @@ jobs:
           # 4. バージョン判定と公開処理
           if [ "$VERSION" == "$LATEST_VERSION" ]; then
             echo "既に公開されている同一バージョンです。処理をスキップします。"
+            echo "result=skipped (npm に同一バージョンが公開済み)" >> "$GITHUB_ENV"
             exit 0
           elif [ "$IS_NEWER" == "$VERSION" ]; then
             echo "最新版より新しいバージョンを検出しました。'latest' タグで公開します。"
             npm publish $PUBLISH_OPTS
+            echo "result=公開 (dist-tag: latest)" >> "$GITHUB_ENV"
           else
             echo "過去バージョンのため 'legacy' タグで公開します。"
             npm publish $PUBLISH_OPTS --tag legacy
+            echo "result=公開 (dist-tag: legacy)" >> "$GITHUB_ENV"
           fi
+
+      - name: Job summary
+        if: always()
+        env:
+          JOB_STATUS: ${{ job.status }}
+        run: |
+          VERSION=$(node -p "require('./package.json').version" 2>/dev/null || echo "不明")
+          LATEST_VERSION=$(npm view danoniplus version 2>/dev/null || echo "不明")
+          {
+            echo "## Publish Package: v${VERSION} (${JOB_STATUS})"
+            echo ""
+            echo "- タグ: \`${GITHUB_REF_NAME}\`"
+            echo "- 結果: ${result:-未実行・失敗}"
+            echo "- npm 上の現在の latest: ${LATEST_VERSION}"
+          } >> "$GITHUB_STEP_SUMMARY"
