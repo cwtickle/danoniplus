@@ -5272,13 +5272,6 @@ const createGeneralSettingEx = (_spriteList, _name, { defaultList = [C_FLG_OFF],
 			createScText(document.getElementById(`lnk${settingLabel}`), settingLabel, {
 				displayName, targetLabel: `lnk${settingLabel}`, x: -13
 			});
-			// 設定項目が既に無効の場合は、作成したショートカットキー表示にも反映する
-			const sc = document.getElementById(`sc${settingLabel}`);
-			const reasons = document.getElementById(`lbl${toCapitalize(_name)}`)?.getAttribute(`data-disabled-by`) ?? ``;
-			if (sc !== null && reasons !== ``) {
-				sc.setAttribute(`data-disabled-by`, reasons);
-				sc.style.display = C_DIS_NONE;
-			}
 		}
 		document.getElementById(`lnk${settingLabel}`).classList.remove(g_cssObj.button_RevON, g_cssObj.button_RevOFF);
 		document.getElementById(`lnk${settingLabel}`).classList.add(
@@ -5300,5 +5293,11 @@ const createGeneralSettingEx = (_spriteList, _name, { defaultList = [C_FLG_OFF],
 		_spriteList[_name].appendChild(createExpandedBtn());
 		setExpandedBtnSiz();
 		createExpandedScView();
+
+		// 設定項目が既に無効の場合 (xxxUse=false など) は、後から作成した拡張ボタンとショートカットキー表示にも
+		// 同じ理由を引き継ぐ。無効の理由が無い場合は何もしない
+		(document.getElementById(`lbl${toCapitalize(_name)}`)?.getAttribute(`data-disabled-by`) ?? ``)
+			.split(` `).filter(reason => reason !== ``)
+			.forEach(reason => setSettingDisabled(_name, true, { reason }));
 	}
 };
