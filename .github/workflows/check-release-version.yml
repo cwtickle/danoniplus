@@ -51,3 +51,7 @@ jobs:
             echo "::error file=SECURITY.md::SECURITY.md の v${MAJOR} 行の Latest Version が v${PKG_VER} になっていません"
             exit 1
           fi
+
+          # 4. SECURITY.md の他メジャー行 (サポート版) の Latest Version が、実在する最新タグと一致しているか
+          #    サポート版は最新版より先にタグを付けるため、R01 の時点でタグが存在する。更新を終了した行 (:x:) は対象外
+          node .github/scripts/sync-security-latest.mjs --skip-major "$MAJOR" --check
