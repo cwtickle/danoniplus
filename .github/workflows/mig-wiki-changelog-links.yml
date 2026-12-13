@@ -1,4 +1,5 @@
 name: R22. Migrate Wiki Changelog Links to Support Branch
+run-name: "R22. Migrate Wiki Changelog Links to Support Branch: ${{ inputs.major_version }} ${{ inputs.dry_run && '[dry-run]' || '[push]' }}"
 
 on:
   workflow_dispatch:
