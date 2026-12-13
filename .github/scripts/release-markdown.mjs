@@ -31,6 +31,7 @@ export function* markdownLines(body, { hideComments = false } = {}) {
         }
         let line = raw;
         let fixIds;
+        const continuesComment = inComment;
         if (hideComments) {
             line = '';
             let rest = raw;
@@ -69,18 +70,21 @@ export function* markdownLines(body, { hideComments = false } = {}) {
                 inComment = true;
             }
         }
-        yield { line, fixIds, outsideFence: true };
+        yield { line, fixIds, outsideFence: true, continuesComment };
     }
 }
 
+/**
+ * HTML コメントを除去する。コードフェンス内の `<!--` は文字として残し、
+ * 複数行コメントは前後の行を連結する (従来の正規表現の形と揃える)。
+ */
 export function stripComments(s) {
-    let prev;
-    let cur = s;
-    do {
-        prev = cur;
-        cur = cur.replace(/<!--[\s\S]*?-->/g, '');
-    } while (cur !== prev);
-    return cur;
+    const out = [];
+    for (const { line, outsideFence, continuesComment } of markdownLines(s, { hideComments: true })) {
+        if (outsideFence && continuesComment && out.length) out[out.length - 1] += line;
+        else out.push(line);
+    }
+    return out.join('\n');
 }
 
 export function splitSections(body, level = 2) {

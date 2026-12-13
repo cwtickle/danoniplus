@@ -141,6 +141,8 @@ function parsePrSpec(spec) {
     for (const tok of spec.split(/[,\s]+/).filter(Boolean)) {
         const m = tok.match(/^#?(\d+)(?::(\d+(?:\+\d+)*))?$/);
         if (!m) fail(`--pr-spec を解釈できません: "${tok}" (例: 2333:2+3,2340)`);
+        const nums = [m[1], ...(m[2] ? m[2].split('+') : [])];
+        if (nums.some((v) => v.replace(/^0+/, '').length > 9)) fail(`--pr-spec の番号は 9 桁までです: "${tok}"`);
         const n = Number(m[1]);
         if (map.has(n)) fail(`--pr-spec に PR #${n} が重複しています`);
         map.set(n, m[2] ? new Set(m[2].split('+').map(Number)) : null);
