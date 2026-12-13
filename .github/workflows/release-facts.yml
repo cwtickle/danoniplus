@@ -5,7 +5,7 @@
 # - 最新版: 再実行したいとき (prs は空欄なら自動検出)
 # update_draft を指定した場合だけ、ドラフトの Release 本文を更新する。
 name: R06. Release facts [manual]
-run-name: "R06. Release facts: ${{ inputs.tag }} ${{ inputs.update_draft && '[ドラフト更新]' || '[確認のみ]' }}"
+run-name: "R06. Release facts: ${{ inputs.tag }} ${{ inputs.update_draft && '[update-draft]' || '[dry-run]' }}"
 
 on:
   workflow_dispatch:
