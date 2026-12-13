@@ -1,6 +1,5 @@
 # .github/workflows/post-release.yml
 name: R03. Post release [auto]
-run-name: "R03. Post release: PR #${{ github.event.pull_request.number }}"
 
 on:
   pull_request:

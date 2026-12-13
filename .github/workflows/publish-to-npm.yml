@@ -1,5 +1,4 @@
 name: R04. Publish Package [auto]
-run-name: "R04. Publish Package: ${{ github.ref_name }}"
 
 on:
   push:
