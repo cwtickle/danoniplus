@@ -1,6 +1,6 @@
 # .github/workflows/prepare-release.yml
 name: R01. Prepare release [manual]
-run-name: "R01. Prepare release [manual]: v${{ inputs.version }} (${{ github.ref_name }}) ${{ inputs.dry_run && '[dry-run]' || '[実行]' }}${{ inputs.prs && format(' (PR {0})', inputs.prs) || '' }} ${{ inputs.summary }}"
+run-name: "R01. Prepare release: v${{ inputs.version }} (${{ github.ref_name }}) ${{ inputs.dry_run && '[dry-run]' || '[実行]' }} ${{ inputs.summary }}"
 
 on:
   workflow_dispatch:

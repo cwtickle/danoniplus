@@ -5,7 +5,7 @@
 # dry_run=true (既定) のときは、更新予定の差分を表示するだけで本文は変更しない。
 # 更新するのは Related Releases の節のみ (Assets・タグには触れない)。
 name: R11. Sync related releases [manual]
-run-name: "R11. Sync related releases [manual]: ${{ inputs.tag }} ${{ inputs.dry_run && '[dry-run]' || '[適用]' }}"
+run-name: "R11. Sync related releases: ${{ inputs.tag }} ${{ inputs.dry_run && '[dry-run]' || '[適用]' }}"
 
 on:
   workflow_dispatch:

@@ -17,7 +17,7 @@
 #   (終了するメジャーの SecurityPolicy 更新・Warning・DeprecatedVersionBugs の節)
 #   ※ メジャーバージョンを上げるリリースは、先に R22 (major_version: 旧メジャー) を実行しておくこと。
 name: R12. Release changelog (wiki) [manual]
-run-name: "R12. Release changelog (wiki) [manual]: ${{ inputs.tag }} ${{ inputs.dry_run && '[dry-run]' || '[push]' }}${{ inputs.end_of_support && ' +終了処理' || '' }}"
+run-name: "R12. Release changelog (wiki): ${{ inputs.tag }} ${{ inputs.dry_run && '[dry-run]' || '[push]' }}${{ inputs.end_of_support && ' +終了処理' || '' }}"
 
 on:
   workflow_dispatch:
