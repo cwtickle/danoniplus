@@ -1,4 +1,5 @@
 name: R21. Migrate Release Notes to Support Branch
+run-name: "R21. Migrate Release Notes to Support Branch: ${{ inputs.major_version }} ${{ inputs.dry_run && '[dry-run]' || '[適用]' }}"
 
 # 手動実行専用。自動トリガーは一切設定しない。
 on:
