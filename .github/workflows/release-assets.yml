@@ -3,6 +3,7 @@
 # タグ作成後に、Assets を生成・検証して「ドラフト」の Release を作る。
 # Release は immutable (公開後は Assets を変更できない) のため、公開は必ず人が行う。
 name: R05. Release assets (draft) [auto/manual]
+run-name: "R05. Release assets (draft) [auto/manual]: ${{ github.event.inputs.tag || github.ref_name }}"
 
 on:
   push:
