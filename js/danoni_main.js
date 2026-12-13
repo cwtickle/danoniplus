@@ -117,7 +117,9 @@ const waitUntilLoaded = () => {
 
 	// ロード直後に定数・初期化ファイル、旧バージョン定義関数を読込
 	// 旧バージョン定義関数はメジャーバージョンが変わった場合にのみ再ロードが掛かるようにする
-	await loadScript2(`${g_rootPath}../js/lib/danoni_localbinary.js`, false);
+	if (g_isFile) {
+		await loadScript2(`${g_rootPath}../js/lib/danoni_localbinary.js`, false);
+	}
 	await loadScript2(`${g_rootPath}../js/lib/dosConverter.js?${g_versionForUrl}`);
 	await loadScript2(`${g_rootPath}../js/lib/title.js?${g_versionForUrl}`);
 	await loadScript2(`${g_rootPath}../js/lib/settings.js?${g_versionForUrl}`);
