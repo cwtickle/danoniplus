@@ -3643,8 +3643,9 @@ const judgeExpiredFrzAtInput = (_j, _eventTime) => {
 	const expiredNo = g_workObj.judgFrzCnt[_j];
 	const expiredName = `frz${_j}_${expiredNo}`;
 	const expiredFrz = g_attrObj[expiredName];
+	// 早押し失敗で judgFrzHitCnt だけ進んだ未判定ヘッドも、枠外なら期限切れにする
+	// (保持中は isMoving、判定済みは judgEndFlg で除外する)
 	if (expiredFrz === undefined || !expiredFrz.isMoving || expiredFrz.judgEndFlg ||
-		g_workObj.judgFrzHitCnt[_j] > expiredNo ||
 		document.getElementById(expiredName) === null) {
 		return false;
 	}
