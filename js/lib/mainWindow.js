@@ -1020,7 +1020,11 @@ const mainInit = () => {
 			if (frz === undefined || !frz.isMoving) {
 				return;
 			}
-			const difFrame = getAttrDifFrame(frz, _cnt);
+			// オートプレイは到達フレーム(_cnt)基準で判定し、音源クロックの先行で
+			// 開始ヒット(_cnt === 0)より先にミスにしない
+			const difFrame = g_stateObj.autoAll === C_FLG_OFF
+				? getAttrDifFrame(frz, _cnt)
+				: toBaseFrame(_cnt);
 			if (difFrame < (-1) * (g_judgObj.frzJ[g_judgPosObj.iknai] + C_JUDG_RANGE_OFFSET)) {
 				judgeIknai(difFrame, _j);
 				g_attrObj[_frzName].judgEndFlg = true;
