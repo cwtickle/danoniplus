@@ -1906,15 +1906,46 @@ const mainInit = () => {
 		resultInit();
 	};
 
+	/**
+	 * 入力処理の機会を作るため、メインスレッドへ一度譲る
+	 * - setTimeout(0) は連鎖時に4msへクランプされるため、
+	 *   scheduler.yield (Chrome/Firefox)、無ければ MessageChannel (Safari) を使う
+	 * - 譲った先の継続は clearTimeout で止められないため、呼び出し側で実行可否を判定する
+	 * @param {function} _run 譲った後に実行する処理
+	 */
+	const yieldToInput = _run => {
+		if (typeof globalThis.scheduler?.yield === `function`) {
+			globalThis.scheduler.yield().then(_run);
+		} else {
+			// onmessageの上書きで二重実行しないよう、譲るたびに生成する
+			const channel = new MessageChannel();
+			channel.port1.onmessage = _run;
+			channel.port2.postMessage(null);
+		}
+	};
+
+	/** タイムライン予約の世代。古いyieldの継続を無効化するために更新する */
+	let timelineSeq = 0;
+
+	/** タイムラインを継続してよいか (一時停止・リトライ・終了・セッション切替を除外) */
+	const isTimelineActive = () =>
+		!isPaused && !g_retryInProgress &&
+		mySessionId === g_timelineSessionId && g_currentPage === `main`;
+
 	const scheduleTimeline = _delay => {
 		const deadline = performance.now() + _delay;
+		const seq = ++timelineSeq;
 		g_timeoutEvtId = g_timerHandler.setTimeout(() => {
 			// 入力が溜まっている場合や処理落ち時は、枠外判定の前に入力を処理する機会を作る
-			const inputPending = navigator.scheduling?.isInputPending?.();
 			const behind = g_getFramePosition() - g_scoreObj.frameNum >= judgFrame(0);
 			if (g_stateObj.autoAll === C_FLG_OFF &&
-				(inputPending || behind || performance.now() - deadline >= 500 / C_JUDG_BASE_FPS)) {
-				g_timeoutEvtId = g_timerHandler.setTimeout(flowTimeline, 0);
+				(behind || performance.now() - deadline >= 500 / C_JUDG_BASE_FPS)) {
+				yieldToInput(() => {
+					// 譲っている間にポーズ・リトライ・終了・再開があった場合は破棄する
+					if (seq === timelineSeq && isTimelineActive()) {
+						flowTimeline();
+					}
+				});
 			} else {
 				flowTimeline();
 			}
