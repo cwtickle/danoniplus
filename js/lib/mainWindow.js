@@ -714,8 +714,12 @@ const mainInit = () => {
 				updateLaneRelease(j, _eventTime);
 				if (!_wasDown && !g_touchLanes.has(j) && !g_judgObj.lockFlgs[j]) {
 					g_judgObj.lockFlgs[j] = true;
-					judgeArrow(j, _eventTime);
-					g_judgObj.lockFlgs[j] = false;
+					try {
+						judgeArrow(j, _eventTime);
+					} finally {
+						// 判定中の例外でロックが残り、以降の入力を無視しないようにする
+						g_judgObj.lockFlgs[j] = false;
+					}
 				}
 			}
 		},
@@ -2806,8 +2810,12 @@ const bindLaneTouch = (_root, _updateLaneRelease) => {
 
 		if (!g_judgObj.lockFlgs[lane]) {
 			g_judgObj.lockFlgs[lane] = true;
-			judgeArrow(lane, evt.timeStamp);
-			g_judgObj.lockFlgs[lane] = false;
+			try {
+				judgeArrow(lane, evt.timeStamp);
+			} finally {
+				// 判定中の例外でロックが残り、以降の入力を無視しないようにする
+				g_judgObj.lockFlgs[lane] = false;
+			}
 		}
 	};
 
