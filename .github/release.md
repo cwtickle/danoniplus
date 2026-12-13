@@ -35,7 +35,7 @@ R11 [→ R21 → R22] → R12 (サポート版 → 最新版) → 英語版 Chan
 
 | 番号 | 名前 | 起動 | 最新版 | サポート版 | 何をするか |
 | :-- | :-- | :-- | :--: | :--: | :-- |
-| R01 | Prepare release<br>(`prepare-release.yml`) | **[manual]** | ○ | ○ | バージョンを更新する。最新版は develop へコミットしてリリース PR を作成 (SECURITY.md は自メジャー行に加え、他メジャー行 (サポート版) の Latest Version も実在する最新タグへ同期する)。サポート版は support/vXX へコミットし、そのままタグを付ける (SECURITY.md は更新しない。`prs` を指定すると、Release Notes に取り込む PR をコミットメッセージに残す) |
+| R01 | Prepare release<br>(`prepare-release.yml`) | **[manual]** | ○ | ○ | バージョンを更新する。最新版は develop へコミットしてリリース PR を作成 (SECURITY.md は自メジャー行に加え、他メジャー行 (サポート版) の Latest Version も実在する最新タグへ同期する)。サポート版は support/vXX へコミットし、そのままタグを付ける (SECURITY.md は更新しない。`prs` を指定すると、Release Notes に取り込む PR をコミットメッセージに残す)。`dry_run` が true (既定) の間は、コミット・タグ・push・リリース PR の作成はせず、変更内容を要約に出すだけ) |
 | R02 | Check release version<br>(`check-release-version.yml`) | **[auto]** リリース PR の作成・更新時 | ○ | − | package.json / danoni_main.js / SECURITY.md のバージョン整合を検査する (SECURITY.md は、他メジャー行の Latest Version がサポート版の最新タグと一致しているかも検査) |
 | R03 | Post release<br>(`post-release.yml`) | **[auto]** リリース PR のマージ時 | ○ | − | develop へ逆マージし、master にタグを付ける |
 | R04 | Publish Package<br>(`publish-to-npm.yml`) | **[auto]** タグ作成時 | ○ | ○ | npm へ公開する (過去バージョンは `legacy` タグ) |
@@ -58,7 +58,7 @@ R02・R03 はリリース PR を経由する最新版だけで動きます。サ
 
 | 段階 | サポート版 (support/vXX) | 最新版 (develop → master) |
 | :-- | :-- | :-- |
-| 1. バージョン更新 | R01 を **support/vXX** を選んで実行 (コミット+タグまで自動) | R01 を **develop** を選んで実行 (リリース PR を作成) |
+| 1. バージョン更新 | R01 を **support/vXX** を選んで実行 (まず `dry_run` で確認 → false で再実行すると、コミット+タグまで自動) | R01 を **develop** を選んで実行 (まず `dry_run` で確認 → false で再実行すると、リリース PR を作成) |
 | 2. 検査・タグ付け | − | R02 が PR を検査。PR をマージすると R03 がタグを付ける |
 | 3. 自動で動くもの | タグ作成で R04 (npm) と R05 (ドラフト Release) | タグ作成で R04 (npm) と R05 (ドラフト Release + Release Notes 本文) |
 | 4. Release Notes | R01 の `prs` 指定で R05 が自動作成 → 本文を確認・修正 (`prs` 省略時・やり直し時は R06 を `update_draft` を true で実行) | 本文を確認・修正 (やり直したいときだけ R06) |
@@ -93,7 +93,9 @@ R02・R03 はリリース PR を経由する最新版だけで動きます。サ
 1. **R01** を「Use workflow from: `support/vXX`」で実行する。
    - `version`: 例 `52.7.2` / `summary`: 更新内容 / `prs`: 取り込む PR と項目 (`PR番号:項目番号+項目番号` をカンマ区切り。例: `2333:2`、複数なら `2333:2,2340`)。
    - サポート版の PR 番号は develop 側と同じ番号を指定する。
-   - コミットとタグ (`v52.7.2`) の作成まで自動で行われる。`prs` はリリースコミットのメッセージに `Release-PRs:` として残り、R05 が読み取る。
+   - `dry_run` は既定で true。最初は true のまま実行し、要約の「Prepare release プレビュー」で差分・コミットメッセージ・`prs` の確認結果 (PR の実在・マージ済みか・項目の有無) を確認する。
+   - 問題なければ `dry_run` を false にして同じ入力で再実行する。
+   - false のときは、コミットとタグ (`v52.7.2`) の作成まで自動で行われる。`prs` はリリースコミットのメッセージに `Release-PRs:` として残り、R05 が読み取る。
 2. **自動**: R04 が npm へ公開し、R05 が Assets を検証してドラフト Release を作る。
    - `prs` を指定していれば、Release Notes 本文も自動で書き込まれる。
    - `prs` を省略した場合は、本文は空 (`[DRAFT]` の文言のまま) になる。
@@ -106,7 +108,8 @@ R02・R03 はリリース PR を経由する最新版だけで動きます。サ
 
 1. **R01** を「Use workflow from: `develop`」で実行する。
    - `version`: 例 `53.4.0` / `summary`: 更新内容。
-   - develop へコミットし、master 宛てのリリース PR を作る。
+   - `dry_run` は既定で true。最初は true のまま実行し、要約の「Prepare release プレビュー」で差分とリリース PR に載る PR 番号を確認する。
+   - 問題なければ `dry_run` を false にして再実行する。develop へコミットし、master 宛てのリリース PR を作る。
 2. **自動**: R02 が PR のバージョン整合を検査する。失敗したら指摘どおりに直して PR を更新する。
    - SECURITY.md の他メジャー行 (サポート版) の Latest Version が最新タグと一致しないと指摘されたときは、R01 を同じバージョンで再実行する (最新版のサポート版タグを後から作った場合など)。
 3. リリース PR をマージする。

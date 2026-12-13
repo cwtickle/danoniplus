@@ -14,6 +14,11 @@ on:
         description: '[サポート版のみ] Release Notes に取り込む PR と項目 ("PR番号:項目番号+項目番号" をカンマ区切り。例: 2333:2,2340)。空欄なら本文は空のまま (R06 で作成)'
         required: false
         default: ''
+      dry_run:
+        description: 'true の場合は内容の確認のみ (コミット・タグ・push・リリース PR の作成はしない)。確認後に false で再実行'
+        required: true
+        type: boolean
+        default: true
 
 permissions:
   contents: write
@@ -151,8 +156,106 @@ jobs:
             node .github/scripts/bump-version.mjs "$VERSION" --base origin/master
           fi
 
+      # dry_run のときは、実際に行う内容を要約に出すだけで、コミット・タグ・push・PR 作成はしない
+      - name: Preview (dry_run)
+        if: ${{ inputs.dry_run == true }}
+        env:
+          GH_TOKEN: ${{ steps.app_token.outputs.token }}
+          VERSION: ${{ inputs.version }}
+          SUMMARY: ${{ inputs.summary }}
+          PRS: ${{ inputs.prs }}
+          IS_SUPPORT: ${{ steps.kind.outputs.support }}
+        run: |
+          set -euo pipefail
+          DIFF_FILE=$(mktemp)
+          git diff --no-color > "$DIFF_FILE"
+          {
+            echo "## Prepare release プレビュー: v${VERSION} (dry_run)"
+            echo ""
+            echo "- コミットメッセージ: \`[ver${VERSION}] ${SUMMARY}\`"
+            if [ "$IS_SUPPORT" = "true" ]; then
+              echo "- 反映先: \`${GITHUB_REF_NAME}\` へコミットし、タグ \`v${VERSION}\` を作成 (push すると R04 の npm 公開と R05 のドラフト作成が動きます)"
+              echo "- Release-PRs トレーラー: ${PRS:-なし (Release Notes 本文には R06 が必要です)}"
+            else
+              echo "- 反映先: \`develop\` へコミットし、master 宛てのリリース PR を作成または更新"
+            fi
+            echo ""
+            echo "### 変更されるファイル"
+            echo '```'
+            git diff --stat
+            echo '```'
+            echo ""
+            echo "### 差分"
+            echo '```diff'
+            head -c 20000 "$DIFF_FILE"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ ! -s "$DIFF_FILE" ]; then
+            echo "::warning::変更がありません。実行するとコミット対象なしで失敗します"
+          fi
+
+          if [ "$IS_SUPPORT" = "true" ]; then
+            # 指定した PR と項目が実在するかを確認する (警告のみ。実際の取り込みは R05 / R06 が行う)
+            if [ -n "$PRS" ]; then
+              {
+                echo ""
+                echo "### 取り込む PR の確認"
+                echo "| PR | 項目 | 結果 |"
+                echo "|---|---|---|"
+              } >> "$GITHUB_STEP_SUMMARY"
+              IFS=',' read -ra SPECS <<< "$PRS"
+              for spec in "${SPECS[@]}"; do
+                num=${spec%%:*}
+                items=""
+                if [ "$spec" != "$num" ]; then items=${spec#*:}; fi
+                if ! json=$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${num}" 2>/dev/null); then
+                  echo "::warning::PR #${num} が見つかりません"
+                  echo "| #${num} | ${items:-全項目} | ⚠️ PR が見つかりません |" >> "$GITHUB_STEP_SUMMARY"
+                  continue
+                fi
+                title=$(jq -r '.title' <<< "$json")
+                body=$(jq -r '.body // ""' <<< "$json" | tr -d '\r')
+                result="${title//|/\\|}"
+                if [ "$(jq -r '.merged_at // empty' <<< "$json")" = "" ]; then
+                  echo "::warning::PR #${num} はマージされていません"
+                  result="⚠️ 未マージ: ${result}"
+                fi
+                if [ -n "$items" ]; then
+                  IFS='+' read -ra NUMS <<< "$items"
+                  for n in "${NUMS[@]}"; do
+                    if ! grep -qE "^ {0,3}###[[:space:]]+${n}\." <<< "$body"; then
+                      echo "::warning::PR #${num} の本文に項目 ${n} (### ${n}.) が見つかりません"
+                      result="${result} / ⚠️ 項目 ${n} なし"
+                    fi
+                  done
+                fi
+                echo "| #${num} | ${items:-全項目} | ${result} |" >> "$GITHUB_STEP_SUMMARY"
+              done
+            fi
+          else
+            # リリース PR の本文に載る PR (R01 の実行時と同じ抽出)
+            NUMS=$(git log origin/master..HEAD --merges --format=%s%n%b \
+              | grep -oE 'Merge pull request #[0-9]+' | grep -oE '[0-9]+' | sort -un || true)
+            EXISTING=$(gh pr list --base master --head develop --state open --json url --jq '.[0].url // empty')
+            {
+              echo ""
+              echo "### リリース PR"
+              if [ -n "$EXISTING" ]; then
+                echo "- 既存の PR があるため、タイトルと本文を更新します: ${EXISTING}"
+              else
+                echo "- 新しい PR を作成します (base: master / head: develop)"
+              fi
+              echo "- 本文に載る PR:"
+              if [ -n "$NUMS" ]; then
+                while read -r n; do echo "  - #${n}"; done <<< "$NUMS"
+              else
+                echo "  - (なし)"
+              fi
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
       - name: Commit, push and tag (support)
-        if: steps.kind.outputs.support == 'true'
+        if: ${{ steps.kind.outputs.support == 'true' && inputs.dry_run == false }}
         env:
           VERSION: ${{ inputs.version }}
           SUMMARY: ${{ inputs.summary }}
@@ -172,7 +275,7 @@ jobs:
           git push --atomic origin "HEAD:refs/heads/${GITHUB_REF_NAME}" "refs/tags/v${VERSION}"
 
       - name: Commit & push to develop and create PR to master
-        if: steps.kind.outputs.support != 'true'
+        if: ${{ steps.kind.outputs.support != 'true' && inputs.dry_run == false }}
         env:
           GH_TOKEN: ${{ steps.app_token.outputs.token }}
           VERSION: ${{ inputs.version }}
@@ -230,14 +333,18 @@ jobs:
           SUMMARY: ${{ inputs.summary }}
           PRS: ${{ inputs.prs }}
           IS_SUPPORT: ${{ steps.kind.outputs.support }}
+          DRY_RUN: ${{ inputs.dry_run }}
           JOB_STATUS: ${{ job.status }}
         run: |
           {
-            echo "## Prepare release: v${VERSION} (${JOB_STATUS})"
+            echo "## Prepare release: v${VERSION} (${JOB_STATUS}$([ "$DRY_RUN" = "true" ] && echo ', dry_run' || true))"
             echo ""
             echo "- 実行ブランチ: \`${GITHUB_REF_NAME}\` ($([ "$IS_SUPPORT" = "true" ] && echo 'サポート版' || echo '最新版'))"
             echo "- 更新内容: ${SUMMARY}"
-            if [ "$JOB_STATUS" = "success" ]; then
+            if [ "$DRY_RUN" = "true" ]; then
+              echo "- dry_run のため、コミット・タグ・push・リリース PR の作成はしていません"
+              echo "- 内容は「Prepare release プレビュー」を確認し、問題なければ dry_run を false にして再実行してください"
+            elif [ "$JOB_STATUS" = "success" ]; then
               echo "- コミット: \`$(git log -1 --format='%h %s')\`"
               if [ "$IS_SUPPORT" = "true" ]; then
                 echo "- タグ: \`v${VERSION}\` を作成・push 済み (R04 / R05 が続けて動きます)"
