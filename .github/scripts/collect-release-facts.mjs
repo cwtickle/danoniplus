@@ -36,7 +36,7 @@
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { markdownLines } from './release-markdown.mjs';
+import { detailItems, markdownLines, splitSections, stripComments } from './release-markdown.mjs';
 import { changedZipGroups, SINGLE_RULES, TAG_RE } from './release-config.mjs';
 
 const DL_BASE = 'https://dl-danoniplus.qu7-52m.workers.dev/danoniplus';
@@ -273,29 +273,7 @@ function collectPrs(o) {
 }
 
 // ---------------------------------------------------------------- PR 本文の解析
-function stripComments(s) {
-    let prev;
-    let cur = s;
-    do {
-        prev = cur;
-        cur = cur.replace(/<!--[\s\S]*?-->/g, '');
-    } while (cur !== prev);
-    return cur;
-}
-
-function splitSections(body, level = 2) {
-    const heading = new RegExp(`^ {0,3}#{${level}}[ \t]+(.*)$`);
-    const sections = [];
-    let current;
-    for (const { line, outsideFence } of markdownLines(body)) {
-        const match = outsideFence && line.match(heading);
-        if (match) {
-            current = { title: match[1].trim(), lines: [] };
-            sections.push(current);
-        } else current?.lines.push(line);
-    }
-    return sections.map(({ title, lines }) => ({ title, content: lines.join('\n') }));
-}
+// stripComments / splitSections / detailItems は release-markdown.mjs (R01 の dry_run の確認と共通)
 
 const findSection = (sections, re) => sections.find((s) => re.test(s.title))?.content.trim() ?? '';
 
@@ -331,16 +309,10 @@ function extractFixMeta(body) {
 
 function parseItems(pr, only = null) {
     const sections = splitSections(stripComments(pr.body));
-    const details = findSection(sections, /変更内容|Details of Changes/i);
     const items = [];
     const fixCandidates = [];
     const seen = new Set();
-    let ordinal = 0;
-    for (const { title: rawHeading, content } of splitSections(details, 3)) {
-        const headingText = rawHeading.replace(/^\d+\.[ \t]*/, '').trim();
-        if (!headingText) continue; // 未記入のテンプレート項目
-        ordinal++;
-        const num = Number(rawHeading.match(/^(\d+)\./)?.[1] ?? ordinal);
+    for (const { num, rawHeading, headingText, content } of detailItems(pr.body)) {
         if (seen.has(num)) fail(`PR #${pr.number}: 項目番号 ${num} が重複しています`);
         seen.add(num);
         const m = headingText.match(TYPE_RE);

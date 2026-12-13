@@ -72,3 +72,48 @@ export function* markdownLines(body, { hideComments = false } = {}) {
         yield { line, fixIds, outsideFence: true };
     }
 }
+
+export function stripComments(s) {
+    let prev;
+    let cur = s;
+    do {
+        prev = cur;
+        cur = cur.replace(/<!--[\s\S]*?-->/g, '');
+    } while (cur !== prev);
+    return cur;
+}
+
+export function splitSections(body, level = 2) {
+    const heading = new RegExp(`^ {0,3}#{${level}}[ \t]+(.*)$`);
+    const sections = [];
+    let current;
+    for (const { line, outsideFence } of markdownLines(body)) {
+        const match = outsideFence && line.match(heading);
+        if (match) {
+            current = { title: match[1].trim(), lines: [] };
+            sections.push(current);
+        } else current?.lines.push(line);
+    }
+    return sections.map(({ title, lines }) => ({ title, content: lines.join('\n') }));
+}
+
+/**
+ * PR 本文の「変更内容」節にある「### N.」見出しを項目として取り出す。
+ * コードフェンス・HTML コメント内の見出しや、他の節の見出しは対象外。未記入の見出しは飛ばす。
+ * 項目番号 (num) は見出しの番号を Number() で数値化したもの (番号が無ければ出現順)。
+ * collect-release-facts.mjs の項目の選択と、R01 の dry_run の確認で共通に使う。
+ */
+export function detailItems(body) {
+    const details = splitSections(stripComments(body ?? ''))
+        .find(({ title }) => /変更内容|Details of Changes/i.test(title))?.content.trim() ?? '';
+    const items = [];
+    let ordinal = 0;
+    for (const { title: rawHeading, content } of splitSections(details, 3)) {
+        const headingText = rawHeading.replace(/^\d+\.[ \t]*/, '').trim();
+        if (!headingText) continue; // 未記入のテンプレート項目
+        ordinal++;
+        const num = Number(rawHeading.match(/^(\d+)\./)?.[1] ?? ordinal);
+        items.push({ num, rawHeading, headingText, content });
+    }
+    return items;
+}
