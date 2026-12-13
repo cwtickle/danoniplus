@@ -31,6 +31,7 @@ export function* markdownLines(body, { hideComments = false } = {}) {
         }
         let line = raw;
         let fixIds;
+        const continuesComment = inComment;
         if (hideComments) {
             line = '';
             let rest = raw;
@@ -69,6 +70,54 @@ export function* markdownLines(body, { hideComments = false } = {}) {
                 inComment = true;
             }
         }
-        yield { line, fixIds, outsideFence: true };
+        yield { line, fixIds, outsideFence: true, continuesComment };
     }
+}
+
+/**
+ * HTML コメントを除去する。コードフェンス内の `<!--` は文字として残し、
+ * 複数行コメントは前後の行を連結する (従来の正規表現の形と揃える)。
+ */
+export function stripComments(s) {
+    const out = [];
+    for (const { line, outsideFence, continuesComment } of markdownLines(s, { hideComments: true })) {
+        if (outsideFence && continuesComment && out.length) out[out.length - 1] += line;
+        else out.push(line);
+    }
+    return out.join('\n');
+}
+
+export function splitSections(body, level = 2) {
+    const heading = new RegExp(`^ {0,3}#{${level}}[ \t]+(.*)$`);
+    const sections = [];
+    let current;
+    for (const { line, outsideFence } of markdownLines(body)) {
+        const match = outsideFence && line.match(heading);
+        if (match) {
+            current = { title: match[1].trim(), lines: [] };
+            sections.push(current);
+        } else current?.lines.push(line);
+    }
+    return sections.map(({ title, lines }) => ({ title, content: lines.join('\n') }));
+}
+
+/**
+ * PR 本文の「変更内容」節にある「### N.」見出しを項目として取り出す。
+ * コードフェンス・HTML コメント内の見出しや、他の節の見出しは対象外。未記入の見出しは飛ばす。
+ * 項目番号 (num) は見出しの番号を Number() で数値化したもの (番号が無ければ出現順)。
+ * collect-release-facts.mjs の項目の選択と、R01 の dry_run の確認で共通に使う。
+ */
+export function detailItems(body) {
+    const details = splitSections(stripComments(body ?? ''))
+        .find(({ title }) => /変更内容|Details of Changes/i.test(title))?.content.trim() ?? '';
+    const items = [];
+    let ordinal = 0;
+    for (const { title: rawHeading, content } of splitSections(details, 3)) {
+        const headingText = rawHeading.replace(/^\d+\.[ \t]*/, '').trim();
+        if (!headingText) continue; // 未記入のテンプレート項目
+        ordinal++;
+        const num = Number(rawHeading.match(/^(\d+)\./)?.[1] ?? ordinal);
+        items.push({ num, rawHeading, headingText, content });
+    }
+    return items;
 }
