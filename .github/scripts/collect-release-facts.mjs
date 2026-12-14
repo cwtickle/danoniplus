@@ -36,7 +36,7 @@
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { markdownLines } from './release-markdown.mjs';
+import { detailItems, markdownLines, splitSections, stripComments } from './release-markdown.mjs';
 import { changedZipGroups, SINGLE_RULES, TAG_RE } from './release-config.mjs';
 
 const DL_BASE = 'https://dl-danoniplus.qu7-52m.workers.dev/danoniplus';
@@ -141,6 +141,8 @@ function parsePrSpec(spec) {
     for (const tok of spec.split(/[,\s]+/).filter(Boolean)) {
         const m = tok.match(/^#?(\d+)(?::(\d+(?:\+\d+)*))?$/);
         if (!m) fail(`--pr-spec を解釈できません: "${tok}" (例: 2333:2+3,2340)`);
+        const nums = [m[1], ...(m[2] ? m[2].split('+') : [])];
+        if (nums.some((v) => v.replace(/^0+/, '').length > 9)) fail(`--pr-spec の番号は 9 桁までです: "${tok}"`);
         const n = Number(m[1]);
         if (map.has(n)) fail(`--pr-spec に PR #${n} が重複しています`);
         map.set(n, m[2] ? new Set(m[2].split('+').map(Number)) : null);
@@ -188,18 +190,34 @@ function prSpecFromBody(body) {
         .join(',');
 }
 
+/** @returns {{ n: number, soft: boolean }[]} soft: 件名の (#N) から推測した番号 (Issue 番号の可能性がある) */
 function detectPrNumbers(o) {
-    if (o.prSpec) return [...parsePrSpec(o.prSpec).keys()];
-    if (o.prNumbers) return o.prNumbers.split(',').map((s) => Number(s.trim())).filter(Boolean);
+    if (o.prSpec) return [...parsePrSpec(o.prSpec).keys()].map((n) => ({ n, soft: false }));
+    if (o.prNumbers) return o.prNumbers.split(',').map((s) => Number(s.trim())).filter(Boolean).map((n) => ({ n, soft: false }));
     const log = git(['log', '--format=%s%x00', `${o.base}..${o.tag}`]);
-    const nums = new Set();
+    const strict = new Set();
+    const soft = new Set();
     for (const subject of log.split('\0').map((s) => s.trim()).filter(Boolean)) {
         const m1 = subject.match(/^Merge pull request #(\d+)/);
         const m2 = subject.match(/\(#(\d+)\)\s*$/);
-        if (m1) nums.add(Number(m1[1]));
-        else if (m2) nums.add(Number(m2[1]));
+        if (m1) strict.add(Number(m1[1]));
+        else if (m2) soft.add(Number(m2[1]));
     }
-    return [...nums];
+    return [
+        ...[...strict].map((n) => ({ n, soft: false })),
+        // (#N) は Issue 番号のこともあるため、PR と確認できたものだけ採用する
+        ...[...soft].filter((n) => !strict.has(n)).map((n) => ({ n, soft: true })),
+    ];
+}
+
+/** 件名の (#N) が Issue 番号か (API で Issue と確認できたときだけ true) */
+function isIssueNumber(o, n) {
+    if (o.prsDir) return false;
+    try {
+        return !JSON.parse(gh(['api', `repos/${o.repo}/issues/${n}`])).pull_request;
+    } catch {
+        return false; // 判定できない場合は従来どおり PR として扱う (取得失敗で止まる)
+    }
 }
 
 function fetchPr(o, n) {
@@ -229,7 +247,15 @@ function normalizePr(raw, repo) {
 }
 
 function collectPrs(o) {
-    const found = detectPrNumbers(o).map((n) => normalizePr(fetchPr(o, n), o.repo));
+    const found = detectPrNumbers(o)
+        .filter(({ n, soft }) => {
+            if (soft && isIssueNumber(o, n)) {
+                console.error(`::notice::#${n} は Issue のため PR 検出から除外しました`);
+                return false;
+            }
+            return true;
+        })
+        .map(({ n }) => normalizePr(fetchPr(o, n), o.repo));
     const all = new Map(found.map((p) => [p.number, p]));
     const releasePrs = found.filter((p) => /^\[ver\d/i.test(p.title));
 
@@ -249,29 +275,7 @@ function collectPrs(o) {
 }
 
 // ---------------------------------------------------------------- PR 本文の解析
-function stripComments(s) {
-    let prev;
-    let cur = s;
-    do {
-        prev = cur;
-        cur = cur.replace(/<!--[\s\S]*?-->/g, '');
-    } while (cur !== prev);
-    return cur;
-}
-
-function splitSections(body, level = 2) {
-    const heading = new RegExp(`^ {0,3}#{${level}}[ \t]+(.*)$`);
-    const sections = [];
-    let current;
-    for (const { line, outsideFence } of markdownLines(body)) {
-        const match = outsideFence && line.match(heading);
-        if (match) {
-            current = { title: match[1].trim(), lines: [] };
-            sections.push(current);
-        } else current?.lines.push(line);
-    }
-    return sections.map(({ title, lines }) => ({ title, content: lines.join('\n') }));
-}
+// stripComments / splitSections / detailItems は release-markdown.mjs (R01 の dry_run の確認と共通)
 
 const findSection = (sections, re) => sections.find((s) => re.test(s.title))?.content.trim() ?? '';
 
@@ -307,16 +311,10 @@ function extractFixMeta(body) {
 
 function parseItems(pr, only = null) {
     const sections = splitSections(stripComments(pr.body));
-    const details = findSection(sections, /変更内容|Details of Changes/i);
     const items = [];
     const fixCandidates = [];
     const seen = new Set();
-    let ordinal = 0;
-    for (const { title: rawHeading, content } of splitSections(details, 3)) {
-        const headingText = rawHeading.replace(/^\d+\.[ \t]*/, '').trim();
-        if (!headingText) continue; // 未記入のテンプレート項目
-        ordinal++;
-        const num = Number(rawHeading.match(/^(\d+)\./)?.[1] ?? ordinal);
+    for (const { num, rawHeading, headingText, content } of detailItems(pr.body)) {
         if (seen.has(num)) fail(`PR #${pr.number}: 項目番号 ${num} が重複しています`);
         seen.add(num);
         const m = headingText.match(TYPE_RE);

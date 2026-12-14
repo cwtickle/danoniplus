@@ -9,6 +9,7 @@
 #
 # dry_run=true (既定) のときは差分を要約に出すだけで、push しない。
 name: R31. Add deprecated version bug (wiki) [manual]
+run-name: "R31. Add deprecated version bug (wiki): origin ${{ inputs.origin }} / fix ${{ inputs.fix }} ${{ inputs.dry_run && '[dry-run]' || '[push]' }}"
 
 on:
   workflow_dispatch:

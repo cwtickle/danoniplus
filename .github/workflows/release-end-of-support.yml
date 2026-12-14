@@ -22,6 +22,7 @@
 #
 # dry_run=true (既定) のときは差分を要約に出すだけで、push も Release の更新もしない。
 name: R23. End of support (security policy / warnings / deprecated bugs) [manual]
+run-name: "R23. End of support: ${{ inputs.tag }} ${{ inputs.dry_run && '[dry-run]' || '[push]' }}"
 
 on:
   workflow_dispatch:
