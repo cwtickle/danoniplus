@@ -62,7 +62,7 @@ const clickUntil = async (api, id, cond, max = 10) => {
 
 /** タイトル周辺: 疑似フルスクリーン・データ管理・前提条件 */
 const tourTitleSide = async (api, { keepFullscreen = false } = {}) => {
-	await api.waitPage('title');
+	await api.require('title');
 	await api.suppressGuides();
 	if (await api.click('btnFullscreen', 500)) {
 		await api.sleep(200);
@@ -77,14 +77,14 @@ const tourTitleSide = async (api, { keepFullscreen = false } = {}) => {
 	await api.click('btnComment', 300);
 	await api.click('btnComment', 300);
 	if (await api.click('btnReset', 1000)) {
-		await api.waitPage('dataMgt', 3000);
+		await api.require('dataMgt', 3000);
 		await api.click('btnEnvironment', 300);
 		await api.click('btnHighscores', 300);
 		await api.click('btnCustomKey', 300);
 		await api.click('btnOthers', 300);
 		await api.clickAll('#keyListSprite [id^=btn]', { gap: 40 });
 		await api.click('btnPrecond', 500);
-		await api.waitPage('precondition', 3000);
+		await api.require('precondition', 3000);
 		await api.click('btnPrecondNext', 300);
 		await api.clickAll('[id^=btnPrecond]:not(#btnPrecondView):not(#btnPrecondNext)', { gap: 40 });
 		for (let i = 0; i < 3 && (await api.cur()) !== 'title'; i++) {
@@ -95,27 +95,30 @@ const tourTitleSide = async (api, { keepFullscreen = false } = {}) => {
 };
 
 /** 難易度セレクター(difSelectorUse=true のとき) */
-const tourDifSelector = async api => {
+const tourDifSelector = async (api, expected = false) => {
 	await api.click('lnkDifficulty', 300);   // difSelectorUse=true のとき、このボタンで譜面セレクターが開く
 	await api.sleep(200);
 	if (await api.has('difList')) {
-		await api.click('difRandom', 200);
-		await api.click('btnDifU', 200);
-		await api.click('btnDifD', 200);
+		// 絞り込み・前後ボタンは、セレクターを開いたまま操作できる
 		await api.click('keyFilter', 200);
 		await api.clickAll('#difFilter [id^=keyFilter]', { gap: 80 });
 		await api.click('keyFilter', 200);
-		await api.eval(() => document.querySelector('#difList [id^=dif]')?.click());
+		await api.click('btnDifU', 200);
+		await api.click('btnDifD', 200);
+		// ランダム選択は nextDifficulty → resetDifWindow を呼び、セレクター(difList/difCover/btnDifU/btnDifD)を閉じるため最後に行う
+		await api.click('difRandom', 200);
 		await api.sleep(200);
-		// 画面を設定画面に戻す(状態は保持される)
-		await api.eval(() => { if (g_currentPage === 'difSelector') optionInit(); });
-		await api.sleep(200);
+	} else if (expected) {
+		api.fails.push('譜面セレクター(difList)が開きませんでした');
 	}
+	// 念のため、セレクターが残っていれば設定画面に戻す(状態は保持される)
+	await api.eval(() => { if (g_currentPage === 'difSelector') optionInit(); });
+	await api.sleep(200);
 };
 
 /** 設定画面(option)の巡回 */
 const tourOption = async (api, opt = {}) => {
-	await api.waitPage('option');
+	if (!(await api.require('option'))) return;
 	await openGuide(api);
 	if (await api.click('btnGraph', 800)) {
 		for (const id of ['lnkSpeedG', 'lnkDensityG', 'lnkToolDifG', 'lnkHighScoreG', 'lnkMiniMapG', 'lnkMiniMapRev', 'lnkSpeedTarget', 'btnSpdCursorL', 'btnSpdCursorR']) {
@@ -125,7 +128,7 @@ const tourOption = async (api, opt = {}) => {
 		await api.click('lnkSpeedG', 300);
 		await api.click('btnGraph', 500);
 	}
-	await tourDifSelector(api);
+	await tourDifSelector(api, opt.difSelector);
 	await api.click('btnSettingSummary', 300);
 	await api.click('btnSettingSummary', 300);
 	await api.click('btnKeymodeHelp', 300);
@@ -143,7 +146,7 @@ const tourOption = async (api, opt = {}) => {
 
 /** Display画面 */
 const tourDisplay = async (api, opt = {}) => {
-	if (!(await api.waitPage('settingsDisplay', 4000))) return;
+	if (!(await api.require('settingsDisplay', 4000))) return;
 	if (!opt.skipHelps) {
 		await openGuide(api);
 		await tourHelps(api);
@@ -152,27 +155,27 @@ const tourDisplay = async (api, opt = {}) => {
 	// 1) 全項目OFF → プレビューに(*A)無効化ボックスを出す
 	await api.clickAll(toggles, { gap: 50 });
 	if (await api.click('btnDisplayPreview', 800)) {
-		await api.waitPage('displayPreview', 2000);
+		await api.require('displayPreview', 2000);
 		await api.sleep(400);
 		await api.click('btnDisplayReset', 300);
 		await api.click('btnDisplayPreview2', 500);
-		await api.waitPage('settingsDisplay', 2000);
+		await api.require('settingsDisplay', 2000);
 	}
 	// 2) 全項目ONへ戻して再度プレビュー((*B)有効時の表示)
 	await api.clickAll(toggles, { gap: 50 });
 	if (opt.appearance) await clickUntil(api, 'lnkAppearanceR', `g_stateObj.appearance === 'Hid&Sud+'`, 8);
 	for (const id of ['lnkRingSpeedR', 'lnkRingGuideR', 'lnkHitPositionR', 'lnkOpacityR']) await api.click(id, 150);
 	if (await api.click('btnDisplayPreview', 800)) {
-		await api.waitPage('displayPreview', 2000);
+		await api.require('displayPreview', 2000);
 		await api.sleep(400);
 		await api.click('btnDisplayPreview2', 500);
-		await api.waitPage('settingsDisplay', 2000);
+		await api.require('settingsDisplay', 2000);
 	}
 };
 
 /** 拡張設定画面 */
 const tourExSetting = async (api, opt = {}) => {
-	if (!(await api.waitPage('exSetting', 4000))) return;
+	if (!(await api.require('exSetting', 4000))) return;
 	await tourHelps(api);
 	if (opt.frzReturn) await api.click('lnkFrzReturnR', 300);
 	// Appearance=Hid&Sud+ と組み合わせると、フィルターバー(_HS)が追加される
@@ -181,7 +184,7 @@ const tourExSetting = async (api, opt = {}) => {
 
 /** キーコンフィグ画面 */
 const tourKeyConfig = async api => {
-	if (!(await api.waitPage('keyConfig', 4000))) return;
+	if (!(await api.require('keyConfig', 4000))) return;
 	await openGuide(api);
 	await api.click('btnKbPreview', 800);
 	await api.sleep(300);
@@ -202,7 +205,7 @@ const tourPlayAndResult = async (api, { pause = true, mash = 0, resultWait = 900
 	for (let i = 0; i < 10 && !(await api.waitPage('main', 1500)); i++) {
 		await api.click('btnPlay', 200);
 	}
-	if (!(await api.waitPage('main', 30000))) return;
+	if (!(await api.require('main', 30000))) return;
 	await api.sleep(600);
 	if (pause) {
 		await api.press('Pause', 19);
@@ -213,7 +216,7 @@ const tourPlayAndResult = async (api, { pause = true, mash = 0, resultWait = 900
 		if (await api.has('lblPauseMark')) await api.press('Pause', 19);
 	}
 	if (mash) await api.mash(mash);
-	if (!(await api.waitPage('result', resultWait))) return;
+	if (!(await api.require('result', resultWait))) return;
 	await api.sleep(1800);
 	await api.click('btnGaugeTransition', 400);
 	await api.click('btnGaugeTrR', 200);
@@ -225,9 +228,9 @@ const tourPlayAndResult = async (api, { pause = true, mash = 0, resultWait = 900
 const tourHighScoreRevisit = async api => {
 	if ((await api.cur()) !== 'result') return;
 	await api.click('btnBack', 800);
-	await api.waitPage('title', 5000);
+	await api.require('title', 5000);
 	await api.click('btnStart', 2000);
-	if (await api.waitPage('option', 5000)) {
+	if (await api.require('option', 5000)) {
 		if (await api.click('btnGraph', 800)) {
 			await api.click('lnkHighScoreG', 400);
 			await api.sleep(300);
@@ -287,7 +290,7 @@ const scenarios = [
 			'|excessiveJdgUse=true|',
 			'|stepY=100|',
 		].join('\n'),
-		run: api => fullTour(api, { keepFullscreen: true, firstDif: true, appearance: true, frzReturn: true, stepAreaHalfway: true, speedChange: true, mash: 5000 }),
+		run: api => fullTour(api, { keepFullscreen: true, difSelector: true, firstDif: true, appearance: true, frzReturn: true, stepAreaHalfway: true, speedChange: true, mash: 5000 }),
 	},
 
 	// 3) リングノート: ringtest.html (リングノートのみの譜面)
@@ -312,7 +315,7 @@ const scenarios = [
 			'|difData=7,A1,3.5$7,A2,3.5$7,B1,3.5$7,B2,3.5$7,C1,3.5$7,C2,3.5$7,C3,3.5|',
 		].join('\n'),
 		run: async api => {
-			await api.waitPage('title', 20000);
+			await api.require('title', 20000);
 			await api.sleep(1500);
 			await api.suppressGuides();
 			for (const id of ['btnMusicSelectNext', 'btnMusicSelectNext', 'btnMusicSelectPrev', 'btnMusicSelectRandom', 'btnBgmMute', 'btnBgmMute', 'btnBgmVolumeR', 'btnBgmVolumeL', 'btnComment']) {
@@ -324,7 +327,7 @@ const scenarios = [
 				for (let i = 0; i < 3 && (await api.cur()) !== 'title'; i++) await api.click('btnBack', 800);
 			}
 			await api.click('btnStart', 2000);
-			if (await api.waitPage('option', 5000)) {
+			if (await api.require('option', 5000)) {
 				await api.click('btnGraph', 600);
 				await api.click('btnGraph', 400);
 				await api.click('btnBack', 800);
@@ -338,10 +341,10 @@ const scenarios = [
 		page: 'danoni/danoni5.html',
 		dos: '|endFrame=420|fadeFrame=380|',
 		run: async api => {
-			await api.waitPage('title');
+			await api.require('title');
 			await api.suppressGuides();
 			await api.click('btnStart', 2000);
-			await api.waitPage('option');
+			await api.require('option');
 			await api.click('btnKeyConfig', 800);
 			await tourKeyConfig(api);
 		},
@@ -352,10 +355,10 @@ const scenarios = [
 		name: 'flat',
 		dos: [SHORT, '|difData=11,Flat11,3.5|'].join('\n'),
 		run: async api => {
-			await api.waitPage('title');
+			await api.require('title');
 			await api.suppressGuides();
 			await api.click('btnStart', 2000);
-			await api.waitPage('option');
+			await api.require('option');
 			api.notes.push(await api.eval(() => JSON.stringify({ key: g_keyObj.currentKey, scrolls: g_settings.scrolls })));
 			await clickUntil(api, 'lnkScrollR', `g_stateObj.scroll.includes('Flat')`, 12);
 			await tourHelps(api);
@@ -368,10 +371,10 @@ const scenarios = [
 		name: 'autoplay',
 		dos: SHORT,
 		run: async api => {
-			await api.waitPage('title');
+			await api.require('title');
 			await api.suppressGuides();
 			await api.click('btnStart', 2000);
-			await api.waitPage('option');
+			await api.require('option');
 			await clickUntil(api, 'lnkAutoPlayR', `g_stateObj.autoPlay !== 'OFF'`, 3);
 			await tourPlayAndResult(api, { pause: false });
 		},

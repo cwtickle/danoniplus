@@ -92,6 +92,15 @@ const makeApi = page => {
 				return false;
 			}
 		},
+		/**
+		 * 必須の画面遷移。到達しなければ失敗として記録する(例外は投げない。レポート専用ジョブのため、以降の操作は続ける)。
+		 * 途中の再試行用の待機は waitPage を使い、失敗扱いにしない。
+		 */
+		require: async (name, timeout = 15000) => {
+			const ok = await api.waitPage(name, timeout);
+			if (!ok) api.fails.push(`画面 ${name} に到達できませんでした (現在: ${await api.cur().catch(() => '?')})`);
+			return ok;
+		},
 		/** IDを持つ要素が現れるまで待ち、click() する。無ければ false */
 		click: async (id, timeout = 3000) => {
 			try {
@@ -138,6 +147,7 @@ const makeApi = page => {
 		/** 初回ガイドの自動表示を止める(自動表示だと画面名の記録が settingsGuide に混ざるため、btnGuideから開く) */
 		suppressGuides: () => page.evaluate(() => Object.keys(g_guideStepsByPage).forEach(p => markGuideSeen(p))),
 		missed: [],
+		fails: [],
 		notes: [],
 	};
 	return api;
@@ -189,6 +199,8 @@ const applyDosOverride = (html, override) => {
 			failure = String(e).split('\n')[0];
 		}
 		if (overrideError) failure = failure || `ヘッダー上書きに失敗: ${overrideError}`;
+		// 必須の画面遷移に失敗していた場合も、失敗として記録する(ログ上は完走していても ok 扱いにしない)
+		if (!failure && api.fails.length) failure = [...new Set(api.fails)].join(' / ');
 		const rows = await page.evaluate(() =>
 			[...window.__idLog.values()].map(r => ({ screen: r.screen, id: r.id, parents: [...r.parents], out: r.out })));
 		for (const r of rows) {
@@ -199,7 +211,7 @@ const applyDosOverride = (html, override) => {
 			e.out ||= r.out;
 		}
 		result.scenarios[sc.name] = {
-			ids: rows.length, overrideError, missedClicks: [...new Set(api.missed)], notes: api.notes, pageErrors: errors.slice(0, 5), failure,
+			ids: rows.length, overrideError, fails: [...new Set(api.fails)], missedClicks: [...new Set(api.missed)], notes: api.notes, pageErrors: errors.slice(0, 5), failure,
 			seconds: Math.round((Date.now() - t0) / 100) / 10,
 		};
 		console.log(`[${sc.name}] ids=${rows.length} missed=${new Set(api.missed).size} ${failure ? 'FAILED: ' + failure : 'ok'} (${result.scenarios[sc.name].seconds}s)`);

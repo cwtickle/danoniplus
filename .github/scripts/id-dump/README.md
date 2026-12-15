@@ -9,6 +9,7 @@ node .github/scripts/id-dump/dump-ids.cjs --root . --out observed.json          
 node .github/scripts/id-dump/dump-ids.cjs --root . --only rich --out o.json     # 一部のみ
 node .github/scripts/id-dump/compare-wiki.cjs --wiki <wiki>/IdReferenceIndex.md --observed observed.json --src js --out report.md
 ```
+`--root` が検査対象のゲーム(サンプルHTMLとjs)、スクリプト自体は別の場所に置いてよい(Actionsでは `tools/` と `target/` に分けて取得)。
 `--hierarchy` を付けると、親IDの食い違い(参考)も出力します。
 
 ## 構成

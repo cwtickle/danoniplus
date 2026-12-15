@@ -166,7 +166,7 @@ const findRenameHint = (entry, unmatched) => {
 const wiki = parseWiki(fs.readFileSync(wikiFile, 'utf8'));
 const obs = JSON.parse(fs.readFileSync(obsFile, 'utf8'));
 const src = loadSources(srcDir);
-const report = { wiki: wikiFile, observedAt: obs.generatedAt, sections: [] };
+const report = { wiki: wikiFile, observedAt: obs.generatedAt, scenarios: Object.fromEntries(Object.entries(obs.scenarios).map(([n, r]) => [n, { ids: r.ids, failure: r.failure, fails: r.fails }])), sections: [] };
 const md = [];
 const ranScenarios = Object.keys(obs.scenarios);
 
@@ -207,7 +207,29 @@ for (const sec of wiki) {
 		}
 	}
 
-	const noData = observed.size === 0;
+	// 実行状況は観測数(observed.size)とは別に判定する:
+	//   not-run        : 対応するシナリオが1つも実行されていない
+	//   no-observation : 実行されたが、IDを1件も収集できなかった (失敗、または画面に到達しなかった)
+	//   ok             : 1件以上収集できた (関連シナリオに失敗があれば failedScenarios に残し、レポートで警告する)
+	const inScope = sec.def.scenarioFilter || (() => true);
+	const relevant = Object.entries(obs.scenarios).filter(([n]) => inScope(n));
+	const failedScenarios = relevant.filter(([, r]) => r.failure).map(([n, r]) => ({ name: n, failure: r.failure }));
+	const status = relevant.length === 0 ? 'not-run' : observed.size === 0 ? 'no-observation' : 'ok';
+	const secBase = { title: sec.title, wikiEntries: sec.entries.length, status, scenarios: relevant.map(([n]) => n), failedScenarios };
+	if (status !== 'ok') {
+		// 比較できないため、詳細(notInWiki/notObserved)はJSON・Markdownの両方で出さない (空配列ではなく null)
+		report.sections.push({ ...secBase, observed: observed.size, notInWiki: null, notObserved: null, hierarchy: [] });
+		md.push(`## ${sec.title}`, '');
+		if (status === 'not-run') {
+			md.push(`> 対応するシナリオが実行されていないため、比較できません。(Wiki ${sec.entries.length}件)`, '');
+		} else {
+			md.push(`> ⚠️ 対応するシナリオは実行されましたが、IDを1件も収集できなかったため、比較できません。(Wiki ${sec.entries.length}件)`);
+			if (failedScenarios.length) failedScenarios.forEach(f => md.push(`> - \`${f.name}\`: ${f.failure}`));
+			else md.push('> - 失敗は記録されていません (シナリオがこの画面へ到達しなかった可能性があります)');
+			md.push('');
+		}
+		continue;
+	}
 	const matchedEntries = new Set();
 	let unmatched = [];
 	const hierarchy = [];
@@ -243,14 +265,13 @@ for (const sec of wiki) {
 	for (const e of missingUniq) (classified[classifyMissing(e, src)] ??= []).push(e);
 
 	report.sections.push({
-		title: sec.title, wikiEntries: sec.entries.length, observed: observed.size,
+		...secBase, observed: observed.size,
 		notInWiki: unmatched, notObserved: missingUniq.map(e => ({ id: e.id, line: e.line, cls: classifyMissing(e, src), hint: e.hint || undefined })), hierarchy,
 	});
 
 	md.push(`## ${sec.title}`, '');
-	if (noData) {
-		md.push(`> このセクションに対応するシナリオが未実行のため、比較できません。(Wiki ${sec.entries.length}件)`, '');
-		continue;
+	if (failedScenarios.length) {
+		md.push(`> ⚠️ このセクションに関係するシナリオが失敗しています (${failedScenarios.map(f => `\`${f.name}\``).join(', ')})。「観測されなかったID」は収集漏れの可能性があります。`, '');
 	}
 	md.push(`Wiki ${sec.entries.length}件 / 観測 ${observed.size}件`, '');
 	md.push(`### Wikiに無いが観測されたID (${unmatched.length})`, '');
@@ -284,5 +305,5 @@ for (const sec of wiki) {
 const text = md.join('\n');
 if (outFile) fs.writeFileSync(outFile, text); else console.log(text);
 if (jsonFile) fs.writeFileSync(jsonFile, JSON.stringify(report, null, 1));
-const sum = report.sections.map(s => `${s.title}: +${s.notInWiki.length}/-${s.notObserved.length}`).join('  ');
+const sum = report.sections.map(s => s.status === 'ok' ? `${s.title}: +${s.notInWiki.length}/-${s.notObserved.length}` : `${s.title}: ${s.status}`).join('  ');
 console.error(sum);
