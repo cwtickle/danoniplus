@@ -9,7 +9,7 @@ Actions 画面の左の一覧は名前順に並ぶため、**番号の順がそ�
 | **R01～** | リリース準備〜公開 (バージョン更新・検査・タグ付け・npm・ドラフト Release・Release Notes) |
 | **R11～** | 公開後の Release 整備・Wiki 反映 (関連リリース・Changelog・UpdateInfo) |
 | **R21～** | 新メジャーへの切り替え・サポート終了 (旧メジャーの付け替え・終了処理) |
-| **R31～** | 随時実行 (終了済みバージョンの不具合情報) |
+| **R31～** | 随時実行 (終了済みバージョンの不具合情報・ID一覧の突き合わせ) |
 
 
 - **[manual]** … 人が「Run workflow」を押す
@@ -51,6 +51,7 @@ R11 [→ R21 → R22] → R12 (サポート版 → 最新版) → 英語版 Chan
 | R22 | Migrate wiki changelog links to support branch<br>(`mig-wiki-changelog-links.yml`) | **[manual]** | 新メジャーのみ | − | `Changelog-latest` を `Changelog-vXX` としてアーカイブし、Wiki 全ページ (3 リポジトリ) の `Changelog-latest` リンクを `Changelog-vXX` へ置換する。続けて、新メジャー用の空の `Changelog-latest` を作り直し、MigrationGuide (4 つの Wiki) へ「`## ⭐ vXX -> vNN`」の節を追加する (3-4 参照。R12 の前に実行) |
 | R23 | End of support<br>(`release-end-of-support.yml`) | R12 から連動 / **[manual]** | 新メジャーのみ | − | 終了するメジャーの終了処理を一括で行う (3-4 参照) |
 | R31 | Add deprecated version bug (wiki)<br>(`release-deprecated-bugs.yml`) | **[manual]** | 随時 | 随時 | 終了済みバージョンに及ぶ不具合を DeprecatedVersionBugs (4 つの Wiki) へ追加する |
+| R32 | Check ID reference (wiki)<br>(`check-id-reference.yml`) | **[auto]** `develop` 向け PR 時 / **[manual]** | ○ | 随時 (`ref` 指定時) | ゲームを実行して収集した DOM の ID を、Wiki の ID 一覧 (`IdReferenceIndex`) と突き合わせ、追記候補・未観測 ID をレポートする (Wiki は更新しない) |
 
 R02・R03 はリリース PR を経由する最新版だけで動きます。サポート版は R01 がコミットとタグ付けまで直接行うため、R02・R03 は動きません。
 
@@ -118,7 +119,7 @@ R02・R03 はリリース PR を経由する最新版だけで動きます。サ
 3. リリース PR をマージする。
 4. **自動**: R03 が develop へ逆マージし、master にタグを付ける。続けて R04 (npm) と R05 (ドラフト Release + Release Notes 本文) が動く。
 5. ドラフト Release の本文と Assets を確認する。
-   - 重要度・原因バージョンは、各 PR 本文に記入した内容が本文に反映される (3-6 参照)。Backport は、サポート版の Release 本文から自動検出される。
+   - 重要度・原因バージョンは、各 PR 本文に記入した内容が本文に反映される (3-7 参照)。Backport は、サポート版の Release 本文から自動検出される。
    - 本文を作り直したいときは **R06** を実行する (`update_draft` を true)。
 6. 最後に Release を **Publish** する。「Set as latest」はこの最新版だけに付ける。
 
@@ -215,7 +216,17 @@ R23 が行うこと (どれも反映済みなら何もしないので、再実�
 - 日本語を入れると GitHub 日本語と GitLab Ja、英語を入れると GitHub 英語と GitLab En に反映される。
 - まず `dry_run` を true で実行し、差分で追加先の節を確認する。
 
-### 3-6. PR 承認時にメンテナが行うこと
+### 3-6. ID 一覧の突き合わせ (R32)
+
+レイアウト変更などで ID が増減したときは、**R32** で Wiki の ID 一覧 (`IdReferenceIndex`) とのずれを確認する。リリース手順の一部ではなく、随時実行の検査である。
+
+- **起動**: `develop` 向け PR で `js/**`、`danoni/danoni1.html`、`danoni/danoni5.html`、`danoni/ringtest.html`、`.github/scripts/id-dump/**` のいずれかが変わると自動で動く。手動実行では `ref` で検査対象のブランチまたはタグを指定できる (空欄の場合は実行ブランチ)。
+- **仕組み**: Playwright (Chromium) でゲームを自動操作する 7 種のシナリオ (default / rich / ring / select / keygroup / flat / autoplay) を実行し、`MutationObserver` で DOM に追加された ID を画面ごとに収集して、日本語版・英語版の Wiki と突き合わせる。
+- **結果**: Step Summary に日本語版のレポートが出力され、成果物 `id-reference-report` に `observed.json` と日英のレポート (Markdown / JSON) が保存される。レポートには「Wiki に無いが観測された ID (追記候補)」と「Wiki にあるが観測されなかった ID (誤記・削除漏れ候補 / 動的生成の可能性 / シナリオ不足の可能性に分類)」が載る。
+- Wiki は読み取りのみで更新されない。差分があってもジョブは失敗しないため、チェックが緑でもレポートの確認が必要である。Wiki への反映は、レポートを見て手動で行う。
+- ローカルでの実行方法やシナリオの詳細は [`.github/scripts/id-dump/README.md`](scripts/id-dump/README.md) を参照。
+
+### 3-7. PR 承認時にメンテナが行うこと
 
 Release Notes・Changelog の自動生成は PR 本文を読み取ります。PR をマージする前に、次の点を確認・記入してください。
 
