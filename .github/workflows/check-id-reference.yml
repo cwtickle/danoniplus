@@ -2,7 +2,7 @@ name: R32. Check ID reference (wiki) [auto/manual]
 run-name: "R32. Check ID reference: ${{ github.event_name == 'pull_request' && format('PR #{0}', github.event.number) || (inputs.ref || github.ref_name) }}"
 
 # 実行時のDOMからID一覧を収集し、Wiki(IdReferenceIndex)と突き合わせる。
-# Wikiは更新しない(読み取りのみ)。差分は Step Summary と成果物に出力する。
+# 対象Wiki: GitHub(日本語/英語)・GitLab(日本語/英語)。Wikiは更新しない(読み取りのみ)。差分は Step Summary と成果物に出力する。
 on:
   workflow_dispatch:
     inputs:
@@ -63,6 +63,21 @@ jobs:
           git clone --depth 1 https://github.com/cwtickle/danoniplus.wiki.git wiki-ja
           git clone --depth 1 https://github.com/cwtickle/danoniplus-docs.wiki.git wiki-en
 
+      # GitLab版Wiki (約500ページ) は全体をcloneせず、必要な2ファイルだけを取得する。
+      #  - 部分clone(blobなし)+sparse-checkout で、対象ファイルのblobだけをダウンロード
+      #  - 失敗してもジョブは止めず、GitLab版の突き合わせだけをスキップする (GitHub版のレポートは出す)
+      - name: Fetch GitLab wiki pages (sparse, read-only)
+        id: gitlab
+        continue-on-error: true
+        run: |
+          set -e
+          git clone --depth 1 --filter=blob:none --sparse --no-checkout \
+            https://gitlab.com/cwtickle/danonicw.wiki.git wiki-gitlab
+          cd wiki-gitlab
+          git sparse-checkout set --no-cone /Ja/IdReferenceIndex.md /En/IdReferenceIndex.md
+          git checkout
+          ls -l Ja/IdReferenceIndex.md En/IdReferenceIndex.md
+
       # localhost ではなく 127.0.0.1 で配信される (localhost だとデバッグ表示が混ざるため)
       - name: Dump IDs from the running game
         run: node tools/.github/scripts/id-dump/dump-ids.cjs --root target --out observed.json
@@ -74,6 +89,18 @@ jobs:
           node "$S" --wiki wiki-en/IdReferenceIndex.md --observed observed.json --src target/js --title "ID一覧 突き合わせレポート (英語版)" --out report-en.md --json report-en.json
           cat report-ja.md >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Compare with the GitLab wiki
+        if: steps.gitlab.outcome == 'success'
+        run: |
+          S=tools/.github/scripts/id-dump/compare-wiki.cjs
+          node "$S" --wiki wiki-gitlab/Ja/IdReferenceIndex.md --observed observed.json --src target/js --title "ID一覧 突き合わせレポート (GitLab 日本語版)" --out report-gitlab-ja.md --json report-gitlab-ja.json
+          node "$S" --wiki wiki-gitlab/En/IdReferenceIndex.md --observed observed.json --src target/js --title "ID一覧 突き合わせレポート (GitLab 英語版)" --out report-gitlab-en.md --json report-gitlab-en.json
+          cat report-gitlab-ja.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Note GitLab fetch failure
+        if: steps.gitlab.outcome == 'failure'
+        run: echo "::warning::GitLab版Wikiを取得できなかったため、GitLab版の突き合わせをスキップしました"
+
       - name: Upload reports
         uses: actions/upload-artifact@v7
         with:
@@ -84,3 +111,7 @@ jobs:
             report-en.md
             report-ja.json
             report-en.json
+            report-gitlab-ja.md
+            report-gitlab-en.md
+            report-gitlab-ja.json
+            report-gitlab-en.json
