@@ -400,6 +400,7 @@ const scenarios = [
 	// 8) 17key + 高密度譜面: 条件付きでしか出ないIDをまとめて出す軽量シナリオ
 	//    - キーコンフィグ: color / shuffle / stepRtn の3種ともグループパターンが複数あるのは17keyのみ
 	//      (danoni1 は shuffleUse=false のため、shuffleUse=true の上書きも必要)
+	//    - キーコンフィグ: imgType 指定で ImgType系 (lnkImgTypeR 等) も出す
 	//    - 結果画面: lblAdj / lblAdjS は判定数が20を超えたときだけ出るため、
 	//      space レーンに30個の矢印を置き、フレーム同期の自動ヒットで確実に判定させる
 	{
@@ -411,6 +412,7 @@ const scenarios = [
 			'|setColor=#99ffff,#CCCC33,#FFFFFF,#ff0066,#66ff99|',
 			'|frzColor=#66ffff,#6666ff,#ffff66,#ffff66,#99ff99|',
 			'|shuffleUse=true|',
+			'|imgType=note|',
 			'|space_data=' + Array.from({ length: 30 }, (_, i) => 90 + i * 10).join(',') + '|',
 		].join('\n'),
 		run: async api => {
@@ -426,6 +428,35 @@ const scenarios = [
 			} finally {
 				await api.stopAutoHit();
 			}
+		},
+	},
+	// 9) Selfパターン取込ボタン (btnPtnSelf): 別キーモードのSelf保存パターンがある場合のみ表示される
+	//    7i譜面でキー割り当てを変更してプレイし (dataSave有効時にローカルストレージへ保存)、
+	//    タイトルへ戻って7key譜面のキーコンフィグで keyPattern:3 (7i) を選ぶと現れる
+	{
+		name: 'keyself',
+		screens: ['title', 'option', 'settingsGuide', 'keyConfig', 'loading', 'main', 'result'],
+		dos: [SHORT, '|difData=7i,Self7i,3.5$7,Normal7,3.5|'].join('\n'),
+		run: async api => {
+			await api.require('title');
+			await api.suppressGuides();
+			await api.click('btnStart', 2000);
+			await api.require('option');
+			await api.click('btnKeyConfig', 800);
+			await api.require('keyConfig', 4000);
+			// 割り当てキーを変更してSelfパターンとして保存させる
+			await api.press('KeyQ', 81);
+			await api.sleep(300);
+			await tourPlayAndResult(api, { pause: false });
+			await api.click('btnBack', 1000);
+			await api.require('title', 5000);
+			await api.click('btnStart', 2000);
+			await api.require('option');
+			await clickUntil(api, 'lnkDifficultyR', `g_keyObj.currentKey === '7'`, 4);
+			await api.click('btnKeyConfig', 800);
+			await api.require('keyConfig', 4000);
+			await clickUntil(api, 'btnPtnChangeR', `g_keyObj.currentPtn === 2`, 6);
+			await api.click('btnPtnSelf', 500);
 		},
 	},
 ];
