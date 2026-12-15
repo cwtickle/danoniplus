@@ -397,6 +397,37 @@ const scenarios = [
 			await tourPlayAndResult(api, { pause: false });
 		},
 	},
+	// 8) 17key + 高密度譜面: 条件付きでしか出ないIDをまとめて出す軽量シナリオ
+	//    - キーコンフィグ: color / shuffle / stepRtn の3種ともグループパターンが複数あるのは17keyのみ
+	//      (danoni1 は shuffleUse=false のため、shuffleUse=true の上書きも必要)
+	//    - 結果画面: lblAdj / lblAdjS は判定数が20を超えたときだけ出るため、
+	//      space レーンに30個の矢印を置き、フレーム同期の自動ヒットで確実に判定させる
+	{
+		name: 'dense17',
+		screens: ['title', 'option', 'settingsGuide', 'keyConfig', 'loading', 'main', 'result'],
+		dos: [
+			SHORT,
+			'|difData=17,Dense17,3.5|',
+			'|setColor=#99ffff,#CCCC33,#FFFFFF,#ff0066,#66ff99|',
+			'|frzColor=#66ffff,#6666ff,#ffff66,#ffff66,#99ff99|',
+			'|shuffleUse=true|',
+			'|space_data=' + Array.from({ length: 30 }, (_, i) => 90 + i * 10).join(',') + '|',
+		].join('\n'),
+		run: async api => {
+			await api.require('title');
+			await api.suppressGuides();
+			await api.click('btnStart', 2000);
+			await api.require('option');
+			await api.click('btnKeyConfig', 800);
+			await tourKeyConfig(api);
+			await api.startAutoHit();
+			try {
+				await tourPlayAndResult(api, { pause: false });
+			} finally {
+				await api.stopAutoHit();
+			}
+		},
+	},
 ];
 
 module.exports = { scenarios, closeGuide, openGuide, tourTitleSide, tourOption, tourDisplay, tourExSetting, tourKeyConfig, tourPlayAndResult, fullTour, SHORT };
