@@ -22,6 +22,7 @@ const srcDir = arg('src', '');
 const outFile = arg('out', '');
 const jsonFile = arg('json', '');
 const showHier = argv.includes('--hierarchy');
+const title = arg('title', 'ID一覧 突き合わせレポート');   // レポートの見出し(Step Summaryでの重複見出しを避けるため、呼び出し側で言語名などを付けられる)
 
 /** Wikiの見出し → 観測画面(g_currentPage)の対応 */
 const SECTION_MAP = [
@@ -137,6 +138,7 @@ const classifyMissing = (entry, src) => {
 };
 
 const CLASS_LABEL = {
+	rename: '誤記・改名の可能性 (近い名前の実在IDが観測されている)',
 	nocode: 'コードに見つからない (Wikiの誤記/削除漏れ候補)',
 	dynamic: '動的生成の可能性 (リテラルは無いが、名前の芯はコードにある)',
 	literal: 'コードにリテラルあり・未観測 (シナリオ不足の可能性)',
@@ -170,11 +172,11 @@ const report = { wiki: wikiFile, observedAt: obs.generatedAt, scenarios: Object.
 const md = [];
 const ranScenarios = Object.keys(obs.scenarios);
 
-md.push('# ID一覧 突き合わせレポート', '');
+md.push(`# ${title}`, '');
 md.push(`- Wiki: \`${path.basename(wikiFile)}\``);
 md.push('');
 md.push('### シナリオ実行状況', '');
-md.push('|シナリオ|収集ID数|結果|押せなかったボタン(IDの改名・条件未達の可能性)|', '|---|---|---|---|');
+md.push('|シナリオ|収集ID数|結果|シナリオ中に一度も現れず、押せなかったボタン(IDの改名・条件未達の可能性)|', '|---|---|---|---|');
 for (const [name, r] of Object.entries(obs.scenarios)) {
 	md.push(`|${name}|${r.ids}|${r.failure ? '⚠️ ' + r.failure : 'ok (' + r.seconds + 's)'}|${r.missedClicks.length ? r.missedClicks.map(x => `\`${x}\``).join(' ') : '-'}|`);
 }
@@ -267,11 +269,11 @@ for (const sec of wiki) {
 	for (const e of missing) { if (!seen.has(e.id)) { seen.add(e.id); missingUniq.push(e); } }
 	for (const e of missingUniq) e.hint = findRenameHint(e, unmatched);
 	const classified = {};
-	for (const e of missingUniq) (classified[classifyMissing(e, src)] ??= []).push(e);
+	for (const e of missingUniq) { e.cls = e.hint ? 'rename' : classifyMissing(e, src); (classified[e.cls] ??= []).push(e); }
 
 	report.sections.push({
 		...secBase, observed: observed.size,
-		notInWiki: unmatched, notObserved: missingUniq.map(e => ({ id: e.id, line: e.line, cls: classifyMissing(e, src), hint: e.hint || undefined })), hierarchy,
+		notInWiki: unmatched, notObserved: missingUniq.map(e => ({ id: e.id, line: e.line, cls: e.cls, hint: e.hint || undefined })), hierarchy,
 	});
 
 	md.push(`## ${sec.title}`, '');
@@ -294,7 +296,7 @@ for (const sec of wiki) {
 	if (dropped.length) md.push(`_遷移直後の混入として除外: ${dropped.map(d => `\`${d}\``).join(', ')}_`, '');
 	md.push(`### Wikiにあるが観測されなかったID (${missingUniq.length})`, '');
 	if (missingUniq.length === 0) md.push('なし', '');
-	for (const cls of ['nocode', 'dynamic', 'literal', 'unknown']) {
+	for (const cls of ['rename', 'nocode', 'dynamic', 'literal', 'unknown']) {
 		const list = classified[cls];
 		if (!list) continue;
 		md.push(`**${CLASS_LABEL[cls]}** (${list.length})`, '');

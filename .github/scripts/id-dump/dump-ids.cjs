@@ -210,16 +210,20 @@ const applyDosOverride = (html, override) => {
 			if (!e.scenarios.includes(sc.name)) e.scenarios.push(sc.name);
 			e.out ||= r.out;
 		}
+		// 押せなかったボタンのうち、そのシナリオ中に一度でも現れたIDは除く
+		// (例: 詳細ヘルプのSpeedだけにあるボタンを、他の設定のヘルプで押そうとした場合は、改名や条件未達ではない)
+		const seenIds = new Set(rows.map(r => r.id));
+		const missedClicks = [...new Set(api.missed)].filter(id => !seenIds.has(id));
 		// 宣言(sc.screens)に無い画面を観測した場合は、宣言の更新漏れとして警告する(内部用の画面名は除く)
 		const declared = new Set([...(sc.screens || []), '?', 'initial', 'loadingIos']);
 		const undeclaredScreens = [...new Set(rows.map(r => r.screen))].filter(x => !declared.has(x));
 		result.scenarios[sc.name] = {
 			screens: sc.screens || null, undeclaredScreens,
-			ids: rows.length, overrideError, fails: [...new Set(api.fails)], missedClicks: [...new Set(api.missed)], notes: api.notes, pageErrors: errors.slice(0, 5), failure,
+			ids: rows.length, overrideError, fails: [...new Set(api.fails)], missedClicks, notes: api.notes, pageErrors: errors.slice(0, 5), failure,
 			seconds: Math.round((Date.now() - t0) / 100) / 10,
 		};
 		if (undeclaredScreens.length) console.warn(`[${sc.name}] 宣言外の画面を観測: ${undeclaredScreens.join(', ')} (scenarios.cjs の screens を更新してください)`);
-		console.log(`[${sc.name}] ids=${rows.length} missed=${new Set(api.missed).size} ${failure ? 'FAILED: ' + failure : 'ok'} (${result.scenarios[sc.name].seconds}s)`);
+		console.log(`[${sc.name}] ids=${rows.length} missed=${missedClicks.length} ${failure ? 'FAILED: ' + failure : 'ok'} (${result.scenarios[sc.name].seconds}s)`);
 		await context.close();
 		fs.writeFileSync(outFile, JSON.stringify(result, null, 1)); // 途中で失敗しても、ここまでの結果は残す
 	}

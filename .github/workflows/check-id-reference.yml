@@ -70,12 +70,9 @@ jobs:
       - name: Compare with the wiki
         run: |
           S=tools/.github/scripts/id-dump/compare-wiki.cjs
-          node "$S" --wiki wiki-ja/IdReferenceIndex.md --observed observed.json --src target/js --out report-ja.md --json report-ja.json
-          node "$S" --wiki wiki-en/IdReferenceIndex.md --observed observed.json --src target/js --out report-en.md --json report-en.json
-          {
-            echo "## ID一覧 突き合わせ (日本語版)"
-            cat report-ja.md
-          } >> "$GITHUB_STEP_SUMMARY"
+          node "$S" --wiki wiki-ja/IdReferenceIndex.md --observed observed.json --src target/js --title "ID一覧 突き合わせレポート (日本語版)" --out report-ja.md --json report-ja.json
+          node "$S" --wiki wiki-en/IdReferenceIndex.md --observed observed.json --src target/js --title "ID一覧 突き合わせレポート (英語版)" --out report-en.md --json report-en.json
+          cat report-ja.md >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload reports
         uses: actions/upload-artifact@v7
