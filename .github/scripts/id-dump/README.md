@@ -1,6 +1,8 @@
 # ID一覧の自動突き合わせ (試作)
 
 ゲームを実際に動かして、DOMに作られたIDを全て記録し、Wikiの `IdReferenceIndex.md` と突き合わせます。
+ワークフローでは GitHub版(`danoniplus.wiki` / `danoniplus-docs.wiki`)に加え、GitLab版(`danonicw.wiki`、日本語は `Ja/`、英語は `En/`)も対象です。
+GitLab版は約500ページあるため、部分clone+sparse-checkoutで `IdReferenceIndex.md` の2ファイルだけを取得します。取得に失敗した場合はGitLab版のみスキップします。
 
 ## 使い方 (ローカル)
 ```
