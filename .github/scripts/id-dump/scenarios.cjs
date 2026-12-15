@@ -435,7 +435,7 @@ const scenarios = [
 	//    タイトルへ戻って7key譜面のキーコンフィグで keyPattern:3 (7i) を選ぶと現れる
 	{
 		name: 'keyself',
-		screens: ['title', 'option', 'settingsGuide', 'keyConfig', 'loading', 'main', 'result'],
+		screens: ['title', 'option', 'keyConfig', 'loading', 'main', 'result'],
 		dos: [SHORT, '|difData=7i,Self7i,3.5$7,Normal7,3.5|'].join('\n'),
 		run: async api => {
 			await api.require('title');
@@ -444,9 +444,17 @@ const scenarios = [
 			await api.require('option');
 			await api.click('btnKeyConfig', 800);
 			await api.require('keyConfig', 4000);
-			// 割り当てキーを変更してSelfパターンとして保存させる
-			await api.press('KeyQ', 81);
-			await api.sleep(300);
+			// 割り当てキーを変更してSelfパターンとして保存させる。
+			// キーコンフィグ表示直後はキー割り当てが有効になるまで待ち時間 (30フレーム) があるため、
+			// 待ち時間を過ぎてから押し、割り当てが実際に変わったことを確認する
+			await api.sleep(600);
+			let assigned = false;
+			for (let i = 0; i < 3 && !assigned; i++) {
+				await api.press('KeyQ', 81);
+				assigned = await api.eval(() => document.getElementById('keycon0_0')?.textContent === 'Q');
+				if (!assigned) await api.sleep(300);
+			}
+			if (!assigned) api.fails.push('キー割り当てを変更できませんでした');
 			await tourPlayAndResult(api, { pause: false });
 			await api.click('btnBack', 1000);
 			await api.require('title', 5000);
