@@ -1,0 +1,316 @@
+#!/usr/bin/env node
+/**
+ * 実行時ダンプ(observed.json)と、Wikiの IdReferenceIndex.md を突き合わせる。
+ *
+ * 使い方:
+ *   node compare-wiki.cjs --wiki IdReferenceIndex.md --observed observed.json --src js [--out report.md] [--json report.json]
+ *
+ * 出力:
+ *   ・Wikiに無いが実行時に観測されたID (Wiki追記候補)
+ *   ・Wikiにあるが観測されなかったID
+ *       - 分類: コードに全く無い(誤記/削除漏れ候補) / 動的生成の可能性 / リテラルはあるが未観測(シナリオ不足)
+ *   ・親IDの食い違い (参考)
+ */
+const fs = require('fs');
+const path = require('path');
+
+const argv = process.argv.slice(2);
+const arg = (n, d) => { const i = argv.indexOf(`--${n}`); return i >= 0 ? argv[i + 1] : d; };
+const wikiFile = arg('wiki', 'IdReferenceIndex.md');
+const obsFile = arg('observed', 'observed.json');
+const srcDir = arg('src', '');
+const outFile = arg('out', '');
+const jsonFile = arg('json', '');
+const showHier = argv.includes('--hierarchy');
+const title = arg('title', 'ID一覧 突き合わせレポート');   // レポートの見出し(Step Summaryでの重複見出しを避けるため、呼び出し側で言語名などを付けられる)
+
+/** Wikiの見出し → 観測画面(g_currentPage)の対応 */
+const SECTION_MAP = [
+	{ re: /^(タイトル画面（通常モード）|Title screen \(Normal mode\))/, key: 'title-normal', screens: ['title'], scenarioFilter: n => !/^select/.test(n) },
+	{ re: /^(タイトル画面（選曲モード）|Title screen \(Music selection mode\))/, key: 'title-select', screens: ['title'], scenarioFilter: n => /^select/.test(n) },
+	{ re: /^(データ管理画面|Data Management screen)/, key: 'dataMgt', screens: ['dataMgt'] },
+	{ re: /^(前提条件画面|Precondition screen)/, key: 'precondition', screens: ['precondition'] },
+	{ re: /^(設定画面$|Setup screen)/, key: 'option', screens: ['option', 'scoreDetail', 'difSelector'] },
+	{ re: /^(Display画面|Display screen)/, key: 'settingsDisplay', screens: ['settingsDisplay', 'displayPreview'] },
+	{ re: /^(拡張設定画面|Expansion settings)/, key: 'exSetting', screens: ['exSetting'] },
+	{ re: /^(詳細ヘルプ画面|Detailed Help Screen)/, key: 'helpOverlay', screens: ['helpOverlay'] },
+	{ re: /^(ガイド画面|Guide screen)/, key: 'settingsGuide', screens: ['settingsGuide'] },
+	{ re: /^(キーコンフィグ画面|Key configuration screen)/, key: 'keyConfig', screens: ['keyConfig'] },
+	{ re: /^(ロード画面|loading screen)/i, key: 'loading', screens: ['loading'] },
+	{ re: /^(メイン画面|Play screen)/, key: 'main', screens: ['main'] },
+	{ re: /^(結果画面|Result screen)/, key: 'result', screens: ['result'] },
+	{ re: /^(疑似フルスクリーン|Pseudo-Fullscreen)/i, key: 'pseudoFullscreen', screens: null }, // body直下(divRoot外)の要素
+];
+
+const ID_TOKEN = /^[a-z*][A-Za-z0-9_*\-]*$/; // IDは小文字始まり(英語版の説明文 Title/While 等を除外)
+/** 比較対象から除外するID: ページ側HTML・計測用の一時要素・実行ごとに変わる乱数ID */
+const IGNORE_IDS = new Set(['canvas-frame', 'dos', 'dummyLabel', 'lblTmpWarning', 'divRoot', 'lblWarning']);
+/** Wikiには載っているが、出現が環境・データ依存で収集できないもの(未観測でも指摘しない) */
+const IGNORE_MISSING = new Set(['lblWarning']);
+const isIgnored = id => IGNORE_IDS.has(id) || id.includes('(random)');
+const NUMERIC_WILDCARDS = new Set(['N', 'C', 'K', 'P', 'Cnt']);
+
+/** Wikiのid表記(*N* など)を正規表現へ。非数値ワイルドカードを含むかも返す */
+const toPattern = id => {
+	if (!id.includes('*')) return null;
+	let loose = false;
+	const body = id.split(/(\*[A-Za-z]+\*)/).map(part => {
+		const m = part.match(/^\*([A-Za-z]+)\*$/);
+		if (!m) return part.replace(/[.+?^${}()|[\]\\]/g, '\\$&');
+		if (NUMERIC_WILDCARDS.has(m[1])) return '\\d+';
+		loose = true;
+		return '[A-Za-z0-9]+';
+	}).join('');
+	return { re: new RegExp(`^${body}$`), loose };
+};
+
+/** Wiki を節ごとに解析 */
+const parseWiki = text => {
+	const sections = [];
+	let cur = null;
+	let stack = [];
+	text.split(/\r?\n/).forEach((line, idx) => {
+		const h = line.match(/^##\s+(.+?)\s*$/);
+		if (h) {
+			const def = SECTION_MAP.find(d => d.re.test(h[1]));
+			cur = def ? { def, title: h[1], entries: [] } : null;
+			if (cur) sections.push(cur);
+			stack = [];
+			return;
+		}
+		if (!cur) return;
+		const b = line.match(/^(\s*)- (.*)$/);
+		if (!b) return;
+		const indent = b[1].length;
+		const token = b[2].trim().split(/\s+/)[0];
+		while (stack.length && stack[stack.length - 1].indent >= indent) stack.pop();
+		const parent = stack.length ? stack[stack.length - 1].entry : null;
+		if (!ID_TOKEN.test(token)) { stack.push({ indent, entry: null }); return; }
+		const note = (b[2].match(/\(\\\*([A-Z])\)/g) || []).join('');
+		const entry = { id: token, pattern: toPattern(token), parent, line: idx + 1, cond: note };
+		cur.entries.push(entry);
+		stack.push({ indent, entry });
+	});
+	return sections;
+};
+
+const entryMatches = (entry, id) => entry.pattern ? entry.pattern.re.test(id) : entry.id === id;
+
+/** 観測した親IDの集合が、Wiki上の親と整合するか (divRoot直下 = Wikiのトップレベル) */
+const parentOk = (entry, obsParents) => {
+	const wp = entry.parent;
+	if (!wp) return obsParents.some(p => p === 'divRoot' || p === '');
+	return obsParents.some(p => entryMatches(wp, p));
+};
+
+/** ソース全体のテキスト(リテラル検索用) */
+const loadSources = dir => {
+	if (!dir) return '';
+	const files = [];
+	const walk = d => fs.readdirSync(d, { withFileTypes: true }).forEach(e => {
+		const p = path.join(d, e.name);
+		if (e.isDirectory()) { if (!['sample', 'template', 'node_modules'].includes(e.name)) walk(p); }
+		else if (e.name.endsWith('.js')) files.push(p);
+	});
+	walk(dir);
+	return files.map(f => fs.readFileSync(f, 'utf8')).join('\n');
+};
+const hasWord = (src, w) => new RegExp(`(?<![A-Za-z0-9_])${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![A-Za-z0-9_])`).test(src);
+
+/** 未観測IDの分類 */
+const classifyMissing = (entry, src) => {
+	if (!src) return 'unknown';
+	if (entry.pattern) {
+		const lits = entry.id.split(/\*[A-Za-z]+\*/).filter(s => s.length >= 3).sort((a, b) => b.length - a.length);
+		return lits.length === 0 || src.includes(lits[0]) ? 'literal' : 'nocode';
+	}
+	if (hasWord(src, entry.id)) return 'literal';
+	// 動的生成の判定(1): 接頭辞(btn/lnk/lbl/sc/data...)と接尾辞(R/L/RR...)を外した芯が、コード内に(大文字小文字無視で)ある
+	// 例: lnkRingSpeedR は createGeneralSetting(`ringSpeed`) から `lnk${...}R` で作られる
+	const core = entry.id.replace(/^(btn|lnk|lbl|sc|data|pv|handle_)/, '').replace(/(RRR|LLL|RR|LL|HR|HL|R|L|S|G|B)$/, '');
+	if (core.length >= 4 && src.toLowerCase().includes(core.toLowerCase())) return 'dynamic';
+	// 動的生成の判定(2): 4文字以上の接頭辞に続けて `${` がある (例: lblH${name} / previewDisableBox_${name})
+	for (let n = 4; n < entry.id.length; n++) {
+		const p = entry.id.slice(0, n);
+		if (src.includes(p + '${')) return 'dynamic';
+	}
+	return 'nocode';
+};
+
+const CLASS_LABEL = {
+	rename: '誤記・改名の可能性 (近い名前の実在IDが観測されている)',
+	nocode: 'コードに見つからない (Wikiの誤記/削除漏れ候補)',
+	dynamic: '動的生成の可能性 (リテラルは無いが、名前の芯はコードにある)',
+	literal: 'コードにリテラルあり・未観測 (シナリオ不足の可能性)',
+	unknown: '分類不可 (--src 未指定)',
+};
+
+const lev = (a, b) => {
+	const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
+	for (let j = 1; j <= b.length; j++) d[0][j] = j;
+	for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++)
+		d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+	return d[a.length][b.length];
+};
+const stripPrefix = id => id.replace(/^(btn|lnk|lbl|sc|data)/, '');
+/** Wikiの未観測IDに近い名前の「Wikiに無い観測ID」を探す (誤記・改名の検出) */
+const findRenameHint = (entry, unmatched) => {
+	if (entry.pattern) return null;
+	const c = unmatched.filter(u => {
+		if (u.id.toLowerCase() === entry.id.toLowerCase()) return true;               // 大文字小文字違い (lblKey / lblkey)
+		if (stripPrefix(u.id) === stripPrefix(entry.id) && u.id !== entry.id) return true; // 接頭辞違い (lnkSpeedChange / btnSpeedChange)
+		return entry.id.length >= 6 && lev(entry.id, u.id) <= 2;                       // 1〜2文字違い (settingGuide / settingsGuide)
+	});
+	return c.length ? c.map(u => u.id) : null;
+};
+
+// ---- main ----
+const wiki = parseWiki(fs.readFileSync(wikiFile, 'utf8'));
+const obs = JSON.parse(fs.readFileSync(obsFile, 'utf8'));
+const src = loadSources(srcDir);
+const report = { wiki: wikiFile, observedAt: obs.generatedAt, scenarios: Object.fromEntries(Object.entries(obs.scenarios).map(([n, r]) => [n, { ids: r.ids, failure: r.failure, fails: r.fails }])), sections: [] };
+const md = [];
+const ranScenarios = Object.keys(obs.scenarios);
+
+md.push(`# ${title}`, '');
+md.push(`- Wiki: \`${path.basename(wikiFile)}\``);
+md.push('');
+md.push('### シナリオ実行状況', '');
+md.push('|シナリオ|収集ID数|結果|シナリオ中に一度も現れず、押せなかったボタン(IDの改名・条件未達の可能性)|', '|---|---|---|---|');
+for (const [name, r] of Object.entries(obs.scenarios)) {
+	md.push(`|${name}|${r.ids}|${r.failure ? '⚠️ ' + r.failure : 'ok (' + r.seconds + 's)'}|${r.missedClicks.length ? r.missedClicks.map(x => `\`${x}\``).join(' ') : '-'}|`);
+}
+md.push('');
+
+for (const sec of wiki) {
+	// 観測IDの収集
+	const observed = new Map(); // id -> { parents:Set, scenarios:Set }
+	if (sec.def.screens) {
+		for (const scr of sec.def.screens) {
+			for (const [id, e] of Object.entries(obs.screens[scr] || {})) {
+				if (e.out || isIgnored(id)) continue;
+				const scn = e.scenarios.filter(sec.def.scenarioFilter || (() => true));
+				if (scn.length === 0) continue;
+				const o = observed.get(id) || { parents: new Set(), scenarios: new Set() };
+				e.parents.forEach(p => o.parents.add(p));
+				scn.forEach(s => o.scenarios.add(s));
+				observed.set(id, o);
+			}
+		}
+	} else {
+		for (const [scr, ids] of Object.entries(obs.screens)) {
+			for (const [id, e] of Object.entries(ids)) {
+				if (!e.out || isIgnored(id)) continue;
+				const o = observed.get(id) || { parents: new Set(), scenarios: new Set() };
+				e.parents.forEach(p => o.parents.add(p));
+				e.scenarios.forEach(s => o.scenarios.add(s));
+				observed.set(id, o);
+			}
+		}
+	}
+
+	// 実行状況は観測数(observed.size)とは別に判定する:
+	//   not-run        : 対応するシナリオが1つも実行されていない
+	//   no-observation : 実行されたが、IDを1件も収集できなかった (失敗、または画面に到達しなかった)
+	//   ok             : 1件以上収集できた (関連シナリオに失敗があれば failedScenarios に残し、レポートで警告する)
+	const inScope = sec.def.scenarioFilter || (() => true);
+	// 関係するシナリオ = このセクションの画面を「訪れる意図がある」と宣言したシナリオ。
+	// 観測できた画面では判定しない(到達前に失敗したシナリオも、関係シナリオとして残すため)。
+	// 宣言の無い旧形式の observed.json は、従来どおり全シナリオを対象にする。
+	const secScreens = sec.def.screens || ['pseudoFullscreen'];
+	const covers = r => !r.screens || r.screens.some(x => secScreens.includes(x));
+	const relevant = Object.entries(obs.scenarios).filter(([n, r]) => inScope(n) && covers(r));
+	const failedScenarios = relevant.filter(([, r]) => r.failure).map(([n, r]) => ({ name: n, failure: r.failure }));
+	const status = relevant.length === 0 ? 'not-run' : observed.size === 0 ? 'no-observation' : 'ok';
+	const secBase = { title: sec.title, wikiEntries: sec.entries.length, status, scenarios: relevant.map(([n]) => n), failedScenarios };
+	if (status !== 'ok') {
+		// 比較できないため、詳細(notInWiki/notObserved)はJSON・Markdownの両方で出さない (空配列ではなく null)
+		report.sections.push({ ...secBase, observed: observed.size, notInWiki: null, notObserved: null, hierarchy: [] });
+		md.push(`## ${sec.title}`, '');
+		if (status === 'not-run') {
+			md.push(`> 対応するシナリオが実行されていないため、比較できません。(Wiki ${sec.entries.length}件)`, '');
+		} else {
+			md.push(`> ⚠️ 対応するシナリオは実行されましたが、IDを1件も収集できなかったため、比較できません。(Wiki ${sec.entries.length}件)`);
+			if (failedScenarios.length) failedScenarios.forEach(f => md.push(`> - \`${f.name}\`: ${f.failure}`));
+			else md.push('> - 失敗は記録されていません (シナリオがこの画面へ到達しなかった可能性があります)');
+			md.push('');
+		}
+		continue;
+	}
+	const matchedEntries = new Set();
+	let unmatched = [];
+	const hierarchy = [];
+	for (const [id, o] of observed) {
+		const parents = [...o.parents];
+		// 完全一致を優先、次にパターン(非数値ワイルドカードは親の整合も要求)
+		let hit = sec.entries.filter(e => !e.pattern && e.id === id);
+		if (hit.length === 0) hit = sec.entries.filter(e => e.pattern && e.pattern.re.test(id) && (!e.pattern.loose || parentOk(e, parents)));
+		if (hit.length === 0) { unmatched.push({ id, parents, scenarios: [...o.scenarios] }); continue; }
+		hit.forEach(e => matchedEntries.add(e));
+		if (showHier && !hit.some(e => parentOk(e, parents))) {
+			hierarchy.push({ id, observedParents: parents, wikiParents: [...new Set(hit.map(e => e.parent ? e.parent.id : '(top)'))] });
+		}
+	}
+	// 画面遷移の直後に、前の画面の要素の生成/削除が記録されることがある (例: 結果画面に ringFx*N*)。
+	// 「別画面のセクションにWiki記載があり、その画面でも観測済み」のIDは、混入として除外する。
+	const dropped = [];
+	if (sec.def.screens) {
+		const others = wiki.filter(o => o !== sec && o.def.screens && !o.def.screens.some(x => sec.def.screens.includes(x)));
+		unmatched = unmatched.filter(u => {
+			const hit = others.some(o => o.entries.some(e => !(e.pattern && e.pattern.loose) && entryMatches(e, u.id) && // 広いワイルドカード(btn*KeyName*等)は根拠にしない
+				o.def.screens.some(scr => Object.keys(obs.screens[scr] || {}).some(id => entryMatches(e, id)))));
+			if (hit) dropped.push(u.id);
+			return !hit;
+		});
+	}
+	const missing = sec.entries.filter(e => !matchedEntries.has(e) && !IGNORE_MISSING.has(e.id));
+	const missingUniq = [];
+	const seen = new Set();
+	for (const e of missing) { if (!seen.has(e.id)) { seen.add(e.id); missingUniq.push(e); } }
+	for (const e of missingUniq) e.hint = findRenameHint(e, unmatched);
+	const classified = {};
+	for (const e of missingUniq) { e.cls = e.hint ? 'rename' : classifyMissing(e, src); (classified[e.cls] ??= []).push(e); }
+
+	report.sections.push({
+		...secBase, observed: observed.size,
+		notInWiki: unmatched, notObserved: missingUniq.map(e => ({ id: e.id, line: e.line, cls: e.cls, hint: e.hint || undefined })), hierarchy,
+	});
+
+	md.push(`## ${sec.title}`, '');
+	if (failedScenarios.length) {
+		md.push(`> ⚠️ このセクションに関係するシナリオが失敗しています (${failedScenarios.map(f => `\`${f.name}\``).join(', ')})。「観測されなかったID」は収集漏れの可能性があります。`, '');
+	}
+	md.push(`Wiki ${sec.entries.length}件 / 観測 ${observed.size}件`, '');
+	md.push(`### Wikiに無いが観測されたID (${unmatched.length})`, '');
+	if (unmatched.length === 0) md.push('なし', '');
+	else {
+		// 親ごとにまとめて、Wikiへ貼りやすい形にする
+		const byParent = {};
+		for (const u of unmatched) (byParent[u.parents.filter(p => p !== 'divRoot').join(' / ') || '(トップレベル)'] ??= []).push(u);
+		for (const [p, list] of Object.entries(byParent)) {
+			md.push(`- 親: \`${p}\``);
+			for (const u of list.sort((a, b) => a.id.localeCompare(b.id))) md.push(`  - \`${u.id}\`  _(${u.scenarios.join(', ')})_`);
+		}
+		md.push('');
+	}
+	if (dropped.length) md.push(`_遷移直後の混入として除外: ${dropped.map(d => `\`${d}\``).join(', ')}_`, '');
+	md.push(`### Wikiにあるが観測されなかったID (${missingUniq.length})`, '');
+	if (missingUniq.length === 0) md.push('なし', '');
+	for (const cls of ['rename', 'nocode', 'dynamic', 'literal', 'unknown']) {
+		const list = classified[cls];
+		if (!list) continue;
+		md.push(`**${CLASS_LABEL[cls]}** (${list.length})`, '');
+		md.push(list.map(e => `\`${e.id}\`${e.cond ? ' ' + e.cond.replace(/\\/g, '') : ''} (L${e.line})${e.hint ? ' → 観測: ' + e.hint.map(h => `\`${h}\``).join('/') : ''}`).join(', '), '');
+	}
+	if (showHier && hierarchy.length) {
+		md.push(`### 親IDの食い違い (参考, ${hierarchy.length})`, '');
+		for (const h of hierarchy) md.push(`- \`${h.id}\`: 観測 \`${h.observedParents.join(', ')}\` / Wiki \`${h.wikiParents.join(', ')}\``);
+		md.push('');
+	}
+}
+
+const text = md.join('\n');
+if (outFile) fs.writeFileSync(outFile, text); else console.log(text);
+if (jsonFile) fs.writeFileSync(jsonFile, JSON.stringify(report, null, 1));
+const sum = report.sections.map(s => s.status === 'ok' ? `${s.title}: +${s.notInWiki.length}/-${s.notObserved.length}` : `${s.title}: ${s.status}`).join('  ');
+console.error(sum);
