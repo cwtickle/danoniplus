@@ -1,5 +1,6 @@
 /**
  * ID収集用シナリオ定義
+ *   screens: 訪れる意図のある画面(下記 SCREENS_FULL_TOUR 参照。レポートの「関係するシナリオ」判定に使う)
  *   name : シナリオ名(出力に記録される。'select' で始まるものは選曲モードのタイトル画面として比較される)
  *   page : 開くサンプルHTML(省略時は --page)
  *   dos  : dosへ追記するヘッダー(同名ヘッダーは後勝ち。HTML応答を書き換えるのでファイルは増えない)
@@ -260,6 +261,16 @@ const fullTour = async (api, opt = {}) => {
 	if (opt.revisit) await tourHighScoreRevisit(api);
 };
 
+/**
+ * 各シナリオが「訪れる意図のある画面」の宣言 (screens)。
+ * レポートでは、セクションに関係するシナリオをこの宣言で判定する(観測できた画面ではなく意図で判定するため、
+ * 途中で失敗したシナリオも、到達するはずだった画面の関係シナリオとして扱われる)。
+ * 値は g_currentPage の画面名。'pseudoFullscreen' は body 直下に作られる疑似フルスクリーン用の擬似名。
+ * シナリオの巡回内容を変えたら、ここも更新すること(宣言外の画面を観測すると、実行時に警告が出る)。
+ */
+const SCREENS_FULL_TOUR = ['title', 'dataMgt', 'precondition', 'option', 'scoreDetail', 'settingsGuide', 'helpOverlay',
+	'settingsDisplay', 'displayPreview', 'exSetting', 'keyConfig', 'loading', 'main', 'result', 'pseudoFullscreen'];
+
 // 結果画面まで短時間で到達させる共通ヘッダー(プレイ時間の短縮のみ。ID構造には影響しない)
 const SHORT = '|endFrame=420|fadeFrame=380|';
 
@@ -267,6 +278,7 @@ const scenarios = [
 	// 1) 標準: danoni1.html そのまま(7key/6key/8key の3譜面、歌詞・背景・マスクモーションあり)
 	{
 		name: 'default',
+		screens: SCREENS_FULL_TOUR,
 		dos: SHORT,
 		run: api => fullTour(api, { mash: 4000, revisit: true }),
 	},
@@ -274,6 +286,7 @@ const scenarios = [
 	// 2) 全部入り: 条件付きで出るIDを出すためのヘッダーを足し、疑似フルスクリーンのままプレイする
 	{
 		name: 'rich',
+		screens: [...SCREENS_FULL_TOUR, 'difSelector'],
 		dos: [
 			SHORT,
 			'|commentVal=Test comment<br>line2|',
@@ -296,6 +309,7 @@ const scenarios = [
 	// 3) リングノート: ringtest.html (リングノートのみの譜面)
 	{
 		name: 'ring',
+		screens: SCREENS_FULL_TOUR,
 		page: 'danoni/ringtest.html',
 		dos: '|endFrame=760|fadeFrame=720|',
 		run: api => fullTour(api, { mash: 6000 }),
@@ -304,6 +318,7 @@ const scenarios = [
 	// 4) 選曲モード: packageName を指定して複数曲化 (BGM再生ON)
 	{
 		name: 'select',
+		screens: ['title', 'dataMgt', 'option', 'scoreDetail'],
 		dos: [
 			SHORT,
 			'|packageName=Test Package,ON|',
@@ -338,6 +353,7 @@ const scenarios = [
 	// 5) キーグループ: danoni5.html (複数キー・transKey・keyGroupOrder を使うサンプル)
 	{
 		name: 'keygroup',
+		screens: ['title', 'option', 'settingsGuide', 'keyConfig'],
 		page: 'danoni/danoni5.html',
 		dos: '|endFrame=420|fadeFrame=380|',
 		run: async api => {
@@ -353,6 +369,7 @@ const scenarios = [
 	// 6) Flatスクロール: Flatを持つキー(11key)で、ステップゾーン代わりのバー(stepBar*N*, pvFlatBar*N*_*K*)を出す
 	{
 		name: 'flat',
+		screens: ['title', 'option', 'helpOverlay', 'loading', 'main', 'result'],
 		dos: [SHORT, '|difData=11,Flat11,3.5|'].join('\n'),
 		run: async api => {
 			await api.require('title');
@@ -369,6 +386,7 @@ const scenarios = [
 	// 7) オートプレイ: 結果画面の (No Record) 表示など
 	{
 		name: 'autoplay',
+		screens: ['title', 'option', 'loading', 'main', 'result'],
 		dos: SHORT,
 		run: async api => {
 			await api.require('title');

@@ -212,7 +212,12 @@ for (const sec of wiki) {
 	//   no-observation : 実行されたが、IDを1件も収集できなかった (失敗、または画面に到達しなかった)
 	//   ok             : 1件以上収集できた (関連シナリオに失敗があれば failedScenarios に残し、レポートで警告する)
 	const inScope = sec.def.scenarioFilter || (() => true);
-	const relevant = Object.entries(obs.scenarios).filter(([n]) => inScope(n));
+	// 関係するシナリオ = このセクションの画面を「訪れる意図がある」と宣言したシナリオ。
+	// 観測できた画面では判定しない(到達前に失敗したシナリオも、関係シナリオとして残すため)。
+	// 宣言の無い旧形式の observed.json は、従来どおり全シナリオを対象にする。
+	const secScreens = sec.def.screens || ['pseudoFullscreen'];
+	const covers = r => !r.screens || r.screens.some(x => secScreens.includes(x));
+	const relevant = Object.entries(obs.scenarios).filter(([n, r]) => inScope(n) && covers(r));
 	const failedScenarios = relevant.filter(([, r]) => r.failure).map(([n, r]) => ({ name: n, failure: r.failure }));
 	const status = relevant.length === 0 ? 'not-run' : observed.size === 0 ? 'no-observation' : 'ok';
 	const secBase = { title: sec.title, wikiEntries: sec.entries.length, status, scenarios: relevant.map(([n]) => n), failedScenarios };
