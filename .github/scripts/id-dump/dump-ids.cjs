@@ -122,6 +122,22 @@ const makeApi = page => {
 			}
 			return ids.length;
 		},
+		/** 要素をドラッグする (Displayプレビューのドラッグ可能要素など) */
+		drag: async (selector, dx = 30, dy = 20) => {
+			const box = await page.evaluate(sel => {
+				const el = document.querySelector(sel);
+				if (!el) return null;
+				const r = el.getBoundingClientRect();
+				return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+			}, selector);
+			if (!box) return false;
+			await page.mouse.move(box.x, box.y);
+			await page.mouse.down();
+			await page.mouse.move(box.x + dx, box.y + dy, { steps: 10 });
+			await page.mouse.up();
+			await page.waitForTimeout(200);
+			return true;
+		},
 		press: async (code, keyCode) => {
 			await page.evaluate(([c, k]) => {
 				const ev = new KeyboardEvent('keydown', { code: c, keyCode: k, which: k, bubbles: true });
@@ -199,7 +215,7 @@ const applyDosOverride = (html, override) => {
 
 	for (const sc of targets) {
 		const t0 = Date.now();
-		const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+		const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, ...(sc.ua ? { userAgent: sc.ua } : {}) });
 		await context.addInitScript(observerScript);
 		const page = await context.newPage();
 		const errors = [];

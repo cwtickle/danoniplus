@@ -169,6 +169,9 @@ const tourDisplay = async (api, opt = {}) => {
 	if (await api.click('btnDisplayPreview', 800)) {
 		await api.require('displayPreview', 2000);
 		await api.sleep(400);
+		// ドラッグ可能要素を動かすと previewToast が出る
+		await api.drag('[id^=handle_]', 30, 20);
+		await api.sleep(300);
 		await api.click('btnDisplayPreview2', 500);
 		await api.require('settingsDisplay', 2000);
 	}
@@ -405,10 +408,11 @@ const scenarios = [
 	//      space レーンに30個の矢印を置き、フレーム同期の自動ヒットで確実に判定させる
 	{
 		name: 'dense17',
-		screens: ['title', 'option', 'settingsGuide', 'keyConfig', 'loading', 'main', 'result'],
+		screens: ['title', 'option', 'settingsGuide', 'keyConfig', 'loading', 'main', 'result', 'scoreDetail'],
 		dos: [
 			SHORT,
 			'|difData=17,Dense17,3.5|',
+			'|excessiveJdgUse=true|',
 			'|setColor=#99ffff,#CCCC33,#FFFFFF,#ff0066,#66ff99|',
 			'|frzColor=#66ffff,#6666ff,#ffff66,#ffff66,#99ff99|',
 			'|shuffleUse=true|',
@@ -422,12 +426,16 @@ const scenarios = [
 			await api.require('option');
 			await api.click('btnKeyConfig', 800);
 			await tourKeyConfig(api);
+			// ハイスコア詳細の lblHAdj / lblHExcessive は、Excessive ON・判定21個以上で
+			// dataSave保存された記録がある場合のみ出る
+			if (await api.eval(() => g_stateObj.excessive !== 'ON')) await api.click('lnkExcessive', 500);
 			await api.startAutoHit();
 			try {
 				await tourPlayAndResult(api, { pause: false });
 			} finally {
 				await api.stopAutoHit();
 			}
+			await tourHighScoreRevisit(api);
 		},
 	},
 	// 9) Selfパターン取込ボタン (btnPtnSelf): 別キーモードのSelf保存パターンがある場合のみ表示される
@@ -465,6 +473,41 @@ const scenarios = [
 			await api.require('keyConfig', 4000);
 			await clickUntil(api, 'btnPtnChangeR', `g_keyObj.currentPtn === 2`, 6);
 			await api.click('btnPtnSelf', 500);
+		},
+	},
+	// 10) デバッグモード: ?debug=true (g_isDebug) のときだけ出るID (キーコンフィグの arrowChara*N* 等)
+	{
+		name: 'debug',
+		screens: ['title', 'option', 'keyConfig'],
+		query: '?debug=true',
+		dos: SHORT,
+		run: async api => {
+			await api.require('title');
+			await api.suppressGuides();
+			await api.click('btnStart', 2000);
+			await api.require('option');
+			await api.click('btnKeyConfig', 800);
+			await api.require('keyConfig', 4000);
+			await api.sleep(500);
+		},
+	},
+	// 11) iOS/iPadOS: ロード画面のPlayボタン (btnPlay) は g_isIos のときだけ出る
+	{
+		name: 'ios',
+		screens: ['title', 'option', 'loading', 'main'],
+		ua: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1',
+		dos: SHORT,
+		run: async api => {
+			await api.require('title');
+			await api.suppressGuides();
+			await api.click('btnStart', 2000);
+			await api.require('option');
+			await api.click('btnPlay', 1500);
+			if (await api.require('loadingIos', 10000)) {
+				await api.sleep(500);
+				await api.click('btnPlay', 1000);
+				await api.sleep(1000);
+			}
 		},
 	},
 ];
