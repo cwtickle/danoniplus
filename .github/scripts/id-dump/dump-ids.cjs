@@ -215,7 +215,7 @@ const applyDosOverride = (html, override) => {
 
 	for (const sc of targets) {
 		const t0 = Date.now();
-		const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+		const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, ...(sc.ua ? { userAgent: sc.ua } : {}) });
 		await context.addInitScript(observerScript);
 		const page = await context.newPage();
 		const errors = [];

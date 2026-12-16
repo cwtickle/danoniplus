@@ -49,7 +49,7 @@ const SECTION_MAP = [
 	{ re: /^(詳細ヘルプ画面|Detailed Help Screen)/, key: 'helpOverlay', screens: ['helpOverlay'] },
 	{ re: /^(ガイド画面|Guide screen)/, key: 'settingsGuide', screens: ['settingsGuide'] },
 	{ re: /^(キーコンフィグ画面|Key configuration screen)/, key: 'keyConfig', screens: ['keyConfig'] },
-	{ re: /^(ロード画面|loading screen)/i, key: 'loading', screens: ['loading'] },
+	{ re: /^(ロード画面|loading screen)/i, key: 'loading', screens: ['loading', 'loadingIos'] },
 	{ re: /^(メイン画面|Play screen)/, key: 'main', screens: ['main'] },
 	{ re: /^(結果画面|Result screen)/, key: 'result', screens: ['result'] },
 	{ re: /^(疑似フルスクリーン|Pseudo-Fullscreen)/i, key: 'pseudoFullscreen', screens: null }, // body直下(divRoot外)の要素
