@@ -332,58 +332,68 @@ const compareSections = wikiParsed => {
 const primary = compareSections(wiki);
 report.sections = primary.sections;
 
+const counts = sections => ({
+	notInWiki: sections.reduce((n, sec) => n + (sec.notInWiki?.length ?? 0), 0),
+	notObserved: sections.reduce((n, sec) => n + (sec.notObserved?.length ?? 0), 0),
+});
+
 // 日本語版レポートでは、同じ作業ディレクトリにある他のWikiも突き合わせて、
-// 画面×Wikiの横並び表を冒頭に出す (どの画面で何が抜けているか一目で分かるように)
+// 画面別サマリ表とWikiごとの詳細を1つにまとめる (Step Summary の表示はこれ1つで完結する)
 const WIKI_LABELS = { 'wiki-ja': 'GitHub日本語', 'wiki-en': 'GitHub英語', 'wiki-gitlab/Ja': 'GitLab日本語', 'wiki-gitlab/En': 'GitLab英語' };
-const combinedLines = [];
+let text;
 if (wikiDir === 'wiki-ja') {
-	const columns = [{ label: WIKI_LABELS[wikiDir], sections: primary.sections }];
+	const columns = [{ label: WIKI_LABELS[wikiDir], ...primary }];
 	for (const [dir, label] of Object.entries(WIKI_LABELS)) {
 		if (dir === wikiDir) continue;
 		const file = path.join(dir, 'IdReferenceIndex.md');
 		if (!fs.existsSync(file)) continue;
-		columns.push({ label, sections: compareSections(parseWiki(fs.readFileSync(file, 'utf8'))).sections });
+		columns.push({ label, ...compareSections(parseWiki(fs.readFileSync(file, 'utf8'))) });
 	}
-	if (columns.length > 1) {
-		const cell = sec => {
-			if (!sec) return '-';
-			if (sec.status !== 'ok') return sec.status;
-			const parts = [
-				// 追記候補は、Wikiのどこに入れるか分かるよう親IDを付ける
-				...sec.notInWiki.map(u => `+\`${u.parents.filter(x => x !== 'divRoot').join(' > ') || '(トップレベル)'} > ${u.id}\``),
-				// '-' はどのパターンでも検出できなかったものだけ。条件付き生成の可能性があるものは '?'
-				...sec.notObserved.map(e => `${e.cls === 'dynamic' || e.cls === 'literal' ? '?' : '-'}\`${e.id}\``),
-			];
-			return parts.length ? parts.join('<br>') : '—';
-		};
-		combinedLines.push('#### 画面別サマリ (+親 > ID: Wiki追記候補 / -: どのパターンでも未検出 / ?: 条件付き生成の可能性)', '');
-		combinedLines.push(`|画面|${columns.map(c => c.label).join('|')}|`, `|---|${columns.map(() => '---').join('|')}|`);
-		let omitted = 0;
-		primary.sections.forEach((sec, idx) => {
-			const cells = columns.map(c => cell(c.sections[idx]));
-			if (cells.every(c => c === '—')) { omitted++; return; }
-			combinedLines.push(`|${sec.title}|${cells.join('|')}|`);
-		});
-		if (omitted) combinedLines.push('', `_差分なしの画面 ${omitted}件は省略_`);
-		combinedLines.push('');
+	const cell = sec => {
+		if (!sec) return '-';
+		if (sec.status !== 'ok') return sec.status;
+		const parts = [
+			// 追記候補は、Wikiのどこに入れるか分かるよう親IDを付ける
+			...sec.notInWiki.map(u => `+\`${u.parents.filter(x => x !== 'divRoot').join(' > ') || '(トップレベル)'} > ${u.id}\``),
+			// '-' はどのパターンでも検出できなかったものだけ。条件付き生成の可能性があるものは '?'
+			...sec.notObserved.map(e => `${e.cls === 'dynamic' || e.cls === 'literal' ? '?' : '-'}\`${e.id}\``),
+		];
+		return parts.length ? parts.join('<br>') : '—';
+	};
+	const out = ['# ID一覧 突き合わせレポート', ''];
+	out.push(`- ID一覧へのリンク: GitHub [日本語版](${WIKI_URLS['wiki-ja']}) / [英語版](${WIKI_URLS['wiki-en']})、GitLab [日本語版](${WIKI_URLS['wiki-gitlab/Ja']}) / [英語版](${WIKI_URLS['wiki-gitlab/En']})`, '');
+	out.push('## 画面別サマリ', '', '_+親 > ID: Wiki追記候補 / -: どのパターンでも未検出 / ?: 条件付き生成の可能性_', '');
+	out.push(`|画面|${columns.map(c => c.label).join('|')}|`, `|---|${columns.map(() => '---').join('|')}|`);
+	let omitted = 0;
+	primary.sections.forEach((sec, idx) => {
+		const cells = columns.map(c => cell(c.sections[idx]));
+		if (cells.every(c => c === '—')) { omitted++; return; }
+		out.push(`|${sec.title}|${cells.join('|')}|`);
+	});
+	if (omitted) out.push('', `_差分なしの画面 ${omitted}件は省略_`);
+	for (const col of columns) {
+		const c = counts(col.sections);
+		out.push('', `## ${col.label}版`, '', `Wikiに無いが観測されたID: ${c.notInWiki}件 / Wikiにあるが観測されなかったID: ${c.notObserved}件`, '');
+		out.push('<details><summary>詳細レポート</summary>', '');
+		if (col === columns[0]) out.push(...scenarioLines);
+		out.push(...col.lines, '</details>');
+	}
+	out.push('');
+	text = out.join('\n');
+} else {
+	const c = counts(report.sections);
+	md.push(`- Wikiに無いが観測されたID: ${c.notInWiki}件 / Wikiにあるが観測されなかったID: ${c.notObserved}件`, '');
+	md.push('<details><summary>詳細レポート (シナリオ実行状況・セクション別)</summary>', '');
+	md.push(...scenarioLines, ...primary.lines);
+	md.push('</details>', '');
+	text = md.join('\n');
+	// GitLab日本語版はワークフローが Step Summary へ cat するが、内容は日本語版レポートに
+	// 統合済みのため、Summary上は重複させない (成果物のJSONは通常どおり出力する)
+	if (process.env.GITHUB_STEP_SUMMARY && wikiDir === 'wiki-gitlab/Ja') {
+		text = '<!-- ID一覧 突き合わせレポートは上記に統合 -->';
 	}
 }
-
-// 冒頭に件数サマリと横並び表を出し、詳細 (シナリオ実行状況・セクション別) は折りたたむ
-const totalNotInWiki = report.sections.reduce((n, sec) => n + (sec.notInWiki?.length ?? 0), 0);
-const totalNotObserved = report.sections.reduce((n, sec) => n + (sec.notObserved?.length ?? 0), 0);
-md.push(`- Wikiに無いが観測されたID: ${totalNotInWiki}件 / Wikiにあるが観測されなかったID: ${totalNotObserved}件`, '');
-md.push(...combinedLines);
-md.push('<details><summary>詳細レポート (シナリオ実行状況・セクション別)</summary>', '');
-md.push(...scenarioLines, ...primary.lines);
-md.push('</details>', '');
-const text = md.join('\n');
 if (outFile) fs.writeFileSync(outFile, text); else console.log(text);
-// 英語版レポートはワークフロー側で Step Summary に出されないため、
-// ここで折りたたみとして追記する (日本語版はワークフローが cat する)
-if (process.env.GITHUB_STEP_SUMMARY && title.includes('英語版')) {
-	fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `\n<details><summary>${title}</summary>\n\n${text}\n</details>\n\n`);
-}
 if (jsonFile) fs.writeFileSync(jsonFile, JSON.stringify(report, null, 1));
 const sum = report.sections.map(s => s.status === 'ok' ? `${s.title}: +${s.notInWiki.length}/-${s.notObserved.length}` : `${s.title}: ${s.status}`).join('  ');
 console.error(sum);
