@@ -221,8 +221,8 @@ R23 が行うこと (どれも反映済みなら何もしないので、再実�
 レイアウト変更などで ID が増減したときは、**R32** で Wiki の ID 一覧 (`IdReferenceIndex`) とのずれを確認する。リリース手順の一部ではなく、随時実行の検査である。
 
 - **起動**: `develop` 向け PR で `js/**`、`danoni/danoni1.html`、`danoni/danoni5.html`、`danoni/ringtest.html`、`.github/scripts/id-dump/**` のいずれかが変わると自動で動く。手動実行では `ref` で検査対象のブランチまたはタグを指定できる (空欄の場合は実行ブランチ)。
-- **仕組み**: Playwright (Chromium) でゲームを自動操作する 9 種のシナリオ (default / rich / ring / select / keygroup / flat / autoplay / dense17 / keyself) を実行し、`MutationObserver` で DOM に追加された ID を画面ごとに収集して、GitHub 版・GitLab 版それぞれの日本語版・英語版 Wiki と突き合わせる。dense17 は判定数が 20 を超えたときだけ出る結果画面の `lblAdj` などと、17key 譜面で表示できるキーコンフィグ画面の ColorGroup などを、keyself は別キーモードの Self 保存パターンがある場合のみ出る `btnPtnSelf` を出すためのシナリオである。
-- **結果**: Step Summary に GitHub 日本語版と GitLab 日本語版のレポートが出力され、成果物 `id-reference-report` に `observed.json` と GitHub 版・GitLab 版の日英レポート (Markdown / JSON) が保存される。GitLab 版 Wiki の取得に失敗した場合は、GitLab 版の突き合わせのみスキップされる。レポートには「Wiki に無いが観測された ID (追記候補)」と「Wiki にあるが観測されなかった ID (誤記・削除漏れ候補 / 動的生成の可能性 / シナリオ不足の可能性に分類)」が載る。
+- **仕組み**: Playwright (Chromium) でゲームを自動操作する 10 種のシナリオ (default / rich / ring / select / keygroup / flat / autoplay / dense17 / keyself / debug) を実行し、`MutationObserver` で DOM に追加された ID を画面ごとに収集して、GitHub 版・GitLab 版それぞれの日本語版・英語版 Wiki と突き合わせる。dense17 は判定数が 20 を超えたときだけ出る結果画面の `lblAdj` などと、17key 譜面で表示できるキーコンフィグ画面の ColorGroup などを、keyself は別キーモードの Self 保存パターンがある場合のみ出る `btnPtnSelf` を、debug はデバッグモード (`?debug=true`) のときだけ出るキーコンフィグ画面の `arrowChara*N*` などを出すためのシナリオである。
+- **結果**: Step Summary に画面×Wikiの横並びサマリ表と各レポート (英語版は折りたたみ) が出力され、成果物 `id-reference-report` に `observed.json` と GitHub 版・GitLab 版の日英レポート (Markdown / JSON) が保存される。GitLab 版 Wiki の取得に失敗した場合は、GitLab 版の突き合わせのみスキップされる。レポートには「Wiki に無いが観測された ID (追記候補)」と「Wiki にあるが観測されなかった ID (誤記・削除漏れ候補 / 動的生成の可能性 / シナリオ不足の可能性に分類)」が載る。
 - Wiki は読み取りのみで更新されない。差分があってもジョブは失敗しないため、チェックが緑でもレポートの確認が必要である。Wiki への反映は、レポートを見て手動で行う。
 - ローカルでの実行方法やシナリオの詳細は [`.github/scripts/id-dump/README.md`](scripts/id-dump/README.md) を参照。
 

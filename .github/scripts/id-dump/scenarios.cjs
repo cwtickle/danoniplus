@@ -169,6 +169,9 @@ const tourDisplay = async (api, opt = {}) => {
 	if (await api.click('btnDisplayPreview', 800)) {
 		await api.require('displayPreview', 2000);
 		await api.sleep(400);
+		// ドラッグ可能要素を動かすと previewToast が出る
+		await api.drag('[id^=handle_]', 30, 20);
+		await api.sleep(300);
 		await api.click('btnDisplayPreview2', 500);
 		await api.require('settingsDisplay', 2000);
 	}
@@ -465,6 +468,22 @@ const scenarios = [
 			await api.require('keyConfig', 4000);
 			await clickUntil(api, 'btnPtnChangeR', `g_keyObj.currentPtn === 2`, 6);
 			await api.click('btnPtnSelf', 500);
+		},
+	},
+	// 10) デバッグモード: ?debug=true (g_isDebug) のときだけ出るID (キーコンフィグの arrowChara*N* 等)
+	{
+		name: 'debug',
+		screens: ['title', 'option', 'keyConfig'],
+		query: '?debug=true',
+		dos: SHORT,
+		run: async api => {
+			await api.require('title');
+			await api.suppressGuides();
+			await api.click('btnStart', 2000);
+			await api.require('option');
+			await api.click('btnKeyConfig', 800);
+			await api.require('keyConfig', 4000);
+			await api.sleep(500);
 		},
 	},
 ];

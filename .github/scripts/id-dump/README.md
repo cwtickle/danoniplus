@@ -31,6 +31,7 @@ node .github/scripts/id-dump/compare-wiki.cjs --wiki <wiki>/IdReferenceIndex.md 
 |autoplay|AutoPlay (No Record)|
 |dense17|17key化 + 高密度譜面。キーコンフィグのColorGroup・ImgType等と、判定数20超で出る結果画面のlblAdj等|
 |keyself|7iでキー割り当てを変更して保存し、7keyのkeyPattern:3でbtnPtnSelfを出す|
+|debug|?debug=true (g_isDebug) でキーコンフィグのarrowChara*N*等を出す|
 
 ## 出力の読み方
 - 「Wikiに無いが観測されたID」: Wiki追記候補
