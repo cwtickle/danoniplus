@@ -144,6 +144,32 @@ const makeApi = page => {
 				await page.waitForTimeout(70);
 			}
 		},
+		/**
+		 * フレーム同期の自動ヒットを開始する。
+		 * 矢印フレームに到達する直前に、そのレーンのキー入力イベントを送る。
+		 * mash (ランダム連打) と違い判定数が安定するため、
+		 * 「判定数が一定数を超えたときだけ出るID」の検出に使う。
+		 * プレイ前に開始し、結果画面到達後に stopAutoHit で止めること。
+		 */
+		startAutoHit: () => page.evaluate(() => {
+			const next = {};
+			window.__idDumpAutoHit = setInterval(() => {
+				if (typeof g_currentPage === 'undefined' || g_currentPage !== 'main'
+					|| typeof g_scoreObj === 'undefined' || !g_scoreObj.arrowData) return;
+				g_scoreObj.arrowData.forEach((frames, j) => {
+					next[j] ??= 0;
+					while (next[j] < frames.length && g_scoreObj.frameNum >= frames[next[j]] - 1) {
+						const code = g_workObj.keyCtrlN[j]?.[0];
+						if (code) {
+							document.dispatchEvent(new KeyboardEvent('keydown', { code, bubbles: true }));
+							setTimeout(() => document.dispatchEvent(new KeyboardEvent('keyup', { code, bubbles: true })), 20);
+						}
+						next[j]++;
+					}
+				});
+			}, 5);
+		}),
+		stopAutoHit: () => page.evaluate(() => clearInterval(window.__idDumpAutoHit)),
 		/** 初回ガイドの自動表示を止める(自動表示だと画面名の記録が settingsGuide に混ざるため、btnGuideから開く) */
 		suppressGuides: () => page.evaluate(() => Object.keys(g_guideStepsByPage).forEach(p => markGuideSeen(p))),
 		missed: [],
