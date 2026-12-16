@@ -1,4 +1,4 @@
-# ID一覧の自動突き合わせ (試作)
+# ID一覧の自動突き合わせ
 
 ゲームを実際に動かして、DOMに作られたIDを全て記録し、Wikiの `IdReferenceIndex.md` と突き合わせます。
 ワークフローでは GitHub版(`danoniplus.wiki` / `danoniplus-docs.wiki`)に加え、GitLab版(`danonicw.wiki`、日本語は `Ja/`、英語は `En/`)も対象です。
@@ -29,6 +29,8 @@ node .github/scripts/id-dump/compare-wiki.cjs --wiki <wiki>/IdReferenceIndex.md 
 |keygroup|danoni5.html (複数キー/keyGroup 系のキーコンフィグ)|
 |flat|11key で Scroll=Flat|
 |autoplay|AutoPlay (No Record)|
+|dense17|17key化 + 高密度譜面。キーコンフィグのColorGroup・ImgType等と、判定数20超で出る結果画面のlblAdj等|
+|keyself|7iでキー割り当てを変更して保存し、7keyのkeyPattern:3でbtnPtnSelfを出す|
 
 ## 出力の読み方
 - 「Wikiに無いが観測されたID」: Wiki追記候補
