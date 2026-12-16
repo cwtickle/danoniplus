@@ -23,6 +23,16 @@ const outFile = arg('out', '');
 const jsonFile = arg('json', '');
 const showHier = argv.includes('--hierarchy');
 const title = arg('title', 'ID一覧 突き合わせレポート');   // レポートの見出し(Step Summaryでの重複見出しを避けるため、呼び出し側で言語名などを付けられる)
+// レポート冒頭に貼るWikiページへのリンク。--wiki-url 指定が無ければ、
+// ワークフローのclone先ディレクトリ名 (wiki-ja / wiki-en / wiki-gitlab) から推定する
+const WIKI_URLS = {
+	'wiki-ja': 'https://github.com/cwtickle/danoniplus/wiki/IdReferenceIndex',
+	'wiki-en': 'https://github.com/cwtickle/danoniplus-docs/wiki/IdReferenceIndex',
+	'wiki-gitlab/Ja': 'https://gitlab.com/cwtickle/danonicw/-/wikis/Ja/IdReferenceIndex',
+	'wiki-gitlab/En': 'https://gitlab.com/cwtickle/danonicw/-/wikis/En/IdReferenceIndex',
+};
+const wikiUrl = arg('wiki-url', '') || Object.entries(WIKI_URLS)
+	.find(([dir]) => wikiFile.replace(/\\/g, '/').includes(`${dir}/`))?.[1] || '';
 
 /** Wikiの見出し → 観測画面(g_currentPage)の対応 */
 const SECTION_MAP = [
@@ -173,7 +183,8 @@ const md = [];
 const ranScenarios = Object.keys(obs.scenarios);
 
 md.push(`# ${title}`, '');
-md.push(`- Wiki: \`${path.basename(wikiFile)}\``);
+md.push(wikiUrl ? `- Wiki: [${path.basename(wikiFile)}](${wikiUrl})` : `- Wiki: \`${path.basename(wikiFile)}\``);
+md.push(`- ID一覧へのリンク: GitHub [日本語版](${WIKI_URLS['wiki-ja']}) / [英語版](${WIKI_URLS['wiki-en']})、GitLab [日本語版](${WIKI_URLS['wiki-gitlab/Ja']}) / [英語版](${WIKI_URLS['wiki-gitlab/En']})`);
 md.push('');
 md.push('### シナリオ実行状況', '');
 md.push('|シナリオ|収集ID数|結果|シナリオ中に一度も現れず、押せなかったボタン(IDの改名・条件未達の可能性)|', '|---|---|---|---|');
