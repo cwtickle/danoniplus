@@ -31,8 +31,11 @@ const WIKI_URLS = {
 	'wiki-gitlab/Ja': 'https://gitlab.com/cwtickle/danonicw/-/wikis/Ja/IdReferenceIndex',
 	'wiki-gitlab/En': 'https://gitlab.com/cwtickle/danonicw/-/wikis/En/IdReferenceIndex',
 };
-const wikiUrl = arg('wiki-url', '') || Object.entries(WIKI_URLS)
-	.find(([dir]) => wikiFile.replace(/\\/g, '/').includes(`${dir}/`))?.[1] || '';
+const wikiSegments = path.resolve(wikiFile).split(path.sep);
+const wikiDir = wikiSegments.includes('wiki-gitlab')
+	? `wiki-gitlab/${wikiSegments[wikiSegments.indexOf('wiki-gitlab') + 1] ?? ''}`
+	: wikiSegments.find(seg => seg === 'wiki-ja' || seg === 'wiki-en') ?? '';
+const wikiUrl = arg('wiki-url', '') || WIKI_URLS[wikiDir] || '';
 
 /** Wikiの見出し → 観測画面(g_currentPage)の対応 */
 const SECTION_MAP = [
@@ -320,8 +323,21 @@ for (const sec of wiki) {
 	}
 }
 
+// 冒頭に件数サマリを出し、詳細 (シナリオ実行状況・セクション別) は折りたたむ。
+// Step Summary に4レポート並んでも縦に長くならないようにするため。
+const totalNotInWiki = report.sections.reduce((n, sec) => n + (sec.notInWiki?.length ?? 0), 0);
+const totalNotObserved = report.sections.reduce((n, sec) => n + (sec.notObserved?.length ?? 0), 0);
+md.splice(4, 0,
+	`- Wikiに無いが観測されたID: ${totalNotInWiki}件 / Wikiにあるが観測されなかったID: ${totalNotObserved}件`,
+	'', '<details><summary>詳細レポート (シナリオ実行状況・セクション別)</summary>', '');
+md.push('</details>', '');
 const text = md.join('\n');
 if (outFile) fs.writeFileSync(outFile, text); else console.log(text);
+// 英語版レポートはワークフロー側で Step Summary に出されないため、
+// ここで折りたたみとして追記する (日本語版はワークフローが cat する)
+if (process.env.GITHUB_STEP_SUMMARY && title.includes('英語版')) {
+	fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `\n<details><summary>${title}</summary>\n\n${text}\n</details>\n`);
+}
 if (jsonFile) fs.writeFileSync(jsonFile, JSON.stringify(report, null, 1));
 const sum = report.sections.map(s => s.status === 'ok' ? `${s.title}: +${s.notInWiki.length}/-${s.notObserved.length}` : `${s.title}: ${s.status}`).join('  ');
 console.error(sum);
