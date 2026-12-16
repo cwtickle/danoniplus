@@ -1,4 +1,4 @@
-# ID一覧の自動突き合わせ (試作)
+# ID一覧の自動突き合わせ
 
 ゲームを実際に動かして、DOMに作られたIDを全て記録し、Wikiの `IdReferenceIndex.md` と突き合わせます。
 ワークフローでは GitHub版(`danoniplus.wiki` / `danoniplus-docs.wiki`)に加え、GitLab版(`danonicw.wiki`、日本語は `Ja/`、英語は `En/`)も対象です。
