@@ -188,15 +188,19 @@ const ranScenarios = Object.keys(obs.scenarios);
 md.push(`# ${title}`, '');
 md.push(wikiUrl ? `- Wiki: [${path.basename(wikiFile)}](${wikiUrl})` : `- Wiki: \`${path.basename(wikiFile)}\``);
 md.push(`- ID一覧へのリンク: GitHub [日本語版](${WIKI_URLS['wiki-ja']}) / [英語版](${WIKI_URLS['wiki-en']})、GitLab [日本語版](${WIKI_URLS['wiki-gitlab/Ja']}) / [英語版](${WIKI_URLS['wiki-gitlab/En']})`);
-md.push('');
-md.push('### シナリオ実行状況', '');
-md.push('|シナリオ|収集ID数|結果|シナリオ中に一度も現れず、押せなかったボタン(IDの改名・条件未達の可能性)|', '|---|---|---|---|');
+const scenarioLines = [];
+scenarioLines.push('### シナリオ実行状況', '');
+scenarioLines.push('|シナリオ|収集ID数|結果|シナリオ中に一度も現れず、押せなかったボタン(IDの改名・条件未達の可能性)|', '|---|---|---|---|');
 for (const [name, r] of Object.entries(obs.scenarios)) {
-	md.push(`|${name}|${r.ids}|${r.failure ? '⚠️ ' + r.failure : 'ok (' + r.seconds + 's)'}|${r.missedClicks.length ? r.missedClicks.map(x => `\`${x}\``).join(' ') : '-'}|`);
+	scenarioLines.push(`|${name}|${r.ids}|${r.failure ? '⚠️ ' + r.failure : 'ok (' + r.seconds + 's)'}|${r.missedClicks.length ? r.missedClicks.map(x => `\`${x}\``).join(' ') : '-'}|`);
 }
-md.push('');
+scenarioLines.push('');
 
-for (const sec of wiki) {
+/** Wiki1件分の突き合わせ。セクション別データと詳細Markdown行を返す */
+const compareSections = wikiParsed => {
+	const sections = [];
+	const lines = [];
+	for (const sec of wikiParsed) {
 	// 観測IDの収集
 	const observed = new Map(); // id -> { parents:Set, scenarios:Set }
 	if (sec.def.screens) {
@@ -239,15 +243,15 @@ for (const sec of wiki) {
 	const secBase = { title: sec.title, wikiEntries: sec.entries.length, status, scenarios: relevant.map(([n]) => n), failedScenarios };
 	if (status !== 'ok') {
 		// 比較できないため、詳細(notInWiki/notObserved)はJSON・Markdownの両方で出さない (空配列ではなく null)
-		report.sections.push({ ...secBase, observed: observed.size, notInWiki: null, notObserved: null, hierarchy: [] });
-		md.push(`## ${sec.title}`, '');
+		sections.push({ ...secBase, observed: observed.size, notInWiki: null, notObserved: null, hierarchy: [] });
+		lines.push(`## ${sec.title}`, '');
 		if (status === 'not-run') {
-			md.push(`> 対応するシナリオが実行されていないため、比較できません。(Wiki ${sec.entries.length}件)`, '');
+			lines.push(`> 対応するシナリオが実行されていないため、比較できません。(Wiki ${sec.entries.length}件)`, '');
 		} else {
-			md.push(`> ⚠️ 対応するシナリオは実行されましたが、IDを1件も収集できなかったため、比較できません。(Wiki ${sec.entries.length}件)`);
-			if (failedScenarios.length) failedScenarios.forEach(f => md.push(`> - \`${f.name}\`: ${f.failure}`));
-			else md.push('> - 失敗は記録されていません (シナリオがこの画面へ到達しなかった可能性があります)');
-			md.push('');
+			lines.push(`> ⚠️ 対応するシナリオは実行されましたが、IDを1件も収集できなかったため、比較できません。(Wiki ${sec.entries.length}件)`);
+			if (failedScenarios.length) failedScenarios.forEach(f => lines.push(`> - \`${f.name}\`: ${f.failure}`));
+			else lines.push('> - 失敗は記録されていません (シナリオがこの画面へ到達しなかった可能性があります)');
+			lines.push('');
 		}
 		continue;
 	}
@@ -269,7 +273,7 @@ for (const sec of wiki) {
 	// 「別画面のセクションにWiki記載があり、その画面でも観測済み」のIDは、混入として除外する。
 	const dropped = [];
 	if (sec.def.screens) {
-		const others = wiki.filter(o => o !== sec && o.def.screens && !o.def.screens.some(x => sec.def.screens.includes(x)));
+		const others = wikiParsed.filter(o => o !== sec && o.def.screens && !o.def.screens.some(x => sec.def.screens.includes(x)));
 		unmatched = unmatched.filter(u => {
 			const hit = others.some(o => o.entries.some(e => !(e.pattern && e.pattern.loose) && entryMatches(e, u.id) && // 広いワイルドカード(btn*KeyName*等)は根拠にしない
 				o.def.screens.some(scr => Object.keys(obs.screens[scr] || {}).some(id => entryMatches(e, id)))));
@@ -285,51 +289,91 @@ for (const sec of wiki) {
 	const classified = {};
 	for (const e of missingUniq) { e.cls = e.hint ? 'rename' : classifyMissing(e, src); (classified[e.cls] ??= []).push(e); }
 
-	report.sections.push({
+	sections.push({
 		...secBase, observed: observed.size,
 		notInWiki: unmatched, notObserved: missingUniq.map(e => ({ id: e.id, line: e.line, cls: e.cls, hint: e.hint || undefined })), hierarchy,
 	});
 
-	md.push(`## ${sec.title}`, '');
+	lines.push(`## ${sec.title}`, '');
 	if (failedScenarios.length) {
-		md.push(`> ⚠️ このセクションに関係するシナリオが失敗しています (${failedScenarios.map(f => `\`${f.name}\``).join(', ')})。「観測されなかったID」は収集漏れの可能性があります。`, '');
+		lines.push(`> ⚠️ このセクションに関係するシナリオが失敗しています (${failedScenarios.map(f => `\`${f.name}\``).join(', ')})。「観測されなかったID」は収集漏れの可能性があります。`, '');
 	}
-	md.push(`Wiki ${sec.entries.length}件 / 観測 ${observed.size}件`, '');
-	md.push(`### Wikiに無いが観測されたID (${unmatched.length})`, '');
-	if (unmatched.length === 0) md.push('なし', '');
+	lines.push(`Wiki ${sec.entries.length}件 / 観測 ${observed.size}件`, '');
+	lines.push(`### Wikiに無いが観測されたID (${unmatched.length})`, '');
+	if (unmatched.length === 0) lines.push('なし', '');
 	else {
 		// 親ごとにまとめて、Wikiへ貼りやすい形にする
 		const byParent = {};
 		for (const u of unmatched) (byParent[u.parents.filter(p => p !== 'divRoot').join(' / ') || '(トップレベル)'] ??= []).push(u);
 		for (const [p, list] of Object.entries(byParent)) {
-			md.push(`- 親: \`${p}\``);
-			for (const u of list.sort((a, b) => a.id.localeCompare(b.id))) md.push(`  - \`${u.id}\`  _(${u.scenarios.join(', ')})_`);
+			lines.push(`- 親: \`${p}\``);
+			for (const u of list.sort((a, b) => a.id.localeCompare(b.id))) lines.push(`  - \`${u.id}\`  _(${u.scenarios.join(', ')})_`);
 		}
-		md.push('');
+		lines.push('');
 	}
-	if (dropped.length) md.push(`_遷移直後の混入として除外: ${dropped.map(d => `\`${d}\``).join(', ')}_`, '');
-	md.push(`### Wikiにあるが観測されなかったID (${missingUniq.length})`, '');
-	if (missingUniq.length === 0) md.push('なし', '');
+	if (dropped.length) lines.push(`_遷移直後の混入として除外: ${dropped.map(d => `\`${d}\``).join(', ')}_`, '');
+	lines.push(`### Wikiにあるが観測されなかったID (${missingUniq.length})`, '');
+	if (missingUniq.length === 0) lines.push('なし', '');
 	for (const cls of ['rename', 'nocode', 'dynamic', 'literal', 'unknown']) {
 		const list = classified[cls];
 		if (!list) continue;
-		md.push(`**${CLASS_LABEL[cls]}** (${list.length})`, '');
-		md.push(list.map(e => `\`${e.id}\`${e.cond ? ' ' + e.cond.replace(/\\/g, '') : ''} (L${e.line})${e.hint ? ' → 観測: ' + e.hint.map(h => `\`${h}\``).join('/') : ''}`).join(', '), '');
+		lines.push(`**${CLASS_LABEL[cls]}** (${list.length})`, '');
+		lines.push(list.map(e => `\`${e.id}\`${e.cond ? ' ' + e.cond.replace(/\\/g, '') : ''} (L${e.line})${e.hint ? ' → 観測: ' + e.hint.map(h => `\`${h}\``).join('/') : ''}`).join(', '), '');
 	}
 	if (showHier && hierarchy.length) {
-		md.push(`### 親IDの食い違い (参考, ${hierarchy.length})`, '');
-		for (const h of hierarchy) md.push(`- \`${h.id}\`: 観測 \`${h.observedParents.join(', ')}\` / Wiki \`${h.wikiParents.join(', ')}\``);
-		md.push('');
+		lines.push(`### 親IDの食い違い (参考, ${hierarchy.length})`, '');
+		for (const h of hierarchy) lines.push(`- \`${h.id}\`: 観測 \`${h.observedParents.join(', ')}\` / Wiki \`${h.wikiParents.join(', ')}\``);
+		lines.push('');
+	}
+	}
+	return { sections, lines };
+};
+
+const primary = compareSections(wiki);
+report.sections = primary.sections;
+
+// 日本語版レポートでは、同じ作業ディレクトリにある他のWikiも突き合わせて、
+// 画面×Wikiの横並び表を冒頭に出す (どの画面で何が抜けているか一目で分かるように)
+const WIKI_LABELS = { 'wiki-ja': 'GitHub日本語', 'wiki-en': 'GitHub英語', 'wiki-gitlab/Ja': 'GitLab日本語', 'wiki-gitlab/En': 'GitLab英語' };
+const combinedLines = [];
+if (wikiDir === 'wiki-ja') {
+	const columns = [{ label: WIKI_LABELS[wikiDir], sections: primary.sections }];
+	for (const [dir, label] of Object.entries(WIKI_LABELS)) {
+		if (dir === wikiDir) continue;
+		const file = path.join(dir, 'IdReferenceIndex.md');
+		if (!fs.existsSync(file)) continue;
+		columns.push({ label, sections: compareSections(parseWiki(fs.readFileSync(file, 'utf8'))).sections });
+	}
+	if (columns.length > 1) {
+		const cell = sec => {
+			if (!sec) return '-';
+			if (sec.status !== 'ok') return sec.status;
+			const parts = [
+				...sec.notInWiki.map(u => `+\`${u.id}\``),
+				...sec.notObserved.map(e => `-\`${e.id}\``),
+			];
+			return parts.length ? parts.join('<br>') : '—';
+		};
+		combinedLines.push('### 画面別サマリ (+: Wiki追記候補 / -: 未観測)', '');
+		combinedLines.push(`|画面|${columns.map(c => c.label).join('|')}|`, `|---|${columns.map(() => '---').join('|')}|`);
+		let omitted = 0;
+		primary.sections.forEach((sec, idx) => {
+			const cells = columns.map(c => cell(c.sections[idx]));
+			if (cells.every(c => c === '—')) { omitted++; return; }
+			combinedLines.push(`|${sec.title}|${cells.join('|')}|`);
+		});
+		if (omitted) combinedLines.push('', `_差分なしの画面 ${omitted}件は省略_`);
+		combinedLines.push('');
 	}
 }
 
-// 冒頭に件数サマリを出し、詳細 (シナリオ実行状況・セクション別) は折りたたむ。
-// Step Summary に4レポート並んでも縦に長くならないようにするため。
+// 冒頭に件数サマリと横並び表を出し、詳細 (シナリオ実行状況・セクション別) は折りたたむ
 const totalNotInWiki = report.sections.reduce((n, sec) => n + (sec.notInWiki?.length ?? 0), 0);
 const totalNotObserved = report.sections.reduce((n, sec) => n + (sec.notObserved?.length ?? 0), 0);
-md.splice(4, 0,
-	`- Wikiに無いが観測されたID: ${totalNotInWiki}件 / Wikiにあるが観測されなかったID: ${totalNotObserved}件`,
-	'', '<details><summary>詳細レポート (シナリオ実行状況・セクション別)</summary>', '');
+md.push(`- Wikiに無いが観測されたID: ${totalNotInWiki}件 / Wikiにあるが観測されなかったID: ${totalNotObserved}件`, '');
+md.push(...combinedLines);
+md.push('<details><summary>詳細レポート (シナリオ実行状況・セクション別)</summary>', '');
+md.push(...scenarioLines, ...primary.lines);
 md.push('</details>', '');
 const text = md.join('\n');
 if (outFile) fs.writeFileSync(outFile, text); else console.log(text);
