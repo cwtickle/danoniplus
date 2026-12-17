@@ -2,7 +2,7 @@ name: PR Labeler
 
 on:
   pull_request_target:
-    types: [opened, synchronize, reopened]
+    types: [opened, synchronize, reopened, edited]
 
 permissions:
   contents: read
@@ -40,3 +40,10 @@ jobs:
           for label in $labels; do
             gh pr edit "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --add-label "$label"
           done
+
+      # PR本文に「Discord」が含まれていたら Discord / Gitter ラベルを付ける
+      - name: Add Discord label
+        if: contains(github.event.pull_request.body, 'Discord')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh pr edit ${{ github.event.pull_request.number }} --repo ${{ github.repository }} --add-label "Discord / Gitter"
