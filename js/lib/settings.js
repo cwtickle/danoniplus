@@ -2491,8 +2491,8 @@ const makeDisplayHelpPreview = (_parent, _key, _top, _height) => {
 			{ name: `Extreme`, color: `#ff7878`, vals: base.map(v => Math.abs(v) === 1 ? v : v * (Math.abs(v) > 1 ? 1.5 : 0.75)) },
 			{ name: `Soft`, color: `#8cffa0`, vals: base.map(v => 1 + (v - 1) * 0.5) },
 		];
-		// 重なる区間では ON > Soft > Extreme > OFF の順で手前に来るよう描画順を変える (凡例は定義順)
-		const drawOrder = { OFF: 0, Extreme: 1, Soft: 2, ON: 3 };
+		// 重なる区間では Soft > ON > Extreme > OFF の順で手前に来るよう描画順を変える (凡例は定義順)
+		const drawOrder = { OFF: 0, Extreme: 1, ON: 2, Soft: 3 };
 		[...series].sort((a, b) => drawOrder[a.name] - drawOrder[b.name]).forEach(s => {
 			ctx.strokeStyle = s.color;
 			ctx.lineWidth = s.name === `ON` ? 3 : 2;
