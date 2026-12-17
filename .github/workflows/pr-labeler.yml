@@ -1,7 +1,7 @@
 name: PR Labeler
 
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, synchronize, reopened, edited]
 
 permissions:
@@ -10,11 +10,16 @@ permissions:
 
 jobs:
   label:
-    # リリースPR (develop -> master) にはラベルを付けない
-    if: github.event.pull_request.head.ref != 'develop' || github.event.pull_request.base.ref != 'master'
+    # リリースPR (develop -> master) とフォークからのPRにはラベルを付けない
+    if: >-
+      (github.event.pull_request.head.ref != 'develop' || github.event.pull_request.base.ref != 'master') &&
+      github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     steps:
+      # 判定スクリプトはベースブランチ側のものを使う
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
 
       - uses: actions/labeler@v5
         with:
