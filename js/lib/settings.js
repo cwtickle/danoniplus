@@ -2272,7 +2272,7 @@ const openHelpOverlay = (_title, _msg, _stateKey) => {
 	});
 
 	// プレビューがある設定は、本文の下にプレビュー領域を確保する
-	const previewH = g_helpPreviewDefs[_stateKey] === undefined ? 0 : Math.round(g_sHeight * g_limitObj.helpPreviewRate);
+	const previewH = (g_helpPreviewDefs[_stateKey] === undefined && g_displayHelpDefs[_stateKey] === undefined) ? 0 : Math.round(g_sHeight * g_limitObj.helpPreviewRate);
 
 	// 本文(スクロール可)。本文内のクリックでは閉じない
 	const body = createEmptySprite(overlay, `helpBody`, {
@@ -2363,14 +2363,18 @@ const openHelpOverlay = (_title, _msg, _stateKey) => {
 	);
 	createScText(btnHelpClose, `HelpClose`, { displayName: `helpOverlay`, targetLabel: `btnHelpClose`, x: -5 });
 	if (previewH > 0) {
-		const def = g_helpPreviewDefs[_stateKey];
-		let func;
-		if (def?.ring) {
-			func = makeRingHelpPreview;
+		if (g_displayHelpDefs[_stateKey] !== undefined) {
+			makeDisplayHelpPreview(overlay, _stateKey, g_sHeight - 30 - previewH, previewH);
 		} else {
-			func = makeHelpPreview;
+			const def = g_helpPreviewDefs[_stateKey];
+			let func;
+			if (def?.ring) {
+				func = makeRingHelpPreview;
+			} else {
+				func = makeHelpPreview;
+			}
+			func(overlay, _stateKey, g_sHeight - 30 - previewH, previewH);
 		}
-		func(overlay, _stateKey, g_sHeight - 30 - previewH, previewH);
 	}
 	// ユーザカスタムイベント(ヘルプ表示)
 	safeExecuteCustomHooks(`g_customJsObj.helpOverlay`, g_customJsObj.helpOverlay);
@@ -2427,6 +2431,145 @@ const isLongHelp = _msg =>
  * - ring      : リングのプレビューを出す
  * - withRing  : リングノートがある譜面では、矢印のプレビューにリングも重ねて表示する
  */
+/**
+ * Display設定の詳細ヘルプ内プレビュー
+ * - キー名は g_stateObj のキー名 (d_*)
+ * - 選択肢ごとの違いを図で示す (文章だけでは有無・度合いが伝わりにくいため)
+ */
+const g_displayHelpDefs = {
+	d_velocity: {},
+	d_color: {},
+	d_background: {},
+	d_arroweffect: {},
+};
+
+/**
+ * Display設定の詳細ヘルプ内プレビュー (Canvas描画)
+ * @param {HTMLDivElement} _parent オーバーレイ
+ * @param {string} _key g_displayHelpDefs のキー
+ * @param {number} _top 配置Y座標
+ * @param {number} _height 領域の高さ
+ */
+const makeDisplayHelpPreview = (_parent, _key, _top, _height) => {
+	const bright = g_headerObj.baseBrightFlg;
+	const area = createEmptySprite(_parent, `helpPreview`, {
+		x: 30, y: _top, w: g_sWidth - 60, h: _height, pointerEvents: C_DIS_AUTO,
+	});
+	g_handler.addListener(area, `click`, evt => evt.stopPropagation());
+	const canvas = document.createElement(`canvas`);
+	canvas.id = `helpPreviewCanvas`;
+	const w = g_sWidth - 60;
+	canvas.width = w * g_dpr;
+	canvas.height = _height * g_dpr;
+	Object.assign(canvas.style, {
+		position: `absolute`, left: `0px`, top: `0px`,
+		width: `${wUnit(w)}px`, height: `${wUnit(_height)}px`, pointerEvents: C_DIS_NONE,
+	});
+	area.appendChild(canvas);
+	const ctx = canvas.getContext(`2d`);
+	ctx.scale(g_dpr, g_dpr);
+	const fg = bright ? `#222222` : `#eeeeee`;
+	const grid = bright ? `#cccccc` : `#444444`;
+	ctx.font = `14px ${getBasicFont()}`;
+	ctx.textBaseline = `middle`;
+
+	const arrow = (x, y, size, color, angle = 0) => {
+		ctx.save();
+		ctx.translate(x, y);
+		ctx.rotate(angle);
+		ctx.fillStyle = color;
+		ctx.beginPath();
+		ctx.moveTo(0, -size);
+		ctx.lineTo(size * 0.8, 0);
+		ctx.lineTo(size * 0.3, 0);
+		ctx.lineTo(size * 0.3, size);
+		ctx.lineTo(-size * 0.3, size);
+		ctx.lineTo(-size * 0.3, 0);
+		ctx.lineTo(-size * 0.8, 0);
+		ctx.closePath();
+		ctx.fill();
+		ctx.restore();
+	};
+	const label = (text, x, y, color = fg) => {
+		ctx.fillStyle = color;
+		ctx.fillText(text, x, y);
+	};
+
+	if (_key === `d_velocity`) {
+		// 速度変化のグラフ: 選択肢ごとに振れ幅がどう変わるか
+		const gx0 = 70, gx1 = w - 150, gy0 = 20, gy1 = _height - 40;
+		ctx.strokeStyle = grid;
+		ctx.strokeRect(gx0, gy0, gx1 - gx0, gy1 - gy0);
+		for (let i = 1; i < 4; i++) {
+			const yy = gy0 + (gy1 - gy0) * i / 4;
+			ctx.beginPath(); ctx.moveTo(gx0, yy); ctx.lineTo(gx1, yy); ctx.stroke();
+		}
+		label(`2.0x`, 10, gy0);
+		label(`1.0x`, 10, (gy0 + gy1) / 2);
+		const base = [1, 1, 1.6, 1.6, 0.7, 0.7, 1.3, 1.3, 1, 1];
+		const series = [
+			{ name: `ON`, color: `#64c8ff`, vals: base },
+			{ name: `OFF`, color: `#969696`, vals: base.map(() => 1) },
+			{ name: `Extreme`, color: `#ff7878`, vals: base.map(v => v > 1 ? 1 + (v - 1) * 1.5 : 1 - (1 - v) * 0.75) },
+			{ name: `Soft`, color: `#8cffa0`, vals: base.map(v => 1 + (v - 1) * 0.5) },
+		];
+		series.forEach((s, si) => {
+			ctx.strokeStyle = s.color;
+			ctx.lineWidth = s.name === `ON` ? 3 : 2;
+			ctx.beginPath();
+			s.vals.forEach((v, i) => {
+				const x = gx0 + (gx1 - gx0) * i / (s.vals.length - 1);
+				const y = gy1 - (v - 0.4) / 1.8 * (gy1 - gy0);
+				if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+			});
+			ctx.stroke();
+			const ly = gy0 + 14 + si * 28;
+			ctx.beginPath(); ctx.moveTo(gx1 + 16, ly); ctx.lineTo(gx1 + 52, ly); ctx.stroke();
+			label(s.name, gx1 + 60, ly);
+		});
+	} else if (_key === `d_color`) {
+		// 色変化する矢印列 (ON) と単色の矢印列 (OFF)
+		const colors = [`#ff6666`, `#ffcc66`, `#66ff99`, `#66ccff`, `#cc99ff`, `#ff99cc`];
+		label(`ON`, 30, _height * 0.28);
+		label(`OFF`, 30, _height * 0.72);
+		colors.forEach((c, i) => {
+			const x = 140 + i * ((w - 220) / (colors.length - 1));
+			arrow(x, _height * 0.28, 26, c);
+			arrow(x, _height * 0.72, 26, `#cccccc`);
+		});
+	} else if (_key === `d_background`) {
+		// 背景・マスク・歌詞のレイヤーと、選択肢ごとに表示されるもの
+		const cols = [
+			{ name: `ON`, layers: [true, true, true] },
+			{ name: `OFF`, layers: [false, false, false] },
+			{ name: `Lyrics`, layers: [false, false, true] },
+		];
+		const layerNames = [`Background`, `Mask`, `Lyrics`];
+		const colW = (w - 80) / cols.length;
+		cols.forEach((col, ci) => {
+			const x = 40 + ci * colW;
+			label(col.name, x + colW / 2 - 20, 24);
+			col.layers.forEach((on, li) => {
+				const y = 60 + li * ((_height - 90) / 3);
+				ctx.globalAlpha = on ? 1 : 0.15;
+				ctx.fillStyle = [`#335577`, `#553377`, `#775533`][li];
+				ctx.fillRect(x + 10, y, colW - 40, (_height - 90) / 3 - 14);
+				ctx.globalAlpha = 1;
+				label(layerNames[li], x + 24, y + ((_height - 90) / 3 - 14) / 2, on ? `#ffffff` : fg);
+			});
+		});
+	} else if (_key === `d_arroweffect`) {
+		// モーション付き矢印 (ON) と通常表示 (OFF)
+		label(`ON`, 30, _height * 0.28);
+		label(`OFF`, 30, _height * 0.72);
+		for (let i = 0; i < 6; i++) {
+			const x = 140 + i * ((w - 220) / 5);
+			arrow(x, _height * 0.28, 26, `#66ccff`, (i - 2.5) * 0.35);
+			arrow(x, _height * 0.72, 26, `#66ccff`);
+		}
+	}
+};
+
 const g_helpPreviewDefs = {
 	speed: { sub: `speedChange`, btnUse: false, speedBtn: true },
 	motion: { withRing: true },
@@ -4845,6 +4988,19 @@ const createSettingsDisplayWindow = _sprite => {
 			);
 			withShortCutDesc();
 
+			// 詳細ヘルプがある項目は、ボタンの右横にヘルプアイコンを出す
+			if (g_displayHelpDefs[`d_${_name.toLowerCase()}`] !== undefined) {
+				const hasR = g_settings[`d_${_name}s`] !== undefined;
+				displaySprite.appendChild(
+					makeSettingLblCssButton(`btnHelp${toCapitalize(_name)}`, `?`, _heightPos,
+						() => openHelpOverlay(g_lblNameObj[`d_${toCapitalize(_name)}`],
+							g_msgObj[`d_${_name.toLowerCase()}`], `d_${_name.toLowerCase()}`), {
+							x: (hasR ? 148 : 176) + 180 * _widthPos, w: 18, y: 2 + 20 * _heightPos, h: 18,
+							title: g_msgObj[`d_${_name.toLowerCase()}`]?.split(/\r?\n/)[0],
+						}, g_cssObj.button_Mini)
+				);
+			}
+
 			// Display切替ボタン（ON/OFF以外用）
 			if (g_settings[`d_${_name}s`] !== undefined) {
 				displaySprite.appendChild(
@@ -4864,7 +5020,7 @@ const createSettingsDisplayWindow = _sprite => {
 				disabledLbl.classList.add(g_cssObj[`button_Disabled${_state}`]);
 
 				disabledLbl.style.display = _disabled ? C_DIS_INHERIT : C_DIS_NONE;
-				[linkId, `${linkId}R`].forEach(id => {
+				[linkId, `${linkId}R`, `btnHelp${toCapitalize(_name)}`].forEach(id => {
 					const el = document.getElementById(id);
 					if (el !== null) {
 						el.style.display = _disabled ? C_DIS_NONE : ``;
