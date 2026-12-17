@@ -2495,10 +2495,16 @@ const makeDisplayHelpPreview = (_parent, _key, _top, _height) => {
 			ctx.strokeStyle = s.color;
 			ctx.lineWidth = s.name === `ON` ? 3 : 2;
 			ctx.beginPath();
+			// 速度変化は段階的に切り替わるため、斜めではなく横→縦の階段状に描く
 			s.vals.forEach((v, i) => {
 				const x = gx0 + (gx1 - gx0) * i / (s.vals.length - 1);
 				const y = toY(v);
-				if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+				if (i === 0) {
+					ctx.moveTo(x, y);
+				} else {
+					ctx.lineTo(x, toY(s.vals[i - 1]));
+					ctx.lineTo(x, y);
+				}
 			});
 			ctx.stroke();
 			const ly = gy0 + 14 + si * 28;
