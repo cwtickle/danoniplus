@@ -2466,23 +2466,6 @@ const makeDisplayHelpPreview = (_parent, _key, _top, _height) => {
 	ctx.font = `14px ${getBasicFont()}`;
 	ctx.textBaseline = `middle`;
 
-	const arrow = (x, y, size, color, angle = 0) => {
-		ctx.save();
-		ctx.translate(x, y);
-		ctx.rotate(angle);
-		ctx.fillStyle = color;
-		ctx.beginPath();
-		ctx.moveTo(0, -size);
-		ctx.lineTo(size * 0.8, 0);
-		ctx.lineTo(size * 0.3, 0);
-		ctx.lineTo(size * 0.3, size);
-		ctx.lineTo(-size * 0.3, size);
-		ctx.lineTo(-size * 0.3, 0);
-		ctx.lineTo(-size * 0.8, 0);
-		ctx.closePath();
-		ctx.fill();
-		ctx.restore();
-	};
 	const label = (text, x, y, color = fg) => {
 		ctx.fillStyle = color;
 		ctx.fillText(text, x, y);
