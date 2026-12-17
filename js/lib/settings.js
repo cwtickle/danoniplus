@@ -4919,7 +4919,11 @@ const createSettingsDisplayWindow = _sprite => {
 			displaySprite.appendChild(
 				makeSettingLblCssButton(linkId, dispView(), _heightPos, () => switchDisplay(), {
 					x: 30 + 180 * _widthPos, y: 20 * _heightPos, w: 170, h: 18,
-					title: g_msgObj[`d_${_name.toLowerCase()}`], borderStyle: `solid`, cxtFunc: () => switchDisplay(-1),
+					// 詳細ヘルプがある項目は、他の設定と同様に説明の1行目だけをマウスオーバー表示にする
+					title: g_displayHelpDefs[`d_${_name.toLowerCase()}`] === undefined
+						? g_msgObj[`d_${_name.toLowerCase()}`]
+						: g_msgObj[`d_${_name.toLowerCase()}`]?.split(/\r?\n/)[0],
+					borderStyle: `solid`, cxtFunc: () => switchDisplay(-1),
 				}, `button_${cssBgList[g_settings.displayNum[_name]]}`, `button_${cssBarList[g_settings.displayNum[_name]]}`)
 			);
 			withShortCutDesc();
@@ -4932,7 +4936,6 @@ const createSettingsDisplayWindow = _sprite => {
 							g_msgObj[`d_${_name.toLowerCase()}`], `d_${_name.toLowerCase()}`), {
 							// 既存ボタンの右横に追加する (ボタン自体のサイズ・位置は変えない)
 							x: 385, w: 18, y: 2 + 20 * _heightPos, h: 18,
-							title: g_msgObj[`d_${_name.toLowerCase()}`]?.split(/\r?\n/)[0],
 						}, g_cssObj.button_Mini)
 				);
 			}
