@@ -2598,19 +2598,37 @@ const drawDisplayHelpPanels = (ctx, _key, _w, _h, { fg, grid, bright }) => {
 		const innerX = px + 12, innerW = panelW - 24, top = 36, innerH = _h - top - 12;
 
 		if (_key === `d_color`) {
-			// 個別色変化: 一部の矢印だけ色が変わる / 全体色変化: 全体の色が切り替わる
-			const rowH = innerH / 2;
+			// 縦軸は時間 (上が後に来る矢印)。1つのレーンだけに着目し、色が変わる範囲の違いを示す
+			// - 個別色変化: ある矢印以降 (これから流れてくる矢印) のみ色が変わる
+			// - 全体色変化: あるフレーム以降、すでに表示されている矢印も含めて色が変わる
+			const colW = innerW / 2;
+			const stageH = innerH - 54, laneStep = 16;
 			[
-				{ lbl: g_lblNameObj.hlpIndividual, before: [baseCol, baseCol, baseCol, baseCol], after: [baseCol, indivCol, baseCol, baseCol] },
-				{ lbl: g_lblNameObj.hlpGlobal, before: [baseCol, baseCol, baseCol, baseCol], after: [globalCol, globalCol, globalCol, globalCol] },
-			].forEach((row, ri) => {
-				const cy = top + rowH * ri + rowH / 2 + 6;
-				text(row.lbl, innerX + innerW / 2, cy - 22, { siz: 12, color: enabled ? fg : dim });
-				const groupW = 18 * 3 + 14;
-				const gx = innerX + (innerW - groupW * 2 - 36) / 2 + 8;
-				arrowRow(gx, cy + 2, row.before);
-				text(`→`, gx + groupW + 12, cy + 2, { color: enabled ? fg : dim, siz: 16 });
-				arrowRow(gx + groupW + 36, cy + 2, enabled ? row.after : row.before);
+				{ lbl: g_lblNameObj.hlpIndividual, desc: g_lblNameObj.hlpIndividualDesc, newCnt: 3, color: indivCol },
+				{ lbl: g_lblNameObj.hlpGlobal, desc: g_lblNameObj.hlpGlobalDesc, newCnt: 5, color: globalCol },
+			].forEach((col, ci) => {
+				const cx = innerX + colW * ci + colW / 2;
+				text(col.lbl, cx, top + 6, { siz: 12, bold: true, color: enabled ? fg : dim });
+				const sy = top + 18, sx = cx - laneStep * 2;
+				ctx.fillStyle = stageBg;
+				ctx.fillRect(sx - 4, sy, laneStep * 4 + 8, stageH);
+				// 4レーン。2レーン目のみ色変化の対象 (上から5個の矢印)
+				[[0, [0.6]], [2, [0.35, 0.85]], [3, [0.15, 0.7]]].forEach(([lane, ys]) =>
+					ys.forEach(r => arrow(sx + laneStep * (lane + 0.5), sy + stageH * r, 11, baseCol)));
+				const lx = sx + laneStep * 1.5;
+				const arrowYs = [0, 1, 2, 3, 4].map(k => sy + 12 + k * ((stageH - 24) / 4));
+				arrowYs.forEach((y, k) => arrow(lx, y, 11, enabled && k < col.newCnt ? col.color : baseCol));
+				if (enabled) {
+					// 色が切り替わる境界 (個別: この矢印から / 全体: このフレームから)
+					const by = (arrowYs[2] + arrowYs[3]) / 2;
+					ctx.strokeStyle = col.color;
+					ctx.lineWidth = 1;
+					ctx.setLineDash([3, 3]);
+					ctx.beginPath(); ctx.moveTo(sx - 4, by); ctx.lineTo(sx + laneStep * 4 + 4, by); ctx.stroke();
+					ctx.setLineDash([]);
+				}
+				col.desc.split(`\n`).forEach((line, li) =>
+					text(line, cx, sy + stageH + 12 + li * 14, { siz: 11, color: enabled ? fg : dim }));
 			});
 
 		} else if (_key === `d_background`) {
