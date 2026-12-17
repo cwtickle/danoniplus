@@ -14,12 +14,16 @@
  * --tag を付けると、作成したコミットを指す軽量タグも API で作成する。
  */
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
 
 const args = process.argv.slice(2);
 const opt = name => {
 	const i = args.indexOf(`--${name}`);
-	return i >= 0 ? args[i + 1] : undefined;
+	if (i < 0) return undefined;
+	if (i + 1 >= args.length) {
+		console.error(`--${name} には値が必要です`);
+		process.exit(1);
+	}
+	return args[i + 1];
 };
 const branch = opt('branch');
 const message = opt('message');
@@ -40,7 +44,7 @@ const deletions = [];
 for (let i = 0; i < status.length; i += 2) {
 	const [code, path] = [status[i], status[i + 1]];
 	if (code === 'D') deletions.push({ path });
-	else additions.push({ path, contents: readFileSync(path).toString('base64') });
+	else additions.push({ path, contents: execFileSync('git', ['show', `:${path}`]).toString('base64') }); // 作業ツリーではなくindexの内容を使う
 }
 if (additions.length === 0 && deletions.length === 0) {
 	console.error('コミット対象の変更がありません');
