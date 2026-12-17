@@ -295,6 +295,9 @@ jobs:
             --message "[ver${VERSION}] ${SUMMARY}" \
             --body "$BODY" \
             --tag "v${VERSION}"
+          # Job summary が新しいコミットを指すよう、ローカルも同期する
+          git fetch origin "${GITHUB_REF_NAME}"
+          git reset --hard "origin/${GITHUB_REF_NAME}"
 
       - name: Commit & push to develop and create PR to master
         if: ${{ steps.kind.outputs.support != 'true' && inputs.dry_run == false }}
