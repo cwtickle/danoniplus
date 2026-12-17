@@ -2480,13 +2480,15 @@ const makeDisplayHelpPreview = (_parent, _key, _top, _height) => {
 			const yy = gy0 + (gy1 - gy0) * i / 4;
 			ctx.beginPath(); ctx.moveTo(gx0, yy); ctx.lineTo(gx1, yy); ctx.stroke();
 		}
-		label(`2.0x`, 10, gy0);
-		label(`1.0x`, 10, (gy0 + gy1) / 2);
+		// 縦軸は0.4〜2.6倍。ラベルも曲線と同じ変換で配置する
+		const toY = v => gy1 - (v - 0.4) / 2.2 * (gy1 - gy0);
+		label(`2.0x`, 10, toY(2));
+		label(`1.0x`, 10, toY(1));
 		const base = [1, 1, 1.6, 1.6, 0.7, 0.7, 1.3, 1.3, 1, 1];
 		const series = [
 			{ name: `ON`, color: `#64c8ff`, vals: base },
 			{ name: `OFF`, color: `#969696`, vals: base.map(() => 1) },
-			{ name: `Extreme`, color: `#ff7878`, vals: base.map(v => v > 1 ? 1 + (v - 1) * 1.5 : 1 - (1 - v) * 0.75) },
+			{ name: `Extreme`, color: `#ff7878`, vals: base.map(v => v * (Math.abs(v) > 1 ? 1.5 : 0.75)) },
 			{ name: `Soft`, color: `#8cffa0`, vals: base.map(v => 1 + (v - 1) * 0.5) },
 		];
 		series.forEach((s, si) => {
@@ -2495,7 +2497,7 @@ const makeDisplayHelpPreview = (_parent, _key, _top, _height) => {
 			ctx.beginPath();
 			s.vals.forEach((v, i) => {
 				const x = gx0 + (gx1 - gx0) * i / (s.vals.length - 1);
-				const y = gy1 - (v - 0.4) / 1.8 * (gy1 - gy0);
+				const y = toY(v);
 				if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
 			});
 			ctx.stroke();
