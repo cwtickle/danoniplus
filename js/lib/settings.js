@@ -2491,24 +2491,28 @@ const makeDisplayHelpPreview = (_parent, _key, _top, _height) => {
 			{ name: `Extreme`, color: `#ff7878`, vals: base.map(v => Math.abs(v) === 1 ? v : v * (Math.abs(v) > 1 ? 1.5 : 0.75)) },
 			{ name: `Soft`, color: `#8cffa0`, vals: base.map(v => 1 + (v - 1) * 0.5) },
 		];
-		series.forEach((s, si) => {
+		// 重なる区間では ON > Soft > Extreme > OFF の順で手前に来るよう描画順を変える (凡例は定義順)
+		const drawOrder = { OFF: 0, Extreme: 1, Soft: 2, ON: 3 };
+		[...series].sort((a, b) => drawOrder[a.name] - drawOrder[b.name]).forEach(s => {
 			ctx.strokeStyle = s.color;
 			ctx.lineWidth = s.name === `ON` ? 3 : 2;
-			// 同じ値で重なる区間でも全系列が見えるよう、系列ごとに少しだけ縦にずらす
-			const dy = (si - (series.length - 1) / 2) * 2;
 			ctx.beginPath();
 			// 速度変化は段階的に切り替わるため、斜めではなく横→縦の階段状に描く
 			s.vals.forEach((v, i) => {
 				const x = gx0 + (gx1 - gx0) * i / (s.vals.length - 1);
-				const y = toY(v) + dy;
+				const y = toY(v);
 				if (i === 0) {
 					ctx.moveTo(x, y);
 				} else {
-					ctx.lineTo(x, toY(s.vals[i - 1]) + dy);
+					ctx.lineTo(x, toY(s.vals[i - 1]));
 					ctx.lineTo(x, y);
 				}
 			});
 			ctx.stroke();
+		});
+		series.forEach((s, si) => {
+			ctx.strokeStyle = s.color;
+			ctx.lineWidth = s.name === `ON` ? 3 : 2;
 			const ly = gy0 + 14 + si * 28;
 			ctx.beginPath(); ctx.moveTo(gx1 + 16, ly); ctx.lineTo(gx1 + 52, ly); ctx.stroke();
 			label(s.name, gx1 + 60, ly);
