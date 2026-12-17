@@ -10,8 +10,8 @@ permissions:
 
 jobs:
   label:
-    # リリースPR (danoniplus-ci-bot作成) にはラベルを付けない
-    if: github.event.pull_request.user.login != 'danoniplus-ci-bot[bot]'
+    # リリースPR (develop -> master) にはラベルを付けない
+    if: !(github.event.pull_request.head.ref == 'develop' && github.event.pull_request.base.ref == 'master')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
