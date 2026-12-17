@@ -11,7 +11,7 @@ permissions:
 jobs:
   label:
     # リリースPR (develop -> master) にはラベルを付けない
-    if: !(github.event.pull_request.head.ref == 'develop' && github.event.pull_request.base.ref == 'master')
+    if: github.event.pull_request.head.ref != 'develop' || github.event.pull_request.base.ref != 'master'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -47,3 +47,15 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: gh pr edit ${{ github.event.pull_request.number }} --repo ${{ github.repository }} --add-label "Discord / Gitter"
+
+      # ID一覧に影響する変更 (新規IDの追加) があれば Layout Changes ラベルを付ける
+      - name: Add Layout Changes label
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          label=$(node .github/scripts/pr-label-layout.mjs)
+          if [ -n "$label" ]; then
+            gh pr edit "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --add-label "$label"
+          fi
