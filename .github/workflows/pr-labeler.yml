@@ -1,0 +1,27 @@
+name: PR Labeler
+
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  label:
+    # リリースPR (danoniplus-ci-bot作成) にはラベルを付けない
+    if: github.event.pull_request.user.login != 'danoniplus-ci-bot[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/labeler@v5
+        with:
+          repo-token: ${{ secrets.GITHUB_TOKEN }}
+          sync-labels: false
+
+      # PRタイトルの接頭辞が fix: の場合は bug ラベルを付ける
+      - name: Add bug label for fix PRs
+        if: startsWith(github.event.pull_request.title, 'fix:')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh pr edit ${{ github.event.pull_request.number }} --repo ${{ github.repository }} --add-label bug
