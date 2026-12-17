@@ -2459,15 +2459,11 @@ const makeDisplayHelpPreview = (_parent, _key, _top, _height) => {
 	const canvas = document.createElement(`canvas`);
 	canvas.id = `helpPreviewCanvas`;
 	const w = g_sWidth - 60;
-	canvas.width = w * g_dpr;
-	canvas.height = _height * g_dpr;
 	Object.assign(canvas.style, {
-		position: `absolute`, left: `0px`, top: `0px`,
-		width: `${wUnit(w)}px`, height: `${wUnit(_height)}px`, pointerEvents: C_DIS_NONE,
+		position: `absolute`, left: `0px`, top: `0px`, pointerEvents: C_DIS_NONE,
 	});
 	area.appendChild(canvas);
-	const ctx = canvas.getContext(`2d`);
-	ctx.scale(g_dpr, g_dpr);
+	const ctx = applyCanvasSize(canvas, w, _height);
 	const fg = bright ? `#222222` : `#eeeeee`;
 	const grid = bright ? `#cccccc` : `#444444`;
 	ctx.font = `14px ${getBasicFont()}`;
@@ -4990,12 +4986,12 @@ const createSettingsDisplayWindow = _sprite => {
 
 			// 詳細ヘルプがある項目は、ボタンの右横にヘルプアイコンを出す
 			if (g_displayHelpDefs[`d_${_name.toLowerCase()}`] !== undefined) {
-				const hasR = g_settings[`d_${_name}s`] !== undefined;
 				displaySprite.appendChild(
 					makeSettingLblCssButton(`btnHelp${toCapitalize(_name)}`, `?`, _heightPos,
 						() => openHelpOverlay(g_lblNameObj[`d_${toCapitalize(_name)}`],
 							g_msgObj[`d_${_name.toLowerCase()}`], `d_${_name.toLowerCase()}`), {
-							x: (hasR ? 148 : 176) + 180 * _widthPos, w: 18, y: 2 + 20 * _heightPos, h: 18,
+							// ボタンの右横。右端はAppearanceの「>」ボタン右端に揃える
+							x: 367, w: 18, y: 2 + 20 * _heightPos, h: 18,
 							title: g_msgObj[`d_${_name.toLowerCase()}`]?.split(/\r?\n/)[0],
 						}, g_cssObj.button_Mini)
 				);
