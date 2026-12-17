@@ -276,6 +276,7 @@ jobs:
       - name: Commit, push and tag (support)
         if: ${{ steps.kind.outputs.support == 'true' && inputs.dry_run == false }}
         env:
+          GH_TOKEN: ${{ steps.app_token.outputs.token }}
           VERSION: ${{ inputs.version }}
           SUMMARY: ${{ inputs.summary }}
           PRS: ${{ inputs.prs }}
@@ -285,13 +286,15 @@ jobs:
             echo "::error::コミット対象の変更がありません"
             exit 1
           fi
-          MSG=(-m "[ver${VERSION}] ${SUMMARY}")
-          # R05 が Release Notes の取り込み対象 PR を復元するためのトレーラー
-          if [ -n "$PRS" ]; then MSG+=(-m "Release-PRs: ${PRS}"); fi
-          git commit "${MSG[@]}"
-          git tag "v${VERSION}"
-          # ブランチとタグを同時に反映 (片方だけ成功する状態を避ける)
-          git push --atomic origin "HEAD:refs/heads/${GITHUB_REF_NAME}" "refs/tags/v${VERSION}"
+          # botのコミットをsigned (Verified) にするため、git commit ではなくAPI経由で作成する。
+          # R05 が Release Notes の取り込み対象 PR を復元するためのトレーラーは本文に入れる
+          BODY=""
+          if [ -n "$PRS" ]; then BODY="Release-PRs: ${PRS}"; fi
+          node .github/scripts/api-commit.mjs \
+            --branch "${GITHUB_REF_NAME}" \
+            --message "[ver${VERSION}] ${SUMMARY}" \
+            --body "$BODY" \
+            --tag "v${VERSION}"
 
       - name: Commit & push to develop and create PR to master
         if: ${{ steps.kind.outputs.support != 'true' && inputs.dry_run == false }}
@@ -302,8 +305,12 @@ jobs:
         run: |
           git add -A
           if ! git diff --cached --quiet; then
-            git commit -m "[ver${VERSION}] ${SUMMARY}"
-            git push origin develop
+            # botのコミットをsigned (Verified) にするため、git commit ではなくAPI経由で作成する
+            node .github/scripts/api-commit.mjs \
+              --branch develop \
+              --message "[ver${VERSION}] ${SUMMARY}"
+            git fetch origin develop
+            git reset --hard origin/develop
           fi
 
           node -e '
