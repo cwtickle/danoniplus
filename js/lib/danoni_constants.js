@@ -5516,10 +5516,10 @@ const g_lang_msgObj = {
         d_filterline: `Hidden+, Sudden+使用時のフィルターの境界線表示`,
         d_velocity: `途中変速、個別加速の有効化設定\n[ON] 譜面の途中変速・個別加速を有効にします\n[OFF] 速度変化を無効にし、一定速度で流れます\n[Extreme] 全体変速、個別加速について速度変化（の絶対値）が1倍より大きい場合は1.5倍、小さい場合は0.75倍します\n` +
             `[Soft] 全体変速、個別加速について速度変化の振れ幅が緩くなります（Extremeと逆の効果）`,
-        d_color: `色変化の有効化設定\n[ON] 譜面の色変化を有効にします\n[OFF] 色変化を無効にし、矢印は通常の色で表示されます`,
+        d_color: `色変化の有効化設定`,
         d_lyrics: `歌詞表示の有効化設定`,
-        d_background: `背景・マスクモーション、歌詞表示の有効化設定\n[ON] 背景・マスクモーション・歌詞表示を有効にします\n[OFF] 背景・マスクモーション・歌詞表示を無効にします\n[Lyrics] 歌詞表示のみ有効化します`,
-        d_arroweffect: `矢印・フリーズアローモーションの有効化設定\n[ON] 矢印・フリーズアローのモーションを有効にします\n[OFF] モーションを無効にし、矢印は通常の表示になります`,
+        d_background: `背景・マスクモーション、歌詞表示の有効化設定\n[Lyrics] 歌詞表示のみ有効化します`,
+        d_arroweffect: `矢印・フリーズアローモーションの有効化設定`,
         d_special: `作品固有の特殊演出の有効化設定`,
 
         playWindow: `ステップゾーン及び矢印の位置を全体的に回転する等の設定です。\n` +
@@ -5739,9 +5739,9 @@ const g_lang_msgObj = {
         d_filterline: `Filter border display when using "Hidden+" or "Sudden+"`,
         d_velocity: `Enable velocity change settings\n[ON] Enable velocity changes and individual acceleration in the chart\n[OFF] Disable velocity changes; arrows flow at a constant speed\n[Extreme] For overall speed change and individual acceleration, if the speed change (absolute value) is greater than 1x, it will be 1.5x, and if it is less than 1x, it will be 0.75x.\n` +
             `[Soft] For overall speed change and individual acceleration, the fluctuation of speed change is softened (opposite effect to Extreme).`,
-        d_color: `Enable color change settings\n[ON] Enable color changes in the chart\n[OFF] Disable color changes; arrows are shown in their normal colors`,
-        d_background: `Enable background images, animations and lyrics display\n[ON] Enable background, mask animations and lyrics\n[OFF] Disable background, mask animations and lyrics\n[Lyrics] Only enable lyrics display`,
-        d_arroweffect: `Enable sequences' animations\n[ON] Enable arrow and freeze arrow animations\n[OFF] Disable animations; arrows are shown normally`,
+        d_color: `Enable color change settings`,
+        d_background: `Enable background images, animations and lyrics display\n[Lyrics] Only enable lyrics display`,
+        d_arroweffect: `Enable sequences' animations`,
         d_special: `Enable setting of special effects to the work`,
 
         playWindow: `This is the setting for overall rotation of the step zone and arrow position, etc.\n` +

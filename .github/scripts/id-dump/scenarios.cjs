@@ -152,7 +152,7 @@ const tourDisplay = async (api, opt = {}) => {
 		await openGuide(api);
 		await tourHelps(api);
 		// Display項目の詳細ヘルプ (ヘルプアイコン)
-		for (const id of ['btnHelpVelocity', 'btnHelpColor', 'btnHelpBackground', 'btnHelpArrowEffect']) {
+		for (const id of ['btnHelpVelocity']) {
 			if (await api.click(id, 500)) {
 				await api.sleep(200);
 				await api.click('btnHelpClose', 500);

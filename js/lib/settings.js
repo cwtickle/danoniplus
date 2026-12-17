@@ -2438,9 +2438,6 @@ const isLongHelp = _msg =>
  */
 const g_displayHelpDefs = {
 	d_velocity: {},
-	d_color: {},
-	d_background: {},
-	d_arroweffect: {},
 };
 
 /**
@@ -2523,61 +2520,6 @@ const makeDisplayHelpPreview = (_parent, _key, _top, _height) => {
 			ctx.beginPath(); ctx.moveTo(gx1 + 16, ly); ctx.lineTo(gx1 + 52, ly); ctx.stroke();
 			label(s.name, gx1 + 60, ly);
 		});
-	} else if (_key === `d_color`) {
-		// 同じ矢印が時間経過で色変化する様子 (ON) と、色が変わらない様子 (OFF)
-		// 色変化は譜面側の指定 (color_data) で、途中で矢印の色が切り替わる
-		label(`ON`, 30, _height * 0.28);
-		label(`OFF`, 30, _height * 0.72);
-		const steps = 6;
-		for (let i = 0; i < steps; i++) {
-			const x = 140 + i * ((w - 220) / (steps - 1));
-			// 前半は通常色、途中から指定色へ切り替わる
-			arrow(x, _height * 0.28, 26, i < 3 ? `#99ffff` : `#cc0000`);
-			arrow(x, _height * 0.72, 26, `#99ffff`);
-		}
-		label(`→`, 140 + 2.5 * ((w - 220) / (steps - 1)) - 8, _height * 0.28);
-	} else if (_key === `d_background`) {
-		// プレイ画面の見た目: 背景画像・文字モーション (back_data)、マスク (mask_data)、歌詞
-		const cols = [
-			{ name: `ON`, back: true, mask: true, lyrics: true },
-			{ name: `OFF`, back: false, mask: false, lyrics: false },
-			{ name: `Lyrics`, back: false, mask: false, lyrics: true },
-		];
-		const colW = (w - 80) / cols.length;
-		const panelH = _height - 70;
-		cols.forEach((col, ci) => {
-			const x = 40 + ci * colW;
-			label(col.name, x + colW / 2 - 20, 24);
-			ctx.strokeStyle = grid;
-			ctx.strokeRect(x + 10, 45, colW - 40, panelH);
-			if (col.back) {
-				// 背景画像・文字が動く様子
-				ctx.fillStyle = `#335577`;
-				ctx.beginPath();
-				ctx.arc(x + colW / 2 - 10, 45 + panelH * 0.35, 26, 0, Math.PI * 2);
-				ctx.fill();
-				label(`文字表示`, x + 24, 45 + panelH * 0.62, `#ff9999`);
-			}
-			if (col.mask) {
-				ctx.fillStyle = `#775533`;
-				ctx.fillRect(x + 10, 45 + panelH * 0.78, colW - 40, 14);
-			}
-			if (col.lyrics) {
-				label(`♪ 歌詞表示`, x + 24, 45 + panelH * 0.9, `#ffff99`);
-			}
-			// 矢印はどの設定でも表示される
-			arrow(x + colW / 2 - 10, 45 + panelH * 0.35, 18, `#99ffff`);
-		});
-	} else if (_key === `d_arroweffect`) {
-		// 矢印モーション (arrowMotion_data): 回転 (toSpin) や横移動 (toRight) しながら流れる
-		label(`ON`, 30, _height * 0.28);
-		label(`OFF`, 30, _height * 0.72);
-		for (let i = 0; i < 6; i++) {
-			const x = 140 + i * ((w - 220) / 5);
-			// 回転しながら右へずれていく
-			arrow(x + i * 6, _height * 0.28, 24, `#66ccff`, i * 0.5);
-			arrow(x, _height * 0.72, 24, `#66ccff`);
-		}
 	}
 };
 
@@ -4993,10 +4935,7 @@ const createSettingsDisplayWindow = _sprite => {
 			g_settings.displayNum[_name] = list.findIndex(flg => flg === g_stateObj[`d_${_name.toLowerCase()}`]);
 			displaySprite.appendChild(
 				makeSettingLblCssButton(linkId, dispView(), _heightPos, () => switchDisplay(), {
-					// ヘルプボタンがある項目は、「>」「?」がボタンに重ならないよう幅を詰める
-					x: 30 + 180 * _widthPos - (g_displayHelpDefs[`d_${_name.toLowerCase()}`] === undefined ? 0 : 5), y: 20 * _heightPos,
-					w: g_displayHelpDefs[`d_${_name.toLowerCase()}`] === undefined ? 170
-						: (g_settings[`d_${_name}s`] !== undefined ? 125 : 150), h: 18,
+					x: 30 + 180 * _widthPos, y: 20 * _heightPos, w: 170, h: 18,
 					title: g_msgObj[`d_${_name.toLowerCase()}`], borderStyle: `solid`, cxtFunc: () => switchDisplay(-1),
 				}, `button_${cssBgList[g_settings.displayNum[_name]]}`, `button_${cssBarList[g_settings.displayNum[_name]]}`)
 			);
@@ -5008,8 +4947,8 @@ const createSettingsDisplayWindow = _sprite => {
 					makeSettingLblCssButton(`btnHelp${toCapitalize(_name)}`, `?`, _heightPos,
 						() => openHelpOverlay(g_lblNameObj[`d_${toCapitalize(_name)}`],
 							g_msgObj[`d_${_name.toLowerCase()}`], `d_${_name.toLowerCase()}`), {
-							// ボタンの右横。右端はAppearanceの「>」ボタン右端に揃える
-							x: 367, w: 18, y: 2 + 20 * _heightPos, h: 18,
+							// 既存ボタンの右横に追加する (ボタン自体のサイズ・位置は変えない)
+							x: 385, w: 18, y: 2 + 20 * _heightPos, h: 18,
 							title: g_msgObj[`d_${_name.toLowerCase()}`]?.split(/\r?\n/)[0],
 						}, g_cssObj.button_Mini)
 				);
@@ -5019,9 +4958,7 @@ const createSettingsDisplayWindow = _sprite => {
 			if (g_settings[`d_${_name}s`] !== undefined) {
 				displaySprite.appendChild(
 					makeSettingLblCssButton(`${linkId}R`, `>`, _heightPos, () => switchDisplay(1, false), {
-						// ヘルプボタンがある項目は、その分だけ左に寄せる
-						x: 175 + 180 * _widthPos - (g_displayHelpDefs[`d_${_name.toLowerCase()}`] !== undefined ? 20 : 0),
-						w: 25, y: 2 + 20 * _heightPos, h: 18, cxtFunc: () => switchDisplay(-1, false),
+						x: 175 + 180 * _widthPos, w: 25, y: 2 + 20 * _heightPos, h: 18, cxtFunc: () => switchDisplay(-1, false),
 					}, g_cssObj.button_Mini)
 				);
 			}
