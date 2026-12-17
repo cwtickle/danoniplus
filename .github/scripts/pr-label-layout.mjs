@@ -5,13 +5,13 @@
  * - 対象と判定したら標準出力にラベル名を出す
  *
  * 環境変数:
- *   GITHUB_TOKEN, GITHUB_REPOSITORY, PR_NUMBER
+ *   GH_API_TOKEN, GITHUB_REPOSITORY, PR_NUMBER
  */
-const { GITHUB_TOKEN, GITHUB_REPOSITORY, PR_NUMBER } = process.env;
+const { GH_API_TOKEN, GITHUB_REPOSITORY, PR_NUMBER } = process.env;
 
 const api = async (path, accept = 'application/vnd.github+json') => {
 	const res = await fetch(`https://api.github.com${path}`, {
-		headers: { Authorization: `Bearer ${GITHUB_TOKEN}`, Accept: accept },
+		headers: { Authorization: `Bearer ${GH_API_TOKEN}`, Accept: accept },
 	});
 	if (!res.ok) throw new Error(`${path}: ${res.status}`);
 	return res;

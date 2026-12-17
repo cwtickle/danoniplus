@@ -6,13 +6,13 @@
  *   どの画面の変更かを判定し、該当ラベルを出力する (1行1ラベル)
  *
  * 環境変数:
- *   GITHUB_TOKEN, GITHUB_REPOSITORY, PR_NUMBER, HEAD_SHA
+ *   GH_API_TOKEN, GITHUB_REPOSITORY, PR_NUMBER, HEAD_SHA
  */
-const { GITHUB_TOKEN, GITHUB_REPOSITORY, PR_NUMBER, HEAD_SHA } = process.env;
+const { GH_API_TOKEN, GITHUB_REPOSITORY, PR_NUMBER, HEAD_SHA } = process.env;
 
 const api = async (path, accept = 'application/vnd.github+json') => {
 	const res = await fetch(`https://api.github.com${path}`, {
-		headers: { Authorization: `Bearer ${GITHUB_TOKEN}`, Accept: accept },
+		headers: { Authorization: `Bearer ${GH_API_TOKEN}`, Accept: accept },
 	});
 	if (!res.ok) throw new Error(`${path}: ${res.status}`);
 	return res;
