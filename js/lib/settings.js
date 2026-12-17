@@ -2494,15 +2494,17 @@ const makeDisplayHelpPreview = (_parent, _key, _top, _height) => {
 		series.forEach((s, si) => {
 			ctx.strokeStyle = s.color;
 			ctx.lineWidth = s.name === `ON` ? 3 : 2;
+			// 同じ値で重なる区間でも全系列が見えるよう、系列ごとに少しだけ縦にずらす
+			const dy = (si - (series.length - 1) / 2) * 2;
 			ctx.beginPath();
 			// 速度変化は段階的に切り替わるため、斜めではなく横→縦の階段状に描く
 			s.vals.forEach((v, i) => {
 				const x = gx0 + (gx1 - gx0) * i / (s.vals.length - 1);
-				const y = toY(v);
+				const y = toY(v) + dy;
 				if (i === 0) {
 					ctx.moveTo(x, y);
 				} else {
-					ctx.lineTo(x, toY(s.vals[i - 1]));
+					ctx.lineTo(x, toY(s.vals[i - 1]) + dy);
 					ctx.lineTo(x, y);
 				}
 			});
