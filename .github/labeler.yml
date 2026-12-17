@@ -2,6 +2,14 @@
 # 変更ファイルとPRタイトルの接頭辞からラベルを付与する
 # リリースPR (danoniplus-ci-bot作成) はワークフロー側で除外する
 
+'func00:common':
+  - changed-files:
+      - any-glob-to-any-file: 'js/danoni_main.js'
+
+'func05:PseudoFullScreen':
+  - changed-files:
+      - any-glob-to-any-file: 'js/lib/pseudoFullscreen.js'
+
 'func10:Settings':
   - changed-files:
       - any-glob-to-any-file: 'js/lib/settings.js'
