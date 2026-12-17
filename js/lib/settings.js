@@ -2488,7 +2488,7 @@ const makeDisplayHelpPreview = (_parent, _key, _top, _height) => {
 		const series = [
 			{ name: `ON`, color: `#64c8ff`, vals: base },
 			{ name: `OFF`, color: `#969696`, vals: base.map(() => 1) },
-			{ name: `Extreme`, color: `#ff7878`, vals: base.map(v => v * (Math.abs(v) > 1 ? 1.5 : 0.75)) },
+			{ name: `Extreme`, color: `#ff7878`, vals: base.map(v => Math.abs(v) === 1 ? v : v * (Math.abs(v) > 1 ? 1.5 : 0.75)) },
 			{ name: `Soft`, color: `#8cffa0`, vals: base.map(v => 1 + (v - 1) * 0.5) },
 		];
 		series.forEach((s, si) => {
