@@ -5514,7 +5514,7 @@ const g_lang_msgObj = {
         d_score: `現時点の判定数を表示`,
         d_musicinfo: `音楽情報（時間表示含む）`,
         d_filterline: `Hidden+, Sudden+使用時のフィルターの境界線表示`,
-        d_velocity: `途中変速、個別加速の有効化設定\n[Extreme] 全体変速、個別加速について速度変化（の絶対値）が\n1倍より大きい場合は1.5倍、小さい場合は0.75倍します\n` +
+        d_velocity: `途中変速、個別加速の有効化設定\n[ON] 譜面の途中変速・個別加速を有効にします\n[OFF] 速度変化を無効にし、一定速度で流れます\n[Extreme] 全体変速、個別加速について速度変化（の絶対値）が1倍より大きい場合は1.5倍、小さい場合は0.75倍します\n` +
             `[Soft] 全体変速、個別加速について速度変化の振れ幅が緩くなります（Extremeと逆の効果）`,
         d_color: `色変化の有効化設定`,
         d_lyrics: `歌詞表示の有効化設定`,
@@ -5737,8 +5737,8 @@ const g_lang_msgObj = {
         d_score: `Display the current number of judgments`,
         d_musicinfo: `Display the music credits and current time`,
         d_filterline: `Filter border display when using "Hidden+" or "Sudden+"`,
-        d_velocity: `Enable velocity change settings\n[Extreme] For overall speed change and individual acceleration, \nif the speed change (absolute value) is greater than 1x, it will be 1.5x, \nand if it is less than 1x, it will be 0.75x.\n` +
-            `[Soft] For overall speed change and individual acceleration, \nthe fluctuation of speed change is softened (opposite effect to Extreme).`,
+        d_velocity: `Enable velocity change settings\n[ON] Enable velocity changes and individual acceleration in the chart\n[OFF] Disable velocity changes; arrows flow at a constant speed\n[Extreme] For overall speed change and individual acceleration, if the speed change (absolute value) is greater than 1x, it will be 1.5x, and if it is less than 1x, it will be 0.75x.\n` +
+            `[Soft] For overall speed change and individual acceleration, the fluctuation of speed change is softened (opposite effect to Extreme).`,
         d_color: `Enable color change settings`,
         d_background: `Enable background images, animations and lyrics display\n[Lyrics] Only enable lyrics display`,
         d_arroweffect: `Enable sequences' animations`,

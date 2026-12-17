@@ -151,6 +151,14 @@ const tourDisplay = async (api, opt = {}) => {
 	if (!opt.skipHelps) {
 		await openGuide(api);
 		await tourHelps(api);
+		// Display項目の詳細ヘルプ (ヘルプアイコン)
+		for (const id of ['btnHelpVelocity']) {
+			if (await api.click(id, 500)) {
+				await api.sleep(200);
+				await api.click('btnHelpClose', 500);
+				await api.sleep(100);
+			}
+		}
 	}
 	const toggles = '#displaySprite [id^=lnk]:not([id$=R]):not([id$=Disabled])';
 	// 1) 全項目OFF → プレビューに(*A)無効化ボックスを出す

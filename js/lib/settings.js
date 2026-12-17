@@ -2272,7 +2272,7 @@ const openHelpOverlay = (_title, _msg, _stateKey) => {
 	});
 
 	// プレビューがある設定は、本文の下にプレビュー領域を確保する
-	const previewH = g_helpPreviewDefs[_stateKey] === undefined ? 0 : Math.round(g_sHeight * g_limitObj.helpPreviewRate);
+	const previewH = (g_helpPreviewDefs[_stateKey] === undefined && g_displayHelpDefs[_stateKey] === undefined) ? 0 : Math.round(g_sHeight * g_limitObj.helpPreviewRate);
 
 	// 本文(スクロール可)。本文内のクリックでは閉じない
 	const body = createEmptySprite(overlay, `helpBody`, {
@@ -2363,14 +2363,18 @@ const openHelpOverlay = (_title, _msg, _stateKey) => {
 	);
 	createScText(btnHelpClose, `HelpClose`, { displayName: `helpOverlay`, targetLabel: `btnHelpClose`, x: -5 });
 	if (previewH > 0) {
-		const def = g_helpPreviewDefs[_stateKey];
-		let func;
-		if (def?.ring) {
-			func = makeRingHelpPreview;
+		if (g_displayHelpDefs[_stateKey] !== undefined) {
+			makeDisplayHelpPreview(overlay, _stateKey, g_sHeight - 30 - previewH, previewH);
 		} else {
-			func = makeHelpPreview;
+			const def = g_helpPreviewDefs[_stateKey];
+			let func;
+			if (def?.ring) {
+				func = makeRingHelpPreview;
+			} else {
+				func = makeHelpPreview;
+			}
+			func(overlay, _stateKey, g_sHeight - 30 - previewH, previewH);
 		}
-		func(overlay, _stateKey, g_sHeight - 30 - previewH, previewH);
 	}
 	// ユーザカスタムイベント(ヘルプ表示)
 	safeExecuteCustomHooks(`g_customJsObj.helpOverlay`, g_customJsObj.helpOverlay);
@@ -2427,6 +2431,83 @@ const isLongHelp = _msg =>
  * - ring      : リングのプレビューを出す
  * - withRing  : リングノートがある譜面では、矢印のプレビューにリングも重ねて表示する
  */
+/**
+ * Display設定の詳細ヘルプ内プレビュー
+ * - キー名は g_stateObj のキー名 (d_*)
+ * - 選択肢ごとの違いを図で示す (文章だけでは有無・度合いが伝わりにくいため)
+ */
+const g_displayHelpDefs = {
+	d_velocity: {},
+};
+
+/**
+ * Display設定の詳細ヘルプ内プレビュー (Canvas描画)
+ * @param {HTMLDivElement} _parent オーバーレイ
+ * @param {string} _key g_displayHelpDefs のキー
+ * @param {number} _top 配置Y座標
+ * @param {number} _height 領域の高さ
+ */
+const makeDisplayHelpPreview = (_parent, _key, _top, _height) => {
+	const bright = g_headerObj.baseBrightFlg;
+	const area = createEmptySprite(_parent, `helpPreview`, {
+		x: 30, y: _top, w: g_sWidth - 60, h: _height, pointerEvents: C_DIS_AUTO,
+	});
+	g_handler.addListener(area, `click`, evt => evt.stopPropagation());
+	const canvas = document.createElement(`canvas`);
+	canvas.id = `helpPreviewCanvas`;
+	const w = g_sWidth - 60;
+	Object.assign(canvas.style, {
+		position: `absolute`, left: `0px`, top: `0px`, pointerEvents: C_DIS_NONE,
+	});
+	area.appendChild(canvas);
+	const ctx = applyCanvasSize(canvas, w, _height);
+	const fg = bright ? `#222222` : `#eeeeee`;
+	const grid = bright ? `#cccccc` : `#444444`;
+	ctx.font = `14px ${getBasicFont()}`;
+	ctx.textBaseline = `middle`;
+
+	const label = (text, x, y, color = fg) => {
+		ctx.fillStyle = color;
+		ctx.fillText(text, x, y);
+	};
+
+	if (_key === `d_velocity`) {
+		// 速度変化のグラフ: 選択肢ごとに振れ幅がどう変わるか
+		const gx0 = 70, gx1 = w - 150, gy0 = 20, gy1 = _height - 40;
+		ctx.strokeStyle = grid;
+		ctx.strokeRect(gx0, gy0, gx1 - gx0, gy1 - gy0);
+		for (let i = 1; i < 4; i++) {
+			const yy = gy0 + (gy1 - gy0) * i / 4;
+			ctx.beginPath(); ctx.moveTo(gx0, yy); ctx.lineTo(gx1, yy); ctx.stroke();
+		}
+		// 縦軸は0.4〜2.6倍。ラベルも曲線と同じ変換で配置する
+		const toY = v => gy1 - (v - 0.4) / 2.2 * (gy1 - gy0);
+		label(`2.0x`, 10, toY(2));
+		label(`1.0x`, 10, toY(1));
+		const base = [1, 1, 1.6, 1.6, 0.7, 0.7, 1.3, 1.3, 1, 1];
+		const series = [
+			{ name: `ON`, color: `#64c8ff`, vals: base },
+			{ name: `OFF`, color: `#969696`, vals: base.map(() => 1) },
+			{ name: `Extreme`, color: `#ff7878`, vals: base.map(v => v * (Math.abs(v) > 1 ? 1.5 : 0.75)) },
+			{ name: `Soft`, color: `#8cffa0`, vals: base.map(v => 1 + (v - 1) * 0.5) },
+		];
+		series.forEach((s, si) => {
+			ctx.strokeStyle = s.color;
+			ctx.lineWidth = s.name === `ON` ? 3 : 2;
+			ctx.beginPath();
+			s.vals.forEach((v, i) => {
+				const x = gx0 + (gx1 - gx0) * i / (s.vals.length - 1);
+				const y = toY(v);
+				if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+			});
+			ctx.stroke();
+			const ly = gy0 + 14 + si * 28;
+			ctx.beginPath(); ctx.moveTo(gx1 + 16, ly); ctx.lineTo(gx1 + 52, ly); ctx.stroke();
+			label(s.name, gx1 + 60, ly);
+		});
+	}
+};
+
 const g_helpPreviewDefs = {
 	speed: { sub: `speedChange`, btnUse: false, speedBtn: true },
 	motion: { withRing: true },
@@ -4840,10 +4921,26 @@ const createSettingsDisplayWindow = _sprite => {
 			displaySprite.appendChild(
 				makeSettingLblCssButton(linkId, dispView(), _heightPos, () => switchDisplay(), {
 					x: 30 + 180 * _widthPos, y: 20 * _heightPos, w: 170, h: 18,
-					title: g_msgObj[`d_${_name.toLowerCase()}`], borderStyle: `solid`, cxtFunc: () => switchDisplay(-1),
+					// 詳細ヘルプがある項目は、他の設定と同様に説明の1行目だけをマウスオーバー表示にする
+					title: g_displayHelpDefs[`d_${_name.toLowerCase()}`] === undefined
+						? g_msgObj[`d_${_name.toLowerCase()}`]
+						: g_msgObj[`d_${_name.toLowerCase()}`]?.split(/\r?\n/)[0],
+					borderStyle: `solid`, cxtFunc: () => switchDisplay(-1),
 				}, `button_${cssBgList[g_settings.displayNum[_name]]}`, `button_${cssBarList[g_settings.displayNum[_name]]}`)
 			);
 			withShortCutDesc();
+
+			// 詳細ヘルプがある項目は、ボタンの右横にヘルプアイコンを出す
+			if (g_displayHelpDefs[`d_${_name.toLowerCase()}`] !== undefined) {
+				displaySprite.appendChild(
+					makeSettingLblCssButton(`btnHelp${toCapitalize(_name)}`, `?`, _heightPos,
+						() => openHelpOverlay(g_lblNameObj[`d_${toCapitalize(_name)}`],
+							g_msgObj[`d_${_name.toLowerCase()}`], `d_${_name.toLowerCase()}`), {
+							// 既存ボタンの右横に追加する (ボタン自体のサイズ・位置は変えない)
+							x: 385, w: 18, y: 2 + 20 * _heightPos, h: 18,
+						}, g_cssObj.button_Mini)
+				);
+			}
 
 			// Display切替ボタン（ON/OFF以外用）
 			if (g_settings[`d_${_name}s`] !== undefined) {
@@ -4864,7 +4961,7 @@ const createSettingsDisplayWindow = _sprite => {
 				disabledLbl.classList.add(g_cssObj[`button_Disabled${_state}`]);
 
 				disabledLbl.style.display = _disabled ? C_DIS_INHERIT : C_DIS_NONE;
-				[linkId, `${linkId}R`].forEach(id => {
+				[linkId, `${linkId}R`, `btnHelp${toCapitalize(_name)}`].forEach(id => {
 					const el = document.getElementById(id);
 					if (el !== null) {
 						el.style.display = _disabled ? C_DIS_NONE : ``;
