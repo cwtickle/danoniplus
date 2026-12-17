@@ -2524,44 +2524,59 @@ const makeDisplayHelpPreview = (_parent, _key, _top, _height) => {
 			label(s.name, gx1 + 60, ly);
 		});
 	} else if (_key === `d_color`) {
-		// 色変化する矢印列 (ON) と単色の矢印列 (OFF)
-		const colors = [`#ff6666`, `#ffcc66`, `#66ff99`, `#66ccff`, `#cc99ff`, `#ff99cc`];
+		// 同じ矢印が時間経過で色変化する様子 (ON) と、色が変わらない様子 (OFF)
+		// 色変化は譜面側の指定 (color_data) で、途中で矢印の色が切り替わる
 		label(`ON`, 30, _height * 0.28);
 		label(`OFF`, 30, _height * 0.72);
-		colors.forEach((c, i) => {
-			const x = 140 + i * ((w - 220) / (colors.length - 1));
-			arrow(x, _height * 0.28, 26, c);
-			arrow(x, _height * 0.72, 26, `#cccccc`);
-		});
+		const steps = 6;
+		for (let i = 0; i < steps; i++) {
+			const x = 140 + i * ((w - 220) / (steps - 1));
+			// 前半は通常色、途中から指定色へ切り替わる
+			arrow(x, _height * 0.28, 26, i < 3 ? `#99ffff` : `#cc0000`);
+			arrow(x, _height * 0.72, 26, `#99ffff`);
+		}
+		label(`→`, 140 + 2.5 * ((w - 220) / (steps - 1)) - 8, _height * 0.28);
 	} else if (_key === `d_background`) {
-		// 背景・マスク・歌詞のレイヤーと、選択肢ごとに表示されるもの
+		// プレイ画面の見た目: 背景画像・文字モーション (back_data)、マスク (mask_data)、歌詞
 		const cols = [
-			{ name: `ON`, layers: [true, true, true] },
-			{ name: `OFF`, layers: [false, false, false] },
-			{ name: `Lyrics`, layers: [false, false, true] },
+			{ name: `ON`, back: true, mask: true, lyrics: true },
+			{ name: `OFF`, back: false, mask: false, lyrics: false },
+			{ name: `Lyrics`, back: false, mask: false, lyrics: true },
 		];
-		const layerNames = [`Background`, `Mask`, `Lyrics`];
 		const colW = (w - 80) / cols.length;
+		const panelH = _height - 70;
 		cols.forEach((col, ci) => {
 			const x = 40 + ci * colW;
 			label(col.name, x + colW / 2 - 20, 24);
-			col.layers.forEach((on, li) => {
-				const y = 60 + li * ((_height - 90) / 3);
-				ctx.globalAlpha = on ? 1 : 0.15;
-				ctx.fillStyle = [`#335577`, `#553377`, `#775533`][li];
-				ctx.fillRect(x + 10, y, colW - 40, (_height - 90) / 3 - 14);
-				ctx.globalAlpha = 1;
-				label(layerNames[li], x + 24, y + ((_height - 90) / 3 - 14) / 2, on ? `#ffffff` : fg);
-			});
+			ctx.strokeStyle = grid;
+			ctx.strokeRect(x + 10, 45, colW - 40, panelH);
+			if (col.back) {
+				// 背景画像・文字が動く様子
+				ctx.fillStyle = `#335577`;
+				ctx.beginPath();
+				ctx.arc(x + colW / 2 - 10, 45 + panelH * 0.35, 26, 0, Math.PI * 2);
+				ctx.fill();
+				label(`文字表示`, x + 24, 45 + panelH * 0.62, `#ff9999`);
+			}
+			if (col.mask) {
+				ctx.fillStyle = `#775533`;
+				ctx.fillRect(x + 10, 45 + panelH * 0.78, colW - 40, 14);
+			}
+			if (col.lyrics) {
+				label(`♪ 歌詞表示`, x + 24, 45 + panelH * 0.9, `#ffff99`);
+			}
+			// 矢印はどの設定でも表示される
+			arrow(x + colW / 2 - 10, 45 + panelH * 0.35, 18, `#99ffff`);
 		});
 	} else if (_key === `d_arroweffect`) {
-		// モーション付き矢印 (ON) と通常表示 (OFF)
+		// 矢印モーション (arrowMotion_data): 回転 (toSpin) や横移動 (toRight) しながら流れる
 		label(`ON`, 30, _height * 0.28);
 		label(`OFF`, 30, _height * 0.72);
 		for (let i = 0; i < 6; i++) {
 			const x = 140 + i * ((w - 220) / 5);
-			arrow(x, _height * 0.28, 26, `#66ccff`, (i - 2.5) * 0.35);
-			arrow(x, _height * 0.72, 26, `#66ccff`);
+			// 回転しながら右へずれていく
+			arrow(x + i * 6, _height * 0.28, 24, `#66ccff`, i * 0.5);
+			arrow(x, _height * 0.72, 24, `#66ccff`);
 		}
 	}
 };
@@ -4978,7 +4993,10 @@ const createSettingsDisplayWindow = _sprite => {
 			g_settings.displayNum[_name] = list.findIndex(flg => flg === g_stateObj[`d_${_name.toLowerCase()}`]);
 			displaySprite.appendChild(
 				makeSettingLblCssButton(linkId, dispView(), _heightPos, () => switchDisplay(), {
-					x: 30 + 180 * _widthPos, y: 20 * _heightPos, w: 170, h: 18,
+					// ヘルプボタンがある項目は、「>」「?」がボタンに重ならないよう幅を詰める
+					x: 30 + 180 * _widthPos - (g_displayHelpDefs[`d_${_name.toLowerCase()}`] === undefined ? 0 : 5), y: 20 * _heightPos,
+					w: g_displayHelpDefs[`d_${_name.toLowerCase()}`] === undefined ? 170
+						: (g_settings[`d_${_name}s`] !== undefined ? 125 : 150), h: 18,
 					title: g_msgObj[`d_${_name.toLowerCase()}`], borderStyle: `solid`, cxtFunc: () => switchDisplay(-1),
 				}, `button_${cssBgList[g_settings.displayNum[_name]]}`, `button_${cssBarList[g_settings.displayNum[_name]]}`)
 			);
