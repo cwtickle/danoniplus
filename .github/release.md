@@ -249,6 +249,7 @@ Release Notes・Changelog の自動生成は PR 本文を読み取ります。PR
    - 統合先が `fix:` の場合、統合した項目が `fix:` なら、重要度・原因バージョンを記入する。Changelog では統合先と合算され、重要度は最も高いもの、原因バージョンは全て並ぶ。Backport 検出・Related Releases の対象にもなる。
    - `2333-1` が今回のリリース範囲に無い (公開済み) 場合は統合せず、通常の項目として出力し、要確認に出る。
    - 統合先が Chores / 分類不明の場合、循環している場合も統合しない。
+   - 統合先の分類で出力される。`feat:` の項目を `improve:` / `fix:` に統合すると New Features に載らなくなるため、要確認に出る。
 5. **項目の本文 (スクリーンショットを含む)**: `feat` / `improve` / `refactor` / `fix` の項目の本文は Release Notes の Remarks に転記される。`chore` は転記されない。
 
 ## 4. 注意
