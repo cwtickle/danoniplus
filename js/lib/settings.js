@@ -4679,7 +4679,7 @@ const buildPreviewUI = (_frame, _playW, _playH) => {
 					x: 170, y: 0, w: g_limitObj.jdgCharaWidth, h: g_limitObj.jdgCharaHeight,
 					siz: g_limitObj.jdgCharaSiz, opacity,
 				}, item.css[1]),
-				createDivCss2Label(`previewDiff_${item.key}`, `Fast 3 Frames`, {
+				createDivCss2Label(`previewDiff_${item.key}`, `Fast 50 ms`, {
 					x: 170, y: 25, w: g_limitObj.jdgCharaWidth, h: g_limitObj.jdgCharaHeight,
 					siz: g_limitObj.mainSiz, color: `#ff9966`, opacity,
 				}, g_cssObj.common_fast),

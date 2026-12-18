@@ -1613,6 +1613,9 @@ const headerConvert = _dosObj => {
 		makeWarningWindow(g_msgInfoObj.E_0042.split(`{0}`).join(`playbackRate`));
 	}
 
+	// 譜面フレーム数の小数を許容するか (true: 小数を保持, false: 従来どおり四捨五入)
+	obj.decimalFrame = setBoolVal(_dosObj.decimalFrame);
+
 	// プレイサイズ(X方向, Y方向)
 	obj.playingWidth = setIntVal(_dosObj.playingWidth, g_presetObj.playingWidth ?? `default`);
 	const tmpPlayingHeight = setIntVal(_dosObj.playingHeight, g_presetObj.playingHeight ?? g_sHeight);

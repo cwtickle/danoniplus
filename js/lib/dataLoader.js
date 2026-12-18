@@ -575,7 +575,8 @@ const prepareScoreData = (_retryFlg = false) => {
 			? arrivalFrame - firstArrowFrame + g_limitObj.adjustment : 0;
 		const ringLead = getRingLeadFrame(g_scoreObj);
 		if (arrowLead > 0 || ringLead > 0) {
-			preblankFrame = Math.max(arrowLead, ringLead);
+			// 矢印の小数フレームで補完量が端数にならないよう切り上げる
+			preblankFrame = Math.max(Math.ceil(arrowLead), ringLead);
 
 			// 譜面データの再読み込み
 			const noteExistObj = {
@@ -959,6 +960,9 @@ const scoreConvert = (_dosObj, _scoreId, _preblankFrame, _dummyNo = ``,
 
 	const blankFrame = g_headerObj.blankFrame;
 	const calcFrame = _frame => Math.round((parseFloat(_frame) - blankFrame) / g_headerObj.playbackRate + blankFrame + g_stateObj.intAdjustment);
+	// 小数フレーム許容時は丸め前の値を保持する (表示位置・判定用)
+	const calcExactFrame = _frame => (parseFloat(_frame) - blankFrame) / g_headerObj.playbackRate + blankFrame + g_stateObj.intAdjustment;
+	const calcNoteFrame = _frame => g_headerObj.decimalFrame ? calcExactFrame(_frame) : calcFrame(_frame);
 
 	/**
 	 * 矢印データの格納
@@ -966,7 +970,7 @@ const scoreConvert = (_dosObj, _scoreId, _preblankFrame, _dummyNo = ``,
 	 * @returns {number[]}
 	 */
 	const storeArrowData = _data => hasVal(_data) ?
-		splitLF(_data)?.join(``).split(`,`).filter(data => !isNaN(parseFloat(data))).map(data => calcFrame(data)).sort((_a, _b) => _a - _b) : [];
+		splitLF(_data)?.join(``).split(`,`).filter(data => !isNaN(parseFloat(data))).map(data => calcNoteFrame(data)).sort((_a, _b) => _a - _b) : [];
 
 	for (let j = 0; j < keyNum; j++) {
 
@@ -1586,7 +1590,7 @@ const getLastFrame = (_dataObj, _keyCtrlPtn = `${g_keyObj.currentKey}_${g_keyObj
 
 		data.filter(data => hasVal(data)).forEach(_objData => {
 			if (_objData.at(-1) > tmpLastNum) {
-				tmpLastNum = _objData.at(-1);
+				tmpLastNum = Math.ceil(_objData.at(-1));
 			}
 		});
 	}
@@ -1811,21 +1815,31 @@ const pushArrows = (_dataObj, _speedOnFrame, _firstArrivalFrame) => {
 	 * @param {number} object.initBoostY
 	 * @param {number} object.arrivalFrame
 	 * @param {number} object.motionFrame 
+	 * @param {number} object.frameOffset 到達フレームの小数部
+	 * @param {number} object.arrivalSpeed 到達時の1フレーム当たりの移動量
 	 */
-	const setNotes = (_j, _k, _data, _startPoint, _header, _frzFlg = false, { initY, initBoostY, arrivalFrame, motionFrame, boostSpd } = {}) => {
+	const setNotes = (_j, _k, _data, _startPoint, _header, _frzFlg = false, { initY, initBoostY, arrivalFrame, motionFrame, boostSpd, frameOffset = 0, arrivalSpeed = 0 } = {}) => {
 		if (_startPoint >= 0) {
 			const arrowAttrs = {
-				pos: _j, initY, initBoostY, arrivalFrame, motionFrame, boostSpd,
+				pos: _j, initY, initBoostY, arrivalFrame, motionFrame, boostSpd, frameOffset, arrivalSpeed,
 				get boostDir() {
 					return Math.sign(this.boostSpd);
 				}
 			};
+			if (_frzFlg) {
+				// フリーズアロー終点までの譜面フレーム数 (終点到達判定に使用)
+				arrowAttrs.holdFrames = Math.max(0, _data[_k + 1] - _data[_k]);
+			}
 			if (g_workObj[`mk${_header}Arrow`][_startPoint] === undefined) {
 				g_workObj[`mk${_header}Arrow`][_startPoint] = [arrowAttrs];
 			} else {
+				// 小数フレーム許容時は同じ整数フレームに丸められたノーツが並ぶため、
+				// 小数部を含めた到達フレームで判定順を保つ
+				const exactArrival = arrowAttrs.arrivalFrame + arrowAttrs.frameOffset;
 				let insertFlg = false;
 				for (let m = 0; m < g_workObj[`mk${_header}Arrow`][_startPoint].length; m++) {
-					if (arrowAttrs.arrivalFrame < g_workObj[`mk${_header}Arrow`][_startPoint][m].arrivalFrame) {
+					const existAttrs = g_workObj[`mk${_header}Arrow`][_startPoint][m];
+					if (exactArrival < existAttrs.arrivalFrame + existAttrs.frameOffset) {
 						g_workObj[`mk${_header}Arrow`][_startPoint].splice(m, 0, arrowAttrs);
 						insertFlg = true;
 						break;
@@ -1836,7 +1850,7 @@ const pushArrows = (_dataObj, _speedOnFrame, _firstArrivalFrame) => {
 				}
 			}
 			if (_frzFlg) {
-				g_workObj[`mk${_header}Length`][_j][_k] = getFrzLength(_speedOnFrame, _data[_k], _data[_k + 1]);
+				g_workObj[`mk${_header}Length`][_j][_k] = getFrzLengthExact(_speedOnFrame, _data[_k], _data[_k + 1]);
 			}
 		} else if (_frzFlg && g_workObj[`mk${_header}Length`][_j] !== undefined) {
 			g_workObj[`mk${_header}Length`][_j] = structuredClone(g_workObj[`mk${_header}Length`][_j].slice(_k + 2));
@@ -1868,7 +1882,9 @@ const pushArrows = (_dataObj, _speedOnFrame, _firstArrivalFrame) => {
 
 		// 最後尾のデータから計算して格納
 		const lastk = _data.length - setcnt;
-		let arrowArrivalFrm = _data[lastk];
+		// 内部のフレーム管理は整数で行い、小数部は表示位置・判定用に別途保持する
+		let arrowArrivalFrm = Math.round(_data[lastk]);
+		let frameOffset = _data[lastk] - arrowArrivalFrm;
 		let tmpObj = getArrowStartFrame(arrowArrivalFrm, _speedOnFrame);
 
 		let startPoint = tmpObj.frm;
@@ -1880,12 +1896,14 @@ const pushArrows = (_dataObj, _speedOnFrame, _firstArrivalFrame) => {
 		}
 		setNotes(_j, lastk, _data, startPoint, camelHeader, _frzFlg, {
 			initY: tmpObj.startY, initBoostY: calcInitBoostY(tmpObj.motionFrm),
-			arrivalFrame: tmpObj.arrivalFrm, motionFrame: tmpObj.motionFrm, boostSpd: getSpdByFrame(arrowArrivalFrm)
+			arrivalFrame: tmpObj.arrivalFrm, motionFrame: tmpObj.motionFrm, boostSpd: getSpdByFrame(arrowArrivalFrm),
+			frameOffset, arrivalSpeed: _speedOnFrame[Math.floor(_data[lastk])] ?? 0
 		});
 
 		// 矢印は1つずつ、フリーズアローは2つで1セット
 		for (let k = lastk - setcnt; k >= 0; k -= setcnt) {
-			arrowArrivalFrm = _data[k];
+			arrowArrivalFrm = Math.round(_data[k]);
+			frameOffset = _data[k] - arrowArrivalFrm;
 
 			if (arrowArrivalFrm < _firstArrivalFrame) {
 
@@ -1932,7 +1950,8 @@ const pushArrows = (_dataObj, _speedOnFrame, _firstArrivalFrame) => {
 			// 出現タイミングを保存
 			setNotes(_j, k, _data, startPoint, camelHeader, _frzFlg, {
 				initY: tmpObj.startY, initBoostY: calcInitBoostY(tmpObj.motionFrm),
-				arrivalFrame: tmpObj.arrivalFrm, motionFrame: tmpObj.motionFrm, boostSpd: getSpdByFrame(arrowArrivalFrm)
+				arrivalFrame: tmpObj.arrivalFrm, motionFrame: tmpObj.motionFrm, boostSpd: getSpdByFrame(arrowArrivalFrm),
+				frameOffset, arrivalSpeed: _speedOnFrame[Math.floor(_data[k])] ?? 0
 			});
 		}
 	};
@@ -2184,6 +2203,24 @@ const getFrzLength = (_speedOnFrame, _startFrame, _endFrame) => {
 		frzLength += _speedOnFrame[frm];
 	}
 	return frzLength;
+};
+
+/**
+ * 小数フレームを許容したフリーズアローの長さを取得
+ * - 整数フレーム間の長さに端数の移動量を加味する
+ * - 端数を含む区間の速度を参照するため、フレームは切り捨てで扱う
+ * @param {object} _speedOnFrame
+ * @param {number} _startFrame
+ * @param {number} _endFrame
+ * @returns {number}
+ */
+const getFrzLengthExact = (_speedOnFrame, _startFrame, _endFrame) => {
+	const startFrame = Math.floor(_startFrame);
+	const endFrame = Math.floor(_endFrame);
+
+	return getFrzLength(_speedOnFrame, startFrame, endFrame)
+		+ (_endFrame - endFrame) * (_speedOnFrame[endFrame] ?? 0)
+		- (_startFrame - startFrame) * (_speedOnFrame[startFrame] ?? 0);
 };
 
 /**

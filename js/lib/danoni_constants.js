@@ -1209,6 +1209,11 @@ const C_KYC_REPHEIGHT = 16;
 const C_FRM_AFTERFADE = 420;
 const C_FRM_FRZATTEMPT = 5;
 
+/** 判定幅の基準fps */
+const C_JUDG_BASE_FPS = 60;
+/** 整数フレーム判定の±Nを連続時間で±(N+0.5)として扱うための補正値 */
+const C_JUDG_RANGE_OFFSET = 0.5;
+
 /** ショートカットキー */
 const C_KEY_RETRY = 8;
 const C_KEY_TITLEBACK = 46;
