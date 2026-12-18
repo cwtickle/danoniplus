@@ -6,9 +6,11 @@
  *   どの画面の変更かを判定し、該当ラベルを出力する (1行1ラベル)
  *
  * 環境変数:
- *   GH_API_TOKEN, GITHUB_REPOSITORY, PR_NUMBER, HEAD_SHA
+ *   GH_API_TOKEN, GITHUB_REPOSITORY, PR_NUMBER
  */
-const { GH_API_TOKEN, GITHUB_REPOSITORY, PR_NUMBER, HEAD_SHA } = process.env;
+import { readFileSync } from 'node:fs';
+
+const { GH_API_TOKEN, GITHUB_REPOSITORY, PR_NUMBER } = process.env;
 
 const api = async (path, accept = 'application/vnd.github+json') => {
 	const res = await fetch(`https://api.github.com${path}`, {
@@ -19,10 +21,8 @@ const api = async (path, accept = 'application/vnd.github+json') => {
 };
 
 // Sceneコメントの開始行から画面の範囲を求める
-const titleJs = await (await api(
-	`/repos/${GITHUB_REPOSITORY}/contents/js/lib/title.js?ref=${HEAD_SHA}`,
-	'application/vnd.github.raw+json',
-)).text();
+// title.js は checkout 済みのベースブランチ側を読む (Contents APIは使わない)
+const titleJs = readFileSync('js/lib/title.js', 'utf8');
 const lines = titleJs.split('\n');
 const sceneStart = marker => lines.findIndex(l => l.includes(marker)) + 1;
 const ranges = [
