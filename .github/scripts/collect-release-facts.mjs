@@ -735,12 +735,14 @@ function fetchRecentReleases(o) {
 /** Bug Fixes の箇条書き末尾にある PR クレジットと項目 ID を取得する */
 function creditedBugFixes(body) {
     const credits = [];
-    let inBugFixes = false;
+    let section = null; // 'bugfix' | 'other' (New Features / Improvements) | null
     for (const { line, fixIds, outsideFence } of markdownLines(body ?? '', { hideComments: true })) {
         if (!outsideFence) continue;
         const heading = /^ {0,3}##[ 	]+(.+)$/.exec(line);
-        if (heading) inBugFixes = /Bug Fixes/i.test(heading[1]);
-        if (!inBugFixes) continue;
+        if (heading) section = /Bug Fixes/i.test(heading[1]) ? 'bugfix' : /New Features|Improvements/i.test(heading[1]) ? 'other' : null;
+        if (!section) continue;
+        // 他の項目に統合された fix は、Bug Fixes 以外の行に項目 ID だけが残る。ID のある行だけを対象にする
+        if (section === 'other' && !fixIds) continue;
         const m = line.match(/^ {0,3}[-*][ 	]+.+?\s+\(\s*PR\s+(#\d+(?:\s*,\s*#\d+)*)\s*\)\s*$/i);
         if (m) credits.push({ fixIds, prs: m[1].match(/\d+/g).map(Number) });
     }
@@ -892,7 +894,10 @@ for (const it of items) {
     if (!root) continue;
     it.mergeInto = root;
     // 機能追加・改善に統合した fix は、その機能全体の一部として扱う (重要度・原因バージョン・Backport・Related Releases の対象外)
-    if (it.fix && itemById.get(root).category !== 'bugfix') it.fixIgnored = true;
+    if (it.fix && itemById.get(root).category !== 'bugfix') {
+        it.fixIgnored = true;
+        review(`PR #${it.pr}`, `不具合修正「${it.title}」(${it.id}) を ${root} に統合し、不具合修正として扱いません。公開済みバージョンの不具合の修正ではないことを確認してください (重要度・原因バージョン・Backport・Related Releases の対象外になります)`);
+    }
     const rootItem = itemById.get(root);
     if (it.category === 'new' && rootItem.category !== 'new') {
         review(`PR #${it.pr}`, `新機能「${it.title}」を ${rootItem.id}「${rootItem.title}」(${rootItem.category === 'improvements' ? 'Improvements' : 'Bug Fixes'}) に統合しています。新機能が New Features に載らないため、統合の向きを確認してください`);

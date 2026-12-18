@@ -23,6 +23,7 @@
  *   - 統合した項目の PR 番号は並記し、本文は Remarks に出さない。--bullets では統合先の id だけを指定する
  *
  * Bug Fixes の箇条書き末尾には照合用の項目 ID を HTML コメントとして残す。
+ * New Features / Improvements も、fix を統合した行にだけ残す。
  *
  * 出力に含めない確認事項は標準出力の「要確認」に出す。
  */
@@ -124,10 +125,16 @@ function section({ comment, heading, body }) {
     return lines.join('\n');
 }
 
+/**
+ * 箇条書きを出力する。照合用の項目 ID (fix-items コメント) は、
+ *   - Bug Fixes (includeFixIds = 'always'): 常に付ける
+ *   - New Features / Improvements (includeFixIds = 'ifAny'): 統合した fix がある行だけ付ける
+ *     (統合した fix の PR クレジットが Bug Fixes 以外に載っても、サポート版からの Backport 検出・復元に使えるようにする)
+ */
 function bulletList(entries, includeFixIds = false) {
     return entries.map((e) => {
         const ids = e.items.filter((item) => item.fix).map((item) => item.id);
-        const credit = includeFixIds ? ` <!-- fix-items: ${ids.join(', ')} -->` : '';
+        const credit = includeFixIds === 'always' || (includeFixIds === 'ifAny' && ids.length) ? ` <!-- fix-items: ${ids.join(', ')} -->` : '';
         return `- ${e.text} ${prNote(e.prs)}${credit}`;
     });
 }
@@ -194,9 +201,9 @@ function render(facts, o, overrides) {
         : '<!-- 今回の更新の補足事項 -->\n<!--\n## 🍀 Remarks\n-->';
 
     const details = [
-        section({ comment: '機能追加', heading: '## ⭐ New Features', body: bulletList(entries.new) }),
-        section({ comment: '機能追加以外の改善内容', heading: '## 🛠️ Improvements', body: bulletList(entries.improvements) }),
-        section({ comment: '不具合修正', heading: '## 🐞 Bug Fixes', body: bulletList(entries.bugfix, true) }),
+        section({ comment: '機能追加', heading: '## ⭐ New Features', body: bulletList(entries.new, 'ifAny') }),
+        section({ comment: '機能追加以外の改善内容', heading: '## 🛠️ Improvements', body: bulletList(entries.improvements, 'ifAny') }),
+        section({ comment: '不具合修正', heading: '## 🐞 Bug Fixes', body: bulletList(entries.bugfix, 'always') }),
         section({ heading: '## 📝 Chores', body: bulletList(entries.chores) }),
         section({ comment: '今回更新したWikiドキュメントへのリンク', heading: '## 📔 Documentation', body: docLines }),
         facts.rendered.functionsVariables,
