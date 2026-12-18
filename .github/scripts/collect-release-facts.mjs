@@ -857,19 +857,39 @@ for (const pr of prs) {
  * 対象が範囲外 (= 公開済みの項目への修正) なら統合せず、通常の項目として扱う。
  */
 const itemById = new Map(items.map((i) => [i.id, i]));
-for (const it of items) {
-    if (!it.related) continue;
-    const seenIds = new Set([it.id]);
-    let root = itemById.get(it.related);
-    while (root?.related && itemById.has(root.related) && !seenIds.has(root.id)) {
-        seenIds.add(root.id);
-        root = itemById.get(root.related);
+const MERGE_TARGET_CATEGORIES = ['new', 'improvements', 'bugfix'];
+/**
+ * 項目の統合先 (最終) の id。統合しない場合は null。
+ * 参照先を辿る前に、その参照先の範囲・分類を検証する。統合先がさらに有効な参照を持つ場合は、その先まで辿る。
+ * 辿った先の参照が無効 (範囲外・Chores・分類不明) なら、その項目自身が最終の統合先になる。
+ */
+function resolveMerge(it) {
+    const path = [it.id];
+    let cur = it;
+    while (cur.related) {
+        const target = itemById.get(cur.related);
+        const first = cur === it;
+        const where = `PR #${it.pr}`;
+        if (!target) {
+            if (first) review(where, `「${it.title}」の関連項目 ${it.related} は今回のリリース範囲にないため、統合せず通常の項目として出力します`);
+            break;
+        }
+        if (!MERGE_TARGET_CATEGORIES.includes(target.category)) {
+            if (first) review(where, `「${it.title}」の関連項目 ${it.related} は Chores / 分類不明のため、統合しません`);
+            break;
+        }
+        if (path.includes(target.id)) {
+            review(where, `「${it.title}」の関連項目の参照が循環しているため、統合しません`);
+            return null;
+        }
+        path.push(target.id);
+        cur = target;
     }
-    const where = `PR #${it.pr}`;
-    if (!root) review(where, `「${it.title}」の関連項目 ${it.related} は今回のリリース範囲にないため、統合せず通常の項目として出力します`);
-    else if (seenIds.has(root.id)) review(where, `「${it.title}」の関連項目 ${it.related} が循環しているため、統合しません`);
-    else if (root.category !== 'new' && root.category !== 'improvements' && root.category !== 'bugfix') review(where, `「${it.title}」の関連項目 ${it.related} は Chores / 分類不明のため、統合しません`);
-    else it.mergeInto = root.id;
+    return cur === it ? null : cur.id;
+}
+for (const it of items) {
+    const root = resolveMerge(it);
+    if (root) it.mergeInto = root;
 }
 for (const it of items) {
     if (it.mergeInto || !it.fix) continue;
