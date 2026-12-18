@@ -5139,7 +5139,7 @@ const createSettingsDisplayWindow = _sprite => {
 						() => openHelpOverlay(g_lblNameObj[`d_${toCapitalize(_name)}`],
 							g_msgObj[`d_${_name.toLowerCase()}`], `d_${_name.toLowerCase()}`), {
 						// 既存ボタンの右横に追加する (ボタン自体のサイズ・位置は変えない)
-						x: 385, w: 18, y: 2 + 20 * _heightPos, h: 18, title: g_lblNameObj.hlpTitle,
+						x: 386, w: 16, y: 3 + 20 * _heightPos, h: 16, siz: 11, title: g_lblNameObj.hlpTitle,
 					}, g_cssObj.button_Help)
 				);
 			}
