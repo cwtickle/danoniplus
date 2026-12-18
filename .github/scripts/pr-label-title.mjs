@@ -10,7 +10,9 @@
  */
 import { readFileSync } from 'node:fs';
 
-const { GH_API_TOKEN, GITHUB_REPOSITORY, PR_NUMBER } = process.env;
+const { GITHUB_REPOSITORY, PR_NUMBER } = process.env;
+// 旧ワークフロー (環境変数名 GITHUB_TOKEN) のブランチから実行されても動くよう両対応
+const GH_API_TOKEN = process.env.GH_API_TOKEN || process.env.GITHUB_TOKEN;
 
 const api = async (path, accept = 'application/vnd.github+json') => {
 	const res = await fetch(`https://api.github.com${path}`, {
