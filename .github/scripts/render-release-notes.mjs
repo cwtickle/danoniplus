@@ -20,7 +20,7 @@
  *   - 参照されない項目は既定どおり出力する
  *
  * PR 本文の `- 関連項目 / Related: 2333-1` (項目 id) は、その項目の箇条書きへ統合する (collect-release-facts.mjs が mergeInto を設定)。
- *   - 統合した項目の PR 番号は並記し、本文は統合先の Remarks の後ろに続ける。--bullets では統合先の id だけを指定する
+ *   - 統合した項目の PR 番号は並記し、本文は Remarks に出さない。--bullets では統合先の id だけを指定する
  *
  * Bug Fixes の箇条書き末尾には照合用の項目 ID を HTML コメントとして残す。
  *
@@ -73,7 +73,7 @@ function buildEntries(items, overrides) {
         }
     }
 
-    // 関連項目 (mergeInto) は統合先の項目の箇条書きに含める (PR 番号を並記し、本文は統合先の後ろに続ける)
+    // 関連項目 (mergeInto) は統合先の項目の箇条書きに含める (PR 番号を並記する。統合した項目の本文は Remarks に出さない)
     const absorbed = new Map();
     for (const item of ordered) {
         if (!item.mergeInto) continue;
@@ -96,7 +96,7 @@ function buildEntries(items, overrides) {
             entries[ov.category].push({
                 text: ov.text.trim(),
                 prs: members.map((m) => m.pr),
-                bodies: members.map((m) => m.body),
+                bodies: members.filter((m) => !m.mergeInto).map((m) => m.body),
                 remarksTitle: (ov.remarksTitle ?? ov.text).trim(),
                 items: members,
             });
@@ -109,7 +109,7 @@ function buildEntries(items, overrides) {
             text += ' <!-- 要確認: 分類(feat/improve/fix/chore)が不明です -->';
         }
         const members = withAbsorbed([item]);
-        entries[category].push({ text, prs: members.map((m) => m.pr), bodies: members.map((m) => m.body), remarksTitle: item.title, items: members });
+        entries[category].push({ text, prs: members.map((m) => m.pr), bodies: members.filter((m) => !m.mergeInto).map((m) => m.body), remarksTitle: item.title, items: members });
     }
     return entries;
 }
