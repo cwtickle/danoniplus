@@ -5,7 +5,7 @@
  *
  * Source by tickle
  * Created : 2019/11/19
- * Revised : 2026/12/12 (v54.1.0)
+ * Revised : 2026/12/18 (v54.2.0)
  *
  * https://github.com/cwtickle/danoniplus
  */
@@ -3642,6 +3642,7 @@ const g_cssObj = {
     button_Default: `button_Default`,
     button_Default_NoColor: `button_Default_NoColor`,
     button_Mini: `button_Mini`,
+    button_Help: `button_Help`,
     button_Back: `button_Back`,
     button_Setting: `button_Setting`,
     button_Next: `button_Next`,
@@ -5242,6 +5243,17 @@ const g_linkObj = {
 const g_lang_lblNameObj = {
     Ja: {
         speedChange: `曲中変更`,
+        hlpIndividual: `個別色変化`,
+        hlpGlobal: `全体色変化`,
+        hlpIndividualDesc: `この矢印から先が\n変化`,
+        hlpGlobalDesc: `表示中の矢印も\nまとめて変化`,
+        hlpBack: `背景`,
+        hlpMask: `マスク`,
+        hlpLyrics: `歌詞`,
+        hlpArrow: `矢印`,
+        hlpFrz: `フリーズアロー`,
+        hlpSample: `歌詞サンプル`,
+        hlpTitle: `詳細ヘルプ`,
         dataDeleteOFFDesc: `消去したいデータの種類を選んで「Reset」を押してください`,
         dataDeleteONDesc: `セーフモード適用中はデータ消去は行えません。変更するにはセーフモードを解除してください`,
 
@@ -5315,6 +5327,17 @@ const g_lang_lblNameObj = {
     },
     En: {
         speedChange: `In-play`,
+        hlpIndividual: `Individual`,
+        hlpGlobal: `Overall`,
+        hlpIndividualDesc: `From this arrow\nonward`,
+        hlpGlobalDesc: `Incl. arrows\non screen`,
+        hlpBack: `Back`,
+        hlpMask: `Mask`,
+        hlpLyrics: `Lyrics`,
+        hlpArrow: `Arrow`,
+        hlpFrz: `Freeze`,
+        hlpSample: `Sample lyrics`,
+        hlpTitle: `Detailed help`,
         dataDeleteOFFDesc: `Select the type of data you wish to delete and press "Reset".`,
         dataDeleteONDesc: `Data erasure cannot be performed while safe mode is applied. <br>Please deactivate the safe mode to change the data.`,
 
@@ -5514,12 +5537,12 @@ const g_lang_msgObj = {
         d_score: `現時点の判定数を表示`,
         d_musicinfo: `音楽情報（時間表示含む）`,
         d_filterline: `Hidden+, Sudden+使用時のフィルターの境界線表示`,
-        d_velocity: `途中変速、個別加速の有効化設定\n[Extreme] 全体変速、個別加速について速度変化（の絶対値）が\n1倍より大きい場合は1.5倍、小さい場合は0.75倍します\n` +
+        d_velocity: `途中変速、個別加速の有効化設定\n[ON] 譜面の途中変速・個別加速を有効にします\n[OFF] 速度変化を無効にし、一定速度で流れます\n[Extreme] 全体変速、個別加速について速度変化（の絶対値）が1倍より大きい場合は1.5倍、小さい場合は0.75倍します\n` +
             `[Soft] 全体変速、個別加速について速度変化の振れ幅が緩くなります（Extremeと逆の効果）`,
-        d_color: `色変化の有効化設定`,
+        d_color: `色変化の有効化設定\n[ON] 色変化を有効にします。個別色変化は指定した矢印以降の色が変わり、全体色変化は指定フレーム以降、表示中の矢印も含めて色が変わります\n[OFF] 色変化を無効にし、初期の色のままにします`,
         d_lyrics: `歌詞表示の有効化設定`,
-        d_background: `背景・マスクモーション、歌詞表示の有効化設定\n[Lyrics] 歌詞表示のみ有効化します`,
-        d_arroweffect: `矢印・フリーズアローモーションの有効化設定`,
+        d_background: `背景・マスクモーション、歌詞表示の有効化設定\n[ON] 背景・マスクモーション、歌詞表示をすべて有効にします\n[OFF] 背景・マスクモーション、歌詞表示をすべて無効にします\n[Lyrics] 歌詞表示のみ有効化します`,
+        d_arroweffect: `矢印・フリーズアローモーションの有効化設定\n[ON] 矢印・フリーズアローの動き（モーション）を有効にします\n[OFF] モーションを無効にし、まっすぐ流れます\nEffect設定でも、この設定が使われます`,
         d_special: `作品固有の特殊演出の有効化設定`,
 
         playWindow: `ステップゾーン及び矢印の位置を全体的に回転する等の設定です。\n` +
@@ -5737,11 +5760,11 @@ const g_lang_msgObj = {
         d_score: `Display the current number of judgments`,
         d_musicinfo: `Display the music credits and current time`,
         d_filterline: `Filter border display when using "Hidden+" or "Sudden+"`,
-        d_velocity: `Enable velocity change settings\n[Extreme] For overall speed change and individual acceleration, \nif the speed change (absolute value) is greater than 1x, it will be 1.5x, \nand if it is less than 1x, it will be 0.75x.\n` +
-            `[Soft] For overall speed change and individual acceleration, \nthe fluctuation of speed change is softened (opposite effect to Extreme).`,
-        d_color: `Enable color change settings`,
-        d_background: `Enable background images, animations and lyrics display\n[Lyrics] Only enable lyrics display`,
-        d_arroweffect: `Enable sequences' animations`,
+        d_velocity: `Enable velocity change settings\n[ON] Enable velocity changes and individual acceleration in the chart\n[OFF] Disable velocity changes; arrows flow at a constant speed\n[Extreme] For overall speed change and individual acceleration, if the speed change (absolute value) is greater than 1x, it will be 1.5x, and if it is less than 1x, it will be 0.75x.\n` +
+            `[Soft] For overall speed change and individual acceleration, the fluctuation of speed change is softened (opposite effect to Extreme).`,
+        d_color: `Enable color change settings\n[ON] Enable color changes. Individual changes affect arrows from a specified arrow onward; overall changes recolor all arrows from a specified frame, including those already on screen\n[OFF] Disable color changes; keep the initial colors`,
+        d_background: `Enable background images, animations and lyrics display\n[ON] Enable background/mask animations and lyrics display\n[OFF] Disable background/mask animations and lyrics display\n[Lyrics] Only enable lyrics display`,
+        d_arroweffect: `Enable sequences' animations\n[ON] Enable arrow and freeze arrow motions\n[OFF] Disable motions; arrows flow straight\nThis setting is also used in the Effect settings.`,
         d_special: `Enable setting of special effects to the work`,
 
         playWindow: `This is the setting for overall rotation of the step zone and arrow position, etc.\n` +

@@ -1,0 +1,117 @@
+name: R32. Check ID reference (wiki) [auto/manual]
+run-name: "R32. Check ID reference: ${{ github.event_name == 'pull_request' && format('PR #{0}', github.event.number) || (inputs.ref || github.ref_name) }}"
+
+# 実行時のDOMからID一覧を収集し、Wiki(IdReferenceIndex)と突き合わせる。
+# 対象Wiki: GitHub(日本語/英語)・GitLab(日本語/英語)。Wikiは更新しない(読み取りのみ)。差分は Step Summary と成果物に出力する。
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: '検査対象のブランチまたはタグ (空欄の場合は実行ブランチ)'
+        required: false
+        type: string
+  pull_request:
+    branches: [develop]
+    paths:
+      - 'js/**'
+      - 'danoni/danoni1.html'
+      - 'danoni/danoni5.html'
+      - 'danoni/ringtest.html'
+      - '.github/scripts/id-dump/**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-id-reference-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check-id-reference:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      # 検査ツール: 常に「実行中のワークフローと同じリビジョン」から取得する。
+      # 検査対象の ref がこのツールの追加より古くても、スクリプトが消えないよう別ディレクトリに分ける。
+      # persist-credentials: false … PRで変更されうるスクリプトの実行前に、チェックアウト用トークンを残さない
+      - name: Checkout tools (workflow revision)
+        uses: actions/checkout@v7
+        with:
+          path: tools
+          persist-credentials: false
+
+      # 検査対象: PRならマージ結果、手動実行なら ref 入力 (空欄の場合は実行ブランチ)
+      - name: Checkout target (game revision)
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref || '' }}
+          path: target
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Install Playwright (Chromium)
+        working-directory: tools
+        run: |
+          npm install --no-save --no-package-lock playwright
+          npx playwright install --with-deps chromium
+
+      - name: Clone wikis (read-only)
+        run: |
+          git clone --depth 1 https://github.com/cwtickle/danoniplus.wiki.git wiki-ja
+          git clone --depth 1 https://github.com/cwtickle/danoniplus-docs.wiki.git wiki-en
+
+      # GitLab版Wiki (約500ページ) は全体をcloneせず、必要な2ファイルだけを取得する。
+      #  - 部分clone(blobなし)+sparse-checkout で、対象ファイルのblobだけをダウンロード
+      #  - 失敗してもジョブは止めず、GitLab版の突き合わせだけをスキップする (GitHub版のレポートは出す)
+      - name: Fetch GitLab wiki pages (sparse, read-only)
+        id: gitlab
+        continue-on-error: true
+        run: |
+          set -e
+          git clone --depth 1 --filter=blob:none --sparse --no-checkout \
+            https://gitlab.com/cwtickle/danonicw.wiki.git wiki-gitlab
+          cd wiki-gitlab
+          git sparse-checkout set --no-cone /Ja/IdReferenceIndex.md /En/IdReferenceIndex.md
+          git checkout
+          ls -l Ja/IdReferenceIndex.md En/IdReferenceIndex.md
+
+      # localhost ではなく 127.0.0.1 で配信される (localhost だとデバッグ表示が混ざるため)
+      - name: Dump IDs from the running game
+        run: node tools/.github/scripts/id-dump/dump-ids.cjs --root target --out observed.json
+
+      - name: Compare with the wiki
+        run: |
+          S=tools/.github/scripts/id-dump/compare-wiki.cjs
+          node "$S" --wiki wiki-ja/IdReferenceIndex.md --observed observed.json --src target/js --title "ID一覧 突き合わせレポート (日本語版)" --out report-ja.md --json report-ja.json
+          node "$S" --wiki wiki-en/IdReferenceIndex.md --observed observed.json --src target/js --title "ID一覧 突き合わせレポート (英語版)" --out report-en.md --json report-en.json
+          cat report-ja.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Compare with the GitLab wiki
+        if: steps.gitlab.outcome == 'success'
+        run: |
+          S=tools/.github/scripts/id-dump/compare-wiki.cjs
+          node "$S" --wiki wiki-gitlab/Ja/IdReferenceIndex.md --observed observed.json --src target/js --title "ID一覧 突き合わせレポート (GitLab 日本語版)" --out report-gitlab-ja.md --json report-gitlab-ja.json
+          node "$S" --wiki wiki-gitlab/En/IdReferenceIndex.md --observed observed.json --src target/js --title "ID一覧 突き合わせレポート (GitLab 英語版)" --out report-gitlab-en.md --json report-gitlab-en.json
+          cat report-gitlab-ja.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Note GitLab fetch failure
+        if: steps.gitlab.outcome == 'failure'
+        run: echo "::warning::GitLab版Wikiを取得できなかったため、GitLab版の突き合わせをスキップしました"
+
+      - name: Upload reports
+        uses: actions/upload-artifact@v7
+        with:
+          name: id-reference-report
+          path: |
+            observed.json
+            report-ja.md
+            report-en.md
+            report-ja.json
+            report-en.json
+            report-gitlab-ja.md
+            report-gitlab-en.md
+            report-gitlab-ja.json
+            report-gitlab-en.json

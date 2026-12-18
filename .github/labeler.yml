@@ -1,0 +1,38 @@
+# PRへのラベル自動付与設定 (actions/labeler)
+# 変更ファイルとPRタイトルの接頭辞からラベルを付与する
+# リリースPR (danoniplus-ci-bot作成) はワークフロー側で除外する
+
+'func00:common':
+  - changed-files:
+      - any-glob-to-any-file: 'js/danoni_main.js'
+
+'func05:PseudoFullScreen':
+  - changed-files:
+      - any-glob-to-any-file: 'js/lib/pseudoFullscreen.js'
+
+'func10:Settings':
+  - changed-files:
+      - any-glob-to-any-file: 'js/lib/settings.js'
+
+'func11:KeyConfig':
+  - changed-files:
+      - any-glob-to-any-file: 'js/lib/keyconfig.js'
+
+'func15:Loading':
+  - changed-files:
+      - any-glob-to-any-file: ['js/lib/dosConverter.js', 'js/lib/dataLoader.js']
+
+'func20:Main':
+  - changed-files:
+      - any-glob-to-any-file: 'js/lib/mainWindow.js'
+
+'func21:Result':
+  - changed-files:
+      - any-glob-to-any-file: 'js/lib/result.js'
+
+github_actions:
+  - changed-files:
+      - any-glob-to-any-file: ['.github/workflows/**', '.github/scripts/**']
+
+bug:
+  - head-branch: ['^fix/']
