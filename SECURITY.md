@@ -20,7 +20,7 @@
 
 | Version      | Supported          | Latest Version                                                                 | Logs                                                                   | First Release | End of Support   |
 | ------------ | ------------------ | ------------------------------------------------------------------------------ | ---------------------------------------------------------------------- | ------------- | ---------------- |
-| v54 :anchor: | :heavy_check_mark: | [v54.1.1](https://github.com/cwtickle/danoniplus/releases/tag/v54.1.1) | [:memo:](https://github.com/cwtickle/danoniplus/wiki/Changelog-latest) | 2026-12-08 | (At Release v63) |
+| v54 :anchor: | :heavy_check_mark: | [v54.2.0](https://github.com/cwtickle/danoniplus/releases/tag/v54.2.0) | [:memo:](https://github.com/cwtickle/danoniplus/wiki/Changelog-latest) | 2026-12-08 | (At Release v63) |
 | v53          | :heavy_check_mark: | [v53.6.1](https://github.com/cwtickle/danoniplus/releases/tag/v53.6.1)         | [:memo:](https://github.com/cwtickle/danoniplus/wiki/Changelog-v53) | 2026-11-16    | (At Release v56) |
 | v52          | :warning: | [v52.7.3](https://github.com/cwtickle/danoniplus/releases/tag/v52.7.3)         | [:memo:](https://github.com/cwtickle/danoniplus/wiki/Changelog-v52) | 2026-11-01    | (At Release v55) |
 | v51          | :x:          | [v51.4.5 (final)](https://github.com/cwtickle/danoniplus/releases/tag/v51.4.5)         | [:memo:](https://github.com/cwtickle/danoniplus/wiki/Changelog-v51) | 2026-09-23    | 2026-12-08 / Launched v54 |
