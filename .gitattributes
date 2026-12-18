@@ -1,4 +1,5 @@
-# 改行コードがCRLFのファイルは、環境によらずCRLFのまま扱う
-css/danoni_main.css text eol=crlf
-danoni/danoni1.html text eol=crlf
-js/danoni_main.js text eol=crlf
+# 本体ファイル (.github配下を除く) は改行コードをCRLFで統一する
+*.js text eol=crlf
+*.css text eol=crlf
+*.html text eol=crlf
+.github/** text eol=lf
