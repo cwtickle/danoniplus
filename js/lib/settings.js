@@ -2438,6 +2438,9 @@ const isLongHelp = _msg =>
  */
 const g_displayHelpDefs = {
 	d_velocity: {},
+	d_color: { options: [`ON`, `OFF`] },
+	d_background: { options: [`ON`, `OFF`, `Lyrics`] },
+	d_arroweffect: { options: [`ON`, `OFF`] },
 };
 
 /**
@@ -2517,7 +2520,194 @@ const makeDisplayHelpPreview = (_parent, _key, _top, _height) => {
 			ctx.beginPath(); ctx.moveTo(gx1 + 16, ly); ctx.lineTo(gx1 + 52, ly); ctx.stroke();
 			label(s.name, gx1 + 60, ly);
 		});
+	} else {
+		drawDisplayHelpPanels(ctx, _key, w, _height, { fg, grid, bright });
 	}
+};
+
+/**
+ * Display設定の詳細ヘルプ: 選択肢ごとのパネル描画 (Color / Background / ArrowEffect)
+ * - 選択肢を横に並べ、現在選択中のパネルを枠色で強調する (説明文の選択行と同じ青)
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {string} _key g_displayHelpDefs のキー
+ * @param {number} _w 描画領域の幅
+ * @param {number} _h 描画領域の高さ
+ * @param {object} _colors 描画色 { fg, grid, bright }
+ */
+const drawDisplayHelpPanels = (ctx, _key, _w, _h, { fg, grid, bright }) => {
+	const options = g_displayHelpDefs[_key].options;
+	const current = g_stateObj[_key];
+	const gap = 12;
+	const panelW = (_w - gap * (options.length - 1)) / options.length;
+	const accent = `#66aaff`;
+	const baseCol = `#8fb4ff`, indivCol = `#ff8fb0`, globalCol = `#ffc66b`;
+	const dim = bright ? `#aaaaaa` : `#666666`;
+	const stageBg = bright ? `#dddddd` : `#1c1c24`;
+
+	const text = (str, x, y, { color = fg, align = `center`, bold = false, siz = 13 } = {}) => {
+		ctx.font = `${bold ? `bold ` : ``}${siz}px ${getBasicFont()}`;
+		ctx.textAlign = align;
+		ctx.textBaseline = `middle`;
+		ctx.fillStyle = color;
+		ctx.fillText(str, x, y);
+	};
+	const roundRect = (x, y, w, h, r) => {
+		ctx.beginPath();
+		ctx.moveTo(x + r, y);
+		ctx.arcTo(x + w, y, x + w, y + h, r);
+		ctx.arcTo(x + w, y + h, x, y + h, r);
+		ctx.arcTo(x, y + h, x, y, r);
+		ctx.arcTo(x, y, x + w, y, r);
+		ctx.closePath();
+	};
+	/** 矢印 (三角形。rot: 回転角[rad]、0で下向き) */
+	const arrow = (cx, cy, size, color, rot = 0, alpha = 1) => {
+		ctx.save();
+		ctx.globalAlpha = alpha;
+		ctx.translate(cx, cy);
+		ctx.rotate(rot);
+		ctx.fillStyle = color;
+		ctx.beginPath();
+		ctx.moveTo(0, size * 0.6);
+		ctx.lineTo(size * 0.55, -size * 0.5);
+		ctx.lineTo(-size * 0.55, -size * 0.5);
+		ctx.closePath();
+		ctx.fill();
+		ctx.restore();
+	};
+	/** 矢印4つ分の並び */
+	const arrowRow = (x, cy, colors, size = 13, step = 18) =>
+		colors.forEach((col, i) => arrow(x + step * i, cy, size, col));
+
+	options.forEach((opt, oi) => {
+		const px = oi * (panelW + gap);
+		const on = opt === current;
+		const enabled = opt === `ON`;
+
+		// パネル枠とタイトル
+		ctx.lineWidth = on ? 2 : 1;
+		ctx.strokeStyle = on ? accent : grid;
+		roundRect(px + 1, 1, panelW - 2, _h - 2, 8);
+		if (on) {
+			ctx.fillStyle = `rgba(80,140,255,0.12)`;
+			ctx.fill();
+		}
+		ctx.stroke();
+		text(opt, px + panelW / 2, 18, { bold: true, siz: 15, color: on ? accent : fg });
+
+		const innerX = px + 12, innerW = panelW - 24, top = 36, innerH = _h - top - 12;
+
+		if (_key === `d_color`) {
+			// 縦軸は時間 (上が後に来る矢印)。1つのレーンだけに着目し、色が変わる範囲の違いを示す
+			// - 個別色変化: ある矢印以降 (これから流れてくる矢印) のみ色が変わる
+			// - 全体色変化: あるフレーム以降、すでに表示されている矢印も含めて色が変わる
+			const colW = innerW / 2;
+			const stageH = innerH - 54, laneStep = 16;
+			[
+				{ lbl: g_lblNameObj.hlpIndividual, desc: g_lblNameObj.hlpIndividualDesc, newCnt: 3, color: indivCol },
+				{ lbl: g_lblNameObj.hlpGlobal, desc: g_lblNameObj.hlpGlobalDesc, newCnt: 5, color: globalCol },
+			].forEach((col, ci) => {
+				const cx = innerX + colW * ci + colW / 2;
+				text(col.lbl, cx, top + 6, { siz: 12, bold: true, color: enabled ? fg : dim });
+				const sy = top + 18, sx = cx - laneStep * 2;
+				ctx.fillStyle = stageBg;
+				ctx.fillRect(sx - 4, sy, laneStep * 4 + 8, stageH);
+				// 4レーン。2レーン目のみ色変化の対象 (上から5個の矢印)
+				[[0, [0.6]], [2, [0.35, 0.85]], [3, [0.15, 0.7]]].forEach(([lane, ys]) =>
+					ys.forEach(r => arrow(sx + laneStep * (lane + 0.5), sy + stageH * r, 11, baseCol)));
+				const lx = sx + laneStep * 1.5;
+				const arrowYs = [0, 1, 2, 3, 4].map(k => sy + 12 + k * ((stageH - 24) / 4));
+				arrowYs.forEach((y, k) => arrow(lx, y, 11, enabled && k < col.newCnt ? col.color : baseCol));
+				if (enabled) {
+					// 色が切り替わる境界 (個別: この矢印から / 全体: このフレームから)
+					const by = (arrowYs[2] + arrowYs[3]) / 2;
+					ctx.strokeStyle = col.color;
+					ctx.lineWidth = 1;
+					ctx.setLineDash([3, 3]);
+					ctx.beginPath(); ctx.moveTo(sx - 4, by); ctx.lineTo(sx + laneStep * 4 + 4, by); ctx.stroke();
+					ctx.setLineDash([]);
+				}
+				col.desc.split(`\n`).forEach((line, li) =>
+					text(line, cx, sy + stageH + 12 + li * 14, { siz: 11, color: enabled ? fg : dim }));
+			});
+
+		} else if (_key === `d_background`) {
+			// 背景 / マスク / 歌詞 のレイヤーを重ねたミニ画面
+			const [sx, sy, sw, sh] = [innerX, top, innerW, innerH - 24];
+			ctx.fillStyle = stageBg;
+			ctx.fillRect(sx, sy, sw, sh);
+			const showBack = enabled, showMask = enabled, showLyrics = opt !== `OFF`;
+			if (showBack) {
+				const grad = ctx.createLinearGradient(sx, sy, sx, sy + sh);
+				grad.addColorStop(0, `#3b6fd8`);
+				grad.addColorStop(1, `#8fd0ff`);
+				ctx.fillStyle = grad;
+				ctx.fillRect(sx, sy, sw, sh);
+				ctx.fillStyle = `#ffe58a`;
+				ctx.beginPath(); ctx.arc(sx + sw * 0.75, sy + sh * 0.3, sh * 0.16, 0, Math.PI * 2); ctx.fill();
+				ctx.fillStyle = `#2f5aa8`;
+				ctx.beginPath();
+				ctx.moveTo(sx, sy + sh); ctx.lineTo(sx + sw * 0.3, sy + sh * 0.45); ctx.lineTo(sx + sw * 0.6, sy + sh);
+				ctx.closePath(); ctx.fill();
+			}
+			if (showMask) {
+				ctx.fillStyle = `rgba(0,0,0,0.55)`;
+				ctx.fillRect(sx, sy, sw * 0.3, sh);
+				ctx.fillRect(sx + sw * 0.7, sy, sw * 0.3, sh);
+			}
+			// 矢印は常に表示される
+			arrowRow(sx + sw / 2 - 27, sy + sh * 0.5, [baseCol, baseCol, baseCol, baseCol], 11, 18);
+			if (showLyrics) {
+				ctx.fillStyle = `rgba(0,0,0,0.6)`;
+				ctx.fillRect(sx + 6, sy + sh - 24, sw - 12, 18);
+				text(`♪ ${g_lblNameObj.hlpSample}`, sx + sw / 2, sy + sh - 15, { siz: 12, color: `#ffffff` });
+			}
+			ctx.lineWidth = 1;
+			ctx.strokeStyle = grid;
+			ctx.strokeRect(sx, sy, sw, sh);
+
+			// 有効なレイヤーの一覧
+			const chips = [[g_lblNameObj.hlpBack, showBack], [g_lblNameObj.hlpMask, showMask], [g_lblNameObj.hlpLyrics, showLyrics]];
+			chips.forEach(([name, flg], ci) => {
+				text(`${flg ? `○` : `×`}${name}`, innerX + innerW * (ci + 0.5) / 3, top + sh + 14,
+					{ siz: 12, color: flg ? fg : dim });
+			});
+
+		} else if (_key === `d_arroweffect`) {
+			// 矢印 / フリーズアロー の軌道: ONは揺れ・回転、OFFはまっすぐ
+			const colW = innerW / 2;
+			const [y0, y1] = [top + 22, top + innerH - 4];
+			[g_lblNameObj.hlpArrow, g_lblNameObj.hlpFrz].forEach((lbl, ci) => {
+				const cx = innerX + colW * ci + colW / 2;
+				text(lbl, cx, top + 8, { siz: 12, color: enabled ? fg : dim });
+				const posX = t => cx + (enabled ? Math.sin(t * Math.PI * 3) * 22 : 0);
+				if (ci === 0) {
+					// 流れる軌跡(残像)
+					[0.1, 0.32, 0.54, 0.76, 0.95].forEach((t, k) => {
+						const y = y0 + (y1 - y0) * t;
+						const rot = enabled ? Math.cos(t * Math.PI * 3) * 0.7 : 0;
+						arrow(posX(t), y, 14, baseCol, rot, 0.3 + k * 0.17);
+					});
+				} else {
+					// フリーズアローの帯
+					ctx.fillStyle = `rgba(143,180,255,0.45)`;
+					ctx.beginPath();
+					const steps = 24, half = 7;
+					for (let k = 0; k <= steps; k++) {
+						const t = k / steps;
+						ctx.lineTo(posX(t) - half, y0 + 8 + (y1 - y0 - 16) * t);
+					}
+					for (let k = steps; k >= 0; k--) {
+						const t = k / steps;
+						ctx.lineTo(posX(t) + half, y0 + 8 + (y1 - y0 - 16) * t);
+					}
+					ctx.closePath(); ctx.fill();
+					arrow(posX(0), y0 + 8, 14, baseCol, 0);
+					arrow(posX(1), y1 - 8, 14, baseCol, 0);
+				}
+			});
+		}
+	});
 };
 
 const g_helpPreviewDefs = {
@@ -4948,9 +5138,9 @@ const createSettingsDisplayWindow = _sprite => {
 					makeSettingLblCssButton(`btnHelp${toCapitalize(_name)}`, `?`, _heightPos,
 						() => openHelpOverlay(g_lblNameObj[`d_${toCapitalize(_name)}`],
 							g_msgObj[`d_${_name.toLowerCase()}`], `d_${_name.toLowerCase()}`), {
-							// 既存ボタンの右横に追加する (ボタン自体のサイズ・位置は変えない)
-							x: 385, w: 18, y: 2 + 20 * _heightPos, h: 18,
-						}, g_cssObj.button_Mini)
+						// 既存ボタンの右横に追加する (ボタン自体のサイズ・位置は変えない)
+						x: 386, w: 16, y: 3 + 20 * _heightPos, h: 16, siz: 11, title: g_lblNameObj.hlpTitle,
+					}, g_cssObj.button_Help)
 				);
 			}
 

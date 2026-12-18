@@ -1139,6 +1139,22 @@ input[type="color"] {
 	background: var(--button-bgHover-mini, #999900);
 }
 
+/* ヘルプ (丸型アウトライン) */
+.button_Help {
+	color: var(--button-color-help-x, #66aaff);
+	background: var(--button-bg-help, #00000000);
+	border: 1.5px solid var(--button-border-help, #66aaff);
+	border-radius: 50%;
+	font-weight: bold;
+	padding: 0;
+	box-sizing: border-box;
+}
+
+.button_Help:hover {
+	color: var(--button-colorHover-help-x, #111111);
+	background: var(--button-bgHover-help, #66aaff);
+}
+
 /* 戻る */
 .button_Back {
 	color: var(--button-color-back-x, #cccccc);
