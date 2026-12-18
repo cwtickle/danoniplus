@@ -1,0 +1,4 @@
+# 改行コードがCRLFのファイルは、環境によらずCRLFのまま扱う
+css/danoni_main.css text eol=crlf
+danoni/danoni1.html text eol=crlf
+js/danoni_main.js text eol=crlf
