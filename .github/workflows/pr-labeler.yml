@@ -1,7 +1,7 @@
 name: PR Labeler
 
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, synchronize, reopened, edited]
 
 permissions:
@@ -10,11 +10,16 @@ permissions:
 
 jobs:
   label:
-    # リリースPR (develop -> master) にはラベルを付けない
-    if: github.event.pull_request.head.ref != 'develop' || github.event.pull_request.base.ref != 'master'
+    # リリースPR (develop -> master) とフォークからのPRにはラベルを付けない
+    if: >-
+      (github.event.pull_request.head.ref != 'develop' || github.event.pull_request.base.ref != 'master') &&
+      github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     steps:
+      # 判定スクリプトはベースブランチ側のものを使う
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
 
       - uses: actions/labeler@v5
         with:
@@ -31,7 +36,7 @@ jobs:
       # title.js は4画面を含むため、変更箇所からラベルを判定する
       - name: Add labels for title.js changes
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_API_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -51,7 +56,7 @@ jobs:
       # ID一覧に影響する変更 (新規IDの追加) があれば Layout Changes ラベルを付ける
       - name: Add Layout Changes label
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_API_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
