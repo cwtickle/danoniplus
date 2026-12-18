@@ -753,7 +753,7 @@ function creditedBugFixes(body) {
  * Release Notes / PR 本文に Backport が明記されている場合はそちらを優先する。
  */
 function detectBackports(o, items, fixCandidates) {
-    const fixes = items.filter((i) => i.category === 'bugfix' && !i.mergeInto && !i.fix.backports.length);
+    const fixes = items.filter((i) => i.category === 'bugfix' && !i.fix.backports.length);
     if (fixes.length === 0) return;
     const releases = fetchRecentReleases(o);
     const idx = releases.findIndex((r) => r.tag_name === o.base);
@@ -792,7 +792,7 @@ function detectBackports(o, items, fixCandidates) {
 }
 
 function buildRelatedReleases(o, items, ver) {
-    const fixes = items.filter((i) => i.category === 'bugfix' && !i.mergeInto);
+    const fixes = items.filter((i) => i.category === 'bugfix');
     if (fixes.length === 0) return { show: false, partial: false, lines: [], markdown: '' };
     const link = (v) => `[${v}](${releaseUrl(o.repo, v)})`;
     const lines = [];
@@ -878,6 +878,11 @@ function resolveMerge(it) {
             if (first) review(where, `「${it.title}」の関連項目 ${it.related} は Chores / 分類不明のため、統合しません`);
             break;
         }
+        // 公開済みの不具合の修正 (fix) は、統合先が不具合修正でないと Bug Fixes から消えるため統合しない
+        if (cur.fix && target.category !== 'bugfix') {
+            if (first) review(where, `不具合修正「${it.title}」の関連項目 ${it.related} は不具合修正ではないため、統合せず Bug Fixes に出力します (公開前の不具合の修正なら improve に分類してください)`);
+            break;
+        }
         if (path.includes(target.id)) {
             review(where, `「${it.title}」の関連項目の参照が循環しているため、統合しません`);
             return null;
@@ -891,8 +896,18 @@ for (const it of items) {
     const root = resolveMerge(it);
     if (root) it.mergeInto = root;
 }
+// 統合で原因バージョンが複数になる不具合修正は、R31 に渡す原因バージョン (最古) を要確認に出す
+for (const root of items.filter((i) => i.fix && !i.mergeInto)) {
+    const group = items.filter((i) => i.fix && (i.id === root.id || i.mergeInto === root.id));
+    if (group.length < 2) continue;
+    const origins = [...new Set(group.flatMap((i) => i.fix.origins))].sort(cmpVer);
+    const initial = group.some((i) => i.fix.originInitial);
+    if (origins.length + (initial ? 1 : 0) > 1) {
+        review(`PR #${root.pr}`, `「${root.title}」は複数の不具合修正をまとめており、原因バージョンが複数あります (${initial ? 'initial / ' : ''}${origins.join(' / ')})。終了済みバージョンに及ぶ場合、R31 の origin には最も古いもの (${initial ? 'initial = 最初のバージョン' : origins[0]}) を指定してください`);
+    }
+}
 for (const it of items) {
-    if (it.mergeInto || !it.fix) continue;
+    if (!it.fix) continue;
     const where = `PR #${it.pr}`;
     if (!it.fix.severity) review(where, `不具合修正「${it.title}」に重要度(A/B/C)の記載がありません`);
     if (!it.fix.origins.length && !it.fix.originInitial) review(where, `不具合修正「${it.title}」に原因バージョンの記載がありません (既に公開済みの不具合でなければ improve に分類)`);

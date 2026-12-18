@@ -139,16 +139,13 @@ const SEVERITY_ORDER = { A: 0, B: 1, C: 2 };
 
 /** 項目 ID で照合する。古い PR クレジットだけの場合は PR に修正が 1 件のときに限る */
 function bindFixes(bullets, items, fixCandidates) {
-    // 他の項目に統合された修正 (mergeInto) は、統合先の重要度・原因バージョンに影響させない (ID は Release Notes 側の復元用に残る)
-    const mergedIds = new Set(items.filter((i) => i.mergeInto).map((i) => i.id));
-    const fixes = items.filter((i) => i.fix && !i.mergeInto);
+    const fixes = items.filter((i) => i.fix);
     const byId = new Map(fixes.map((f) => [f.id, f]));
     return bullets.map((b) => {
         const picked = [];
         let unresolved = false;
         if (b.fixIds) {
             for (const id of new Set(b.fixIds)) {
-                if (mergedIds.has(id)) continue;
                 const hit = byId.get(id);
                 if (hit && b.prs.includes(hit.pr)) picked.push(hit);
                 else {
@@ -158,7 +155,7 @@ function bindFixes(bullets, items, fixCandidates) {
             }
         } else {
             for (const pr of new Set(b.prs)) {
-                const candidates = (fixCandidates ?? fixes).filter((f) => f.pr === pr && !mergedIds.has(f.id));
+                const candidates = (fixCandidates ?? fixes).filter((f) => f.pr === pr);
                 if (candidates.length > 1) {
                     review.push(`不具合修正「${b.text}」: PR #${pr} に複数の修正があり、項目 ID がないため特定できません`);
                     unresolved = true;
