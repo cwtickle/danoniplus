@@ -19,6 +19,9 @@
  *   - 参照した項目は既定の箇条書きの代わりに、この 1 行にまとめて出力する (PR 番号は自動で並記)
  *   - 参照されない項目は既定どおり出力する
  *
+ * PR 本文の `- 関連項目 / Related: 2333-1` (項目 id) は、その項目の箇条書きへ統合する (collect-release-facts.mjs が mergeInto を設定)。
+ *   - 統合した項目の PR 番号は並記し、本文は統合先の Remarks の後ろに続ける。--bullets では統合先の id だけを指定する
+ *
  * Bug Fixes の箇条書き末尾には照合用の項目 ID を HTML コメントとして残す。
  *
  * 出力に含めない確認事項は標準出力の「要確認」に出す。
@@ -70,14 +73,26 @@ function buildEntries(items, overrides) {
         }
     }
 
+    // 関連項目 (mergeInto) は統合先の項目の箇条書きに含める (PR 番号を並記し、本文は統合先の後ろに続ける)
+    const absorbed = new Map();
+    for (const item of ordered) {
+        if (!item.mergeInto) continue;
+        if (claimed.has(item.id)) fail(`--bullets の項目 ${item.id} は ${item.mergeInto} に統合済みです。統合先の ${item.mergeInto} を指定してください`);
+        if (!byId.has(item.mergeInto)) fail(`項目 ${item.id} の統合先 ${item.mergeInto} が見つかりません`);
+        if (!absorbed.has(item.mergeInto)) absorbed.set(item.mergeInto, []);
+        absorbed.get(item.mergeInto).push(item);
+    }
+    const withAbsorbed = (members) => members.flatMap((m) => [m, ...(absorbed.get(m.id) ?? [])]);
+
     const entries = Object.fromEntries(CATEGORIES.map((c) => [c, []]));
     const emitted = new Set();
     for (const item of ordered) {
+        if (item.mergeInto) continue;
         const ov = claimed.get(item.id);
         if (ov) {
             if (emitted.has(ov)) continue;
             emitted.add(ov);
-            const members = ov.items.map((id) => byId.get(id));
+            const members = withAbsorbed(ov.items.map((id) => byId.get(id)));
             entries[ov.category].push({
                 text: ov.text.trim(),
                 prs: members.map((m) => m.pr),
@@ -93,7 +108,8 @@ function buildEntries(items, overrides) {
             category = 'improvements';
             text += ' <!-- 要確認: 分類(feat/improve/fix/chore)が不明です -->';
         }
-        entries[category].push({ text, prs: [item.pr], bodies: [item.body], remarksTitle: item.title, items: [item] });
+        const members = withAbsorbed([item]);
+        entries[category].push({ text, prs: members.map((m) => m.pr), bodies: members.map((m) => m.body), remarksTitle: item.title, items: members });
     }
     return entries;
 }

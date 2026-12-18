@@ -309,6 +309,22 @@ function extractFixMeta(body) {
     return { meta, body: lines.map(({ line }) => line).join('\n').trim() };
 }
 
+/**
+ * 他の項目への関連を示すメタ情報行 (`- 関連項目 / Related: 2333-1`) を取り出し、本文からは除く。
+ * 同じリリース範囲にある機能追加 PR への修正を、その項目の箇条書きへ統合するために使う。
+ */
+function extractRelated(body) {
+    let related = null;
+    const lines = [...markdownLines(body)].filter(({ line, outsideFence }) => {
+        if (!outsideFence) return true;
+        const m = line.match(/^\s*[-*]\s*(?:関連項目|Related)[^:：\n]*[:：]\s*#?(\d+)\s*-\s*(\d+)\s*$/i);
+        if (!m) return true;
+        related = `${Number(m[1])}-${Number(m[2])}`;
+        return false;
+    });
+    return { related, body: lines.map(({ line }) => line).join('\n').trim() };
+}
+
 function parseItems(pr, only = null) {
     const sections = splitSections(stripComments(pr.body));
     const items = [];
@@ -323,7 +339,9 @@ function parseItems(pr, only = null) {
         const id = `${pr.number}-${num}`;
         if (type === 'fix') fixCandidates.push({ pr: pr.number, id });
         if (only && !only.has(num)) continue; // --pr-spec で対象外の項目
-        const { meta, body } = type === 'fix' ? extractFixMeta(content) : { meta: null, body: content.trim() };
+        const fixed = type === 'fix' ? extractFixMeta(content) : { meta: null, body: content.trim() };
+        const { meta } = fixed;
+        const { related, body } = extractRelated(fixed.body);
         const item = {
             id,
             pr: pr.number,
@@ -334,12 +352,9 @@ function parseItems(pr, only = null) {
             title,
             body,
             fix: type === 'fix' ? meta : null,
+            related,
         };
         if (!type) review(`PR #${pr.number}`, `見出し「${title}」に分類の接頭辞(feat:/improve:/refactor:/fix:/chore:)がありません`);
-        if (type === 'fix') {
-            if (!meta.severity) review(`PR #${pr.number}`, `不具合修正「${title}」に重要度(A/B/C)の記載がありません`);
-            if (!meta.origins.length && !meta.originInitial) review(`PR #${pr.number}`, `不具合修正「${title}」に原因バージョンの記載がありません (既に公開済みの不具合でなければ improve に分類)`);
-        }
         items.push(item);
     }
     // Dependabot の PR は本文に「### N.」の項目が無いため、タイトルから Chores を 1 件作る
@@ -738,7 +753,7 @@ function creditedBugFixes(body) {
  * Release Notes / PR 本文に Backport が明記されている場合はそちらを優先する。
  */
 function detectBackports(o, items, fixCandidates) {
-    const fixes = items.filter((i) => i.category === 'bugfix' && !i.fix.backports.length);
+    const fixes = items.filter((i) => i.category === 'bugfix' && !i.mergeInto && !i.fix.backports.length);
     if (fixes.length === 0) return;
     const releases = fetchRecentReleases(o);
     const idx = releases.findIndex((r) => r.tag_name === o.base);
@@ -777,7 +792,7 @@ function detectBackports(o, items, fixCandidates) {
 }
 
 function buildRelatedReleases(o, items, ver) {
-    const fixes = items.filter((i) => i.category === 'bugfix');
+    const fixes = items.filter((i) => i.category === 'bugfix' && !i.mergeInto);
     if (fixes.length === 0) return { show: false, partial: false, lines: [], markdown: '' };
     const link = (v) => `[${v}](${releaseUrl(o.repo, v)})`;
     const lines = [];
@@ -835,6 +850,32 @@ for (const pr of prs) {
     fixCandidates.push(...parsed.fixCandidates);
     documentation.push(...parsed.wiki.map((line) => ({ pr: pr.number, line })));
     if (parsed.otherComments) otherComments.push({ pr: pr.number, text: parsed.otherComments });
+}
+
+/**
+ * `関連項目 / Related` の解決。対象が今回のリリース範囲 (取り込む項目) にある場合だけ、その項目へ統合する (mergeInto)。
+ * 対象が範囲外 (= 公開済みの項目への修正) なら統合せず、通常の項目として扱う。
+ */
+const itemById = new Map(items.map((i) => [i.id, i]));
+for (const it of items) {
+    if (!it.related) continue;
+    const seenIds = new Set([it.id]);
+    let root = itemById.get(it.related);
+    while (root?.related && itemById.has(root.related) && !seenIds.has(root.id)) {
+        seenIds.add(root.id);
+        root = itemById.get(root.related);
+    }
+    const where = `PR #${it.pr}`;
+    if (!root) review(where, `「${it.title}」の関連項目 ${it.related} は今回のリリース範囲にないため、統合せず通常の項目として出力します`);
+    else if (seenIds.has(root.id)) review(where, `「${it.title}」の関連項目 ${it.related} が循環しているため、統合しません`);
+    else if (root.category !== 'new' && root.category !== 'improvements' && root.category !== 'bugfix') review(where, `「${it.title}」の関連項目 ${it.related} は Chores / 分類不明のため、統合しません`);
+    else it.mergeInto = root.id;
+}
+for (const it of items) {
+    if (it.mergeInto || !it.fix) continue;
+    const where = `PR #${it.pr}`;
+    if (!it.fix.severity) review(where, `不具合修正「${it.title}」に重要度(A/B/C)の記載がありません`);
+    if (!it.fix.origins.length && !it.fix.originInitial) review(where, `不具合修正「${it.title}」に原因バージョンの記載がありません (既に公開済みの不具合でなければ improve に分類)`);
 }
 
 const contributors = [];
