@@ -1,18 +1,18 @@
 # .github/workflows/prepare-release.yml
 name: R01. Prepare release [manual]
-run-name: "R01. Prepare release: v${{ inputs.version }} (${{ github.ref_name }}) ${{ inputs.dry_run && '[dry-run]' || '[push]' }} ${{ inputs.summary }}"
+run-name: "R01. Prepare release: v${{ inputs.version }} (${{ github.ref_name }}) ${{ (inputs.dry_run || !(github.ref_name == 'develop' || startsWith(github.ref_name, 'support/v'))) && '[dry-run]' || '[push]' }} ${{ inputs.summary }}"
 
 on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'リリースバージョン (例: 53.4.0)。「Use workflow from」は develop または support/vXX を選択'
+        description: 'リリースバージョン (例: 53.4.0)。「Use workflow from」は develop または support/vXX を選択 (それ以外のブランチは、prs 必須の強制 dry_run になる)'
         required: true
       summary:
         description: '更新内容 (PRタイトル / コミットメッセージ)'
         required: true
       prs:
-        description: '[サポート版のみ] Release Notes に取り込む PR と項目 ("PR番号:項目番号+項目番号" をカンマ区切り。例: 2333:2,2340)。空欄なら本文は空のまま (R06 で作成)'
+        description: '[サポート版 / 強制 dry_run のみ。強制 dry_run では必須] Release Notes に取り込む PR と項目 ("PR番号:項目番号+項目番号" をカンマ区切り。例: 2333:2,2340)。空欄なら本文は空のまま (R06 で作成)'
         required: false
         default: ''
       dry_run:
@@ -41,20 +41,29 @@ jobs:
               exit 1
             fi
             echo "support=true" >> "$GITHUB_OUTPUT"
+            echo "force_dry=false" >> "$GITHUB_OUTPUT"
           elif [ "${GITHUB_REF_NAME}" = "develop" ]; then
             echo "support=false" >> "$GITHUB_OUTPUT"
+            echo "force_dry=false" >> "$GITHUB_OUTPUT"
           else
-            echo "::error::実行ブランチは develop または support/vXX を指定してください (現在: ${GITHUB_REF_NAME})"
-            exit 1
+            # develop / support/vXX 以外 (作業ブランチなど): スクリプトの動作確認用。サポート版と同じ流れで、必ず dry_run として扱う
+            echo "::notice::${GITHUB_REF_NAME} は develop / support/vXX ではないため、強制 dry_run (サポート版相当・prs 必須) で実行します"
+            echo "support=true" >> "$GITHUB_OUTPUT"
+            echo "force_dry=true" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Validate version
         env:
           VERSION: ${{ inputs.version }}
           IS_SUPPORT: ${{ steps.kind.outputs.support }}
+          FORCE_DRY: ${{ steps.kind.outputs.force_dry }}
           PRS: ${{ inputs.prs }}
         run: |
           set -euo pipefail
+          if [ "$FORCE_DRY" = "true" ] && [ -z "$PRS" ]; then
+            echo "::error::強制 dry_run (develop / support/vXX 以外のブランチ) では prs が必須です"
+            exit 1
+          fi
           if [ -n "$PRS" ]; then
             if [ "$IS_SUPPORT" != "true" ]; then
               echo "::error::prs はサポート版 (support/vXX) でのみ指定できます。最新版は PR から自動検出されます"
@@ -145,6 +154,7 @@ jobs:
         env:
           VERSION: ${{ inputs.version }}
           IS_SUPPORT: ${{ steps.kind.outputs.support }}
+          FORCE_DRY: ${{ steps.kind.outputs.force_dry }}
         run: |
           if [ "$IS_SUPPORT" = "true" ]; then
             if git rev-parse "v${VERSION}" >/dev/null 2>&1; then
@@ -152,7 +162,16 @@ jobs:
               exit 1
             fi
             # サポート版は、直前に発行したタグとの差分を Revised 更新の対象にする
-            PREV_TAG=$(git describe --tags --abbrev=0)
+            if [ "$FORCE_DRY" = "true" ]; then
+              # 作業ブランチはタグを含むとは限らないため、同じメジャーの最新タグを使う
+              PREV_TAG=$(git tag -l "v${VERSION%%.*}.*" | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n1)
+              if [ -z "$PREV_TAG" ]; then
+                echo "::error::比較対象のタグが見つかりません"
+                exit 1
+              fi
+            else
+              PREV_TAG=$(git describe --tags --abbrev=0)
+            fi
             node .github/scripts/bump-version.mjs "$VERSION" --base "$PREV_TAG" --no-security
           else
             node .github/scripts/bump-version.mjs "$VERSION" --base origin/master
@@ -160,13 +179,14 @@ jobs:
 
       # dry_run のときは、実際に行う内容を要約に出すだけで、コミット・タグ・push・PR 作成はしない
       - name: Preview (dry_run)
-        if: ${{ inputs.dry_run == true }}
+        if: ${{ inputs.dry_run == true || steps.kind.outputs.force_dry == 'true' }}
         env:
           GH_TOKEN: ${{ steps.app_token.outputs.token }}
           VERSION: ${{ inputs.version }}
           SUMMARY: ${{ inputs.summary }}
           PRS: ${{ inputs.prs }}
           IS_SUPPORT: ${{ steps.kind.outputs.support }}
+          FORCE_DRY: ${{ steps.kind.outputs.force_dry }}
         run: |
           set -euo pipefail
           DIFF_FILE=$(mktemp)
@@ -174,6 +194,10 @@ jobs:
           {
             echo "## Prepare release プレビュー: v${VERSION} (dry_run)"
             echo ""
+            if [ "$FORCE_DRY" = "true" ]; then
+              echo "> \`${GITHUB_REF_NAME}\` は develop / support/vXX ではないため、**強制 dry_run** です (サポート版相当の確認のみ。コミット・タグ・push は行いません)"
+              echo ""
+            fi
             echo "- コミットメッセージ: \`[ver${VERSION}] ${SUMMARY}\`"
             if [ "$IS_SUPPORT" = "true" ]; then
               echo "- 反映先: \`${GITHUB_REF_NAME}\` へコミットし、タグ \`v${VERSION}\` を作成 (push すると R04 の npm 公開と R05 のドラフト作成が動きます)"
@@ -274,7 +298,7 @@ jobs:
           fi
 
       - name: Commit, push and tag (support)
-        if: ${{ steps.kind.outputs.support == 'true' && inputs.dry_run == false }}
+        if: ${{ steps.kind.outputs.support == 'true' && steps.kind.outputs.force_dry != 'true' && inputs.dry_run == false }}
         env:
           GH_TOKEN: ${{ steps.app_token.outputs.token }}
           VERSION: ${{ inputs.version }}
@@ -300,7 +324,7 @@ jobs:
           git reset --hard "origin/${GITHUB_REF_NAME}"
 
       - name: Commit & push to develop and create PR to master
-        if: ${{ steps.kind.outputs.support != 'true' && inputs.dry_run == false }}
+        if: ${{ steps.kind.outputs.support != 'true' && steps.kind.outputs.force_dry != 'true' && inputs.dry_run == false }}
         env:
           GH_TOKEN: ${{ steps.app_token.outputs.token }}
           VERSION: ${{ inputs.version }}
@@ -362,13 +386,14 @@ jobs:
           SUMMARY: ${{ inputs.summary }}
           PRS: ${{ inputs.prs }}
           IS_SUPPORT: ${{ steps.kind.outputs.support }}
-          DRY_RUN: ${{ inputs.dry_run }}
+          DRY_RUN: ${{ inputs.dry_run || steps.kind.outputs.force_dry == 'true' }}
+          FORCE_DRY: ${{ steps.kind.outputs.force_dry }}
           JOB_STATUS: ${{ job.status }}
         run: |
           {
             echo "## Prepare release: v${VERSION} (${JOB_STATUS}$([ "$DRY_RUN" = "true" ] && echo ', dry_run' || true))"
             echo ""
-            echo "- 実行ブランチ: \`${GITHUB_REF_NAME}\` ($([ "$IS_SUPPORT" = "true" ] && echo 'サポート版' || echo '最新版'))"
+            echo "- 実行ブランチ: \`${GITHUB_REF_NAME}\` ($([ "$FORCE_DRY" = "true" ] && echo '強制 dry_run' || { [ "$IS_SUPPORT" = "true" ] && echo 'サポート版' || echo '最新版'; }))"
             echo "- 更新内容: ${SUMMARY}"
             if [ "$DRY_RUN" = "true" ]; then
               echo "- dry_run のため、コミット・タグ・push・リリース PR の作成はしていません"
