@@ -907,7 +907,7 @@ for (const it of items) {
     }
     const rootItem = itemById.get(root);
     if (it.category === 'new' && rootItem.category !== 'new') {
-        review(`PR #${it.pr}`, `新機能「${it.title}」を ${rootItem.id}「${rootItem.title}」(${rootItem.category === 'improvements' ? 'Improvements' : 'Bug Fixes'}) に統合しています。新機能が New Features に載らないため、統合の向きを確認してください`);
+        review(`PR #${it.pr}`, `新機能「${it.title}」を ${rootItem.id}「${rootItem.title}」(${({ improvements: 'Improvements', bugfix: 'Bug Fixes', chores: 'Chores' })[rootItem.category]}) に統合しています。新機能が New Features に載らないため、統合の向きを確認してください`);
     }
 }
 // 統合で原因バージョンが複数になる不具合修正は、R31 に渡す原因バージョン (最古) を要確認に出す

@@ -133,7 +133,7 @@ function section({ comment, heading, body }) {
  */
 function bulletList(entries, includeFixIds = false) {
     return entries.map((e) => {
-        const ids = e.items.filter((item) => item.fix).map((item) => item.id);
+        const ids = e.items.filter((item) => item.fix && !item.fixIgnored).map((item) => item.id);
         const memberIds = e.items.map((item) => item.id);
         const credit = includeFixIds
             ? `${ids.length || includeFixIds === 'always' ? ` <!-- fix-items: ${ids.join(', ')} -->` : ''} <!-- member-items: ${memberIds.join(', ')} -->`
