@@ -168,7 +168,7 @@ function prSpecFromBody(body) {
         if (!outsideFence) continue;
         const heading = /^ {0,3}##[ \t]+(.+?)\s*$/.exec(line);
         if (heading) {
-            inTarget = /New Features|Improvements|Bug Fixes/i.test(heading[1]);
+            inTarget = /New Features|Improvements|Bug Fixes|Chores/i.test(heading[1]);
             var inBugFixes = /Bug Fixes/i.test(heading[1]); // eslint-disable-line no-var
             continue;
         }
@@ -883,13 +883,13 @@ function resolveMerge(it) {
             if (first) review(where, `「${it.title}」の関連項目 ${it.related} は今回のリリース範囲にないため、統合せず通常の項目として出力します`);
             break;
         }
-        if (!MERGE_TARGET_CATEGORIES.includes(target.category)) {
-            if (first) review(where, `「${it.title}」の関連項目 ${it.related} は分類不明のため、統合しません`);
-            break;
-        }
         if (path.includes(target.id)) {
             review(where, `「${it.title}」の関連項目の参照が循環しているため、統合しません`);
             return null;
+        }
+        if (!MERGE_TARGET_CATEGORIES.includes(target.category)) {
+            if (first) review(where, `「${it.title}」の関連項目 ${it.related} は分類不明のため、統合しません`);
+            break;
         }
         path.push(target.id);
         cur = target;
