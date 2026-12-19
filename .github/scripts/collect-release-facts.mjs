@@ -866,11 +866,11 @@ for (const pr of prs) {
  * 対象が範囲外 (= 公開済みの項目への修正) なら統合せず、通常の項目として扱う。
  */
 const itemById = new Map(items.map((i) => [i.id, i]));
-const MERGE_TARGET_CATEGORIES = ['new', 'improvements', 'bugfix'];
+const MERGE_TARGET_CATEGORIES = ['new', 'improvements', 'bugfix', 'chores'];
 /**
  * 項目の統合先 (最終) の id。統合しない場合は null。
  * 参照先を辿る前に、その参照先の範囲・分類を検証する。統合先がさらに有効な参照を持つ場合は、その先まで辿る。
- * 辿った先の参照が無効 (範囲外・Chores・分類不明) なら、その項目自身が最終の統合先になる。
+ * 辿った先の参照が無効 (範囲外・分類不明) なら、その項目自身が最終の統合先になる。
  */
 function resolveMerge(it) {
     const path = [it.id];
@@ -884,7 +884,7 @@ function resolveMerge(it) {
             break;
         }
         if (!MERGE_TARGET_CATEGORIES.includes(target.category)) {
-            if (first) review(where, `「${it.title}」の関連項目 ${it.related} は Chores / 分類不明のため、統合しません`);
+            if (first) review(where, `「${it.title}」の関連項目 ${it.related} は分類不明のため、統合しません`);
             break;
         }
         if (path.includes(target.id)) {

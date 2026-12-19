@@ -207,7 +207,7 @@ function render(facts, o, overrides) {
         section({ comment: '機能追加', heading: '## ⭐ New Features', body: bulletList(entries.new, 'ifAny') }),
         section({ comment: '機能追加以外の改善内容', heading: '## 🛠️ Improvements', body: bulletList(entries.improvements, 'ifAny') }),
         section({ comment: '不具合修正', heading: '## 🐞 Bug Fixes', body: bulletList(entries.bugfix, 'always') }),
-        section({ heading: '## 📝 Chores', body: bulletList(entries.chores) }),
+        section({ heading: '## 📝 Chores', body: bulletList(entries.chores, 'ifAny') }),
         section({ comment: '今回更新したWikiドキュメントへのリンク', heading: '## 📔 Documentation', body: docLines }),
         facts.rendered.functionsVariables,
         section({ comment: '今回の更新に貢献した方', heading: '## ❤️ Contributors', body: contributors }),
