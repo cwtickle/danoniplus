@@ -162,6 +162,7 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
           IS_SUPPORT: ${{ steps.kind.outputs.support }}
           FORCE_DRY: ${{ steps.kind.outputs.force_dry }}
+          DRY_RUN: ${{ inputs.dry_run || steps.kind.outputs.force_dry == 'true' }}
         run: |
           if [ "$IS_SUPPORT" = "true" ]; then
             if git rev-parse "v${VERSION}" >/dev/null 2>&1; then
@@ -184,9 +185,8 @@ jobs:
             node .github/scripts/bump-version.mjs "$VERSION" --base origin/master
           fi
 
-      # dry_run のときは、実際に行う内容を要約に出すだけで、コミット・タグ・push・PR 作成はしない
-      - name: Preview (dry_run)
-        if: ${{ inputs.dry_run == true || steps.kind.outputs.force_dry == 'true' }}
+      # 実際に行う内容を要約に出す (dry_run でも本実行でも表示する)
+      - name: Preview
         env:
           GH_TOKEN: ${{ steps.app_token.outputs.token }}
           VERSION: ${{ steps.version.outputs.version }}
@@ -194,12 +194,13 @@ jobs:
           PRS: ${{ inputs.prs }}
           IS_SUPPORT: ${{ steps.kind.outputs.support }}
           FORCE_DRY: ${{ steps.kind.outputs.force_dry }}
+          DRY_RUN: ${{ inputs.dry_run || steps.kind.outputs.force_dry == 'true' }}
         run: |
           set -euo pipefail
           DIFF_FILE=$(mktemp)
           git diff --no-color > "$DIFF_FILE"
           {
-            echo "## Prepare release プレビュー: v${VERSION} (dry_run)"
+            echo "## Prepare release プレビュー: v${VERSION}$([ "$DRY_RUN" = "true" ] && echo " (dry_run)")"
             echo ""
             if [ "$FORCE_DRY" = "true" ]; then
               echo "> \`${GITHUB_REF_NAME}\` は develop / support/vXX ではないため、**強制 dry_run** です (サポート版相当の確認のみ。コミット・タグ・push は行いません)"
@@ -243,6 +244,8 @@ jobs:
                 echo "| PR | 項目 | 結果 |"
                 echo "|---|---|---|"
               } >> "$GITHUB_STEP_SUMMARY"
+              RELATED_FILE=$(mktemp)
+              CATEGORIES_FILE=$(mktemp)
               IFS=',' read -ra SPECS <<< "$PRS"
               for spec in "${SPECS[@]}"; do
                 num=${spec%%:*}
@@ -279,10 +282,20 @@ jobs:
                     done
                   fi
                 fi
+                jq -r '.body // ""' <<< "$json" | node .github/scripts/list-related-items.mjs 2>/dev/null | sed "s/^/${num}-/" >> "$RELATED_FILE" || true
+                jq -r '.body // ""' <<< "$json" | node .github/scripts/list-item-categories.mjs 2>/dev/null | sed "s/^/${num}-/" >> "$CATEGORIES_FILE" || true
+                if [ "$(jq -r '.user.login // ""' <<< "$json")" = "dependabot[bot]" ]; then echo "${num}-1 chores" >> "$CATEGORIES_FILE"; fi
                 echo "| #${num} | ${items:-全項目} | ${result} |" >> "$GITHUB_STEP_SUMMARY"
               done
+              if [ -s "$RELATED_FILE" ]; then
+                echo "" >> "$GITHUB_STEP_SUMMARY"
+                echo "#### 関連項目の統合判定" >> "$GITHUB_STEP_SUMMARY"
+                PRS="$PRS" ITEM_CATEGORIES_FILE="$CATEGORIES_FILE" node .github/scripts/filter-related.mjs < "$RELATED_FILE" | while read -r rel; do echo "- ${rel}" >> "$GITHUB_STEP_SUMMARY"; done
+              fi
             fi
           else
+            RELATED_FILE=$(mktemp)
+            CATEGORIES_FILE=$(mktemp)
             # リリース PR の本文に載る PR (R01 の実行時と同じ抽出)
             NUMS=$(git log origin/master..HEAD --merges --format=%s%n%b \
               | grep -oE 'Merge pull request #[0-9]+' | grep -oE '[0-9]+' | sort -un || true)
@@ -297,9 +310,21 @@ jobs:
               fi
               echo "- 本文に載る PR:"
               if [ -n "$NUMS" ]; then
-                while read -r n; do echo "  - #${n}"; done <<< "$NUMS"
+                while read -r n; do
+                  json=$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${n}" 2>/dev/null || echo '{}')
+                  body=$(jq -r '.body // ""' <<< "$json")
+                  printf '%s' "$body" | node .github/scripts/list-related-items.mjs 2>/dev/null | sed "s/^/${n}-/" >> "$RELATED_FILE" || true
+                  printf '%s' "$body" | node .github/scripts/list-item-categories.mjs 2>/dev/null | sed "s/^/${n}-/" >> "$CATEGORIES_FILE" || true
+                  if [ "$(jq -r '.user.login // ""' <<< "$json")" = "dependabot[bot]" ]; then echo "${n}-1 chores" >> "$CATEGORIES_FILE"; fi
+                  echo "  - #${n}"
+                done <<< "$NUMS"
               else
                 echo "  - (なし)"
+              fi
+              if [ -s "$RELATED_FILE" ]; then
+                echo ""
+                echo "#### 関連項目の統合判定"
+                PRS="$(paste -sd, <<< "$NUMS")" ITEM_CATEGORIES_FILE="$CATEGORIES_FILE" node .github/scripts/filter-related.mjs < "$RELATED_FILE" | while read -r rel; do echo "- ${rel}"; done
               fi
             } >> "$GITHUB_STEP_SUMMARY"
           fi
