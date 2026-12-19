@@ -36,7 +36,7 @@ for (const [src, tgt] of lines) {
     const path = new Set([src]);
     let cur = tgt;
     let cycle = false;
-    while (edges.has(cur) && inScope(edges.get(cur))) {
+    while (edges.has(cur) && inScope(edges.get(cur)) && categories.has(edges.get(cur)) && categories.get(edges.get(cur)) !== 'unknown') {
         cur = edges.get(cur);
         if (path.has(cur)) { cycle = true; break; }
         path.add(cur);
