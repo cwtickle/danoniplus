@@ -8,9 +8,11 @@ import { detailItems, markdownLines } from './release-markdown.mjs';
 
 const body = fs.readFileSync(0, 'utf8');
 for (const { num, content } of detailItems(body)) {
+    let related = null;
     for (const { line, outsideFence } of markdownLines(content, { hideComments: true })) {
         if (!outsideFence) continue;
         const m = line.match(/^\s*[-*]\s*(?:関連項目|Related)[^:：\n]*[:：]\s*#?(\d+)\s*-\s*(\d+)\s*$/i);
-        if (m) console.log(`${num} -> ${Number(m[1])}-${Number(m[2])}`);
+        if (m) related = `${Number(m[1])}-${Number(m[2])}`;
     }
+    if (related) console.log(`${num} -> ${related}`);
 }

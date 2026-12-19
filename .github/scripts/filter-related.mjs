@@ -41,5 +41,5 @@ for (const [src, tgt] of lines) {
         if (path.has(cur)) { cycle = true; break; }
         path.add(cur);
     }
-    console.log(cycle ? `関連項目が循環しているため統合しません (${src})` : `統合: ${src} -> ${tgt}`);
+    console.log(cycle ? `関連項目が循環しているため統合しません (${src})` : `統合: ${src} -> ${cur}`);
 }
