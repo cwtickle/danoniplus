@@ -162,6 +162,7 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
           IS_SUPPORT: ${{ steps.kind.outputs.support }}
           FORCE_DRY: ${{ steps.kind.outputs.force_dry }}
+          DRY_RUN: ${{ inputs.dry_run || steps.kind.outputs.force_dry == 'true' }}
         run: |
           if [ "$IS_SUPPORT" = "true" ]; then
             if git rev-parse "v${VERSION}" >/dev/null 2>&1; then
@@ -184,9 +185,8 @@ jobs:
             node .github/scripts/bump-version.mjs "$VERSION" --base origin/master
           fi
 
-      # dry_run のときは、実際に行う内容を要約に出すだけで、コミット・タグ・push・PR 作成はしない
-      - name: Preview (dry_run)
-        if: ${{ inputs.dry_run == true || steps.kind.outputs.force_dry == 'true' }}
+      # 実際に行う内容を要約に出す (dry_run でも本実行でも表示する)
+      - name: Preview
         env:
           GH_TOKEN: ${{ steps.app_token.outputs.token }}
           VERSION: ${{ steps.version.outputs.version }}
@@ -199,7 +199,7 @@ jobs:
           DIFF_FILE=$(mktemp)
           git diff --no-color > "$DIFF_FILE"
           {
-            echo "## Prepare release プレビュー: v${VERSION} (dry_run)"
+            echo "## Prepare release プレビュー: v${VERSION}$([ "$DRY_RUN" = "true" ] && echo " (dry_run)")"
             echo ""
             if [ "$FORCE_DRY" = "true" ]; then
               echo "> \`${GITHUB_REF_NAME}\` は develop / support/vXX ではないため、**強制 dry_run** です (サポート版相当の確認のみ。コミット・タグ・push は行いません)"
@@ -301,7 +301,14 @@ jobs:
               fi
               echo "- 本文に載る PR:"
               if [ -n "$NUMS" ]; then
-                while read -r n; do echo "  - #${n}"; done <<< "$NUMS"
+                while read -r n; do
+                  rel=$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${n}" --jq '.body // ""' 2>/dev/null | node .github/scripts/list-related-items.mjs 2>/dev/null || true)
+                  if [ -n "$rel" ]; then
+                    while read -r r; do echo "  - #${n} / 統合: ${n}-${r}"; done <<< "$rel"
+                  else
+                    echo "  - #${n}"
+                  fi
+                done <<< "$NUMS"
               else
                 echo "  - (なし)"
               fi
