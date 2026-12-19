@@ -279,6 +279,10 @@ jobs:
                     done
                   fi
                 fi
+                related=$(jq -r '.body // ""' <<< "$json" | node .github/scripts/list-related-items.mjs 2>/dev/null || true)
+                if [ -n "$related" ]; then
+                  while read -r rel; do result="${result} / 統合: ${num}-${rel}"; done <<< "$related"
+                fi
                 echo "| #${num} | ${items:-全項目} | ${result} |" >> "$GITHUB_STEP_SUMMARY"
               done
             fi
