@@ -746,7 +746,7 @@ function creditedBugFixes(body) {
     for (const { line, fixIds, outsideFence } of markdownLines(body ?? '', { hideComments: true })) {
         if (!outsideFence) continue;
         const heading = /^ {0,3}##[ 	]+(.+)$/.exec(line);
-        if (heading) section = /Bug Fixes/i.test(heading[1]) ? 'bugfix' : /New Features|Improvements/i.test(heading[1]) ? 'other' : null;
+        if (heading) section = /Bug Fixes/i.test(heading[1]) ? 'bugfix' : /New Features|Improvements|Chores/i.test(heading[1]) ? 'other' : null;
         if (!section) continue;
         // 他の項目に統合された fix は、Bug Fixes 以外の行に項目 ID だけが残る。ID のある行だけを対象にする
         if (section === 'other' && !fixIds) continue;
