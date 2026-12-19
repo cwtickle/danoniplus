@@ -155,7 +155,8 @@ function parsePrSpec(spec) {
  * 公開済み Release 本文から --pr-spec 形式の文字列を復元する (復元できなければ '')。
  *  - 対象は New Features / Improvements / Bug Fixes の箇条書き末尾「( PR #N, #M )」
  *  - 不具合修正の項目番号は「<!-- fix-items: 2333-2, 2340-1 -->」から取る (render-release-notes.mjs が出力)
- *  - fix-items がある PR は、その項目だけに絞る
+ *  - Bug Fixes の行で fix-items がある PR は、その項目だけに絞る
+ *  - New Features / Improvements の行は、統合した fix の fix-items が付いていても全項目とする
  *  - Bug Fixes の行に fix-items が無い PR (古い Release) は全項目 (番号なし) とし、
  *    後段の fixCandidates 照合 (PR に修正が 1 件のときのみ特定) に任せる
  *  - 非 fix の項目番号は Changelog に影響しないため復元しない
@@ -181,7 +182,12 @@ function prSpecFromBody(body) {
                 const [pr, num] = id.split('-').map(Number);
                 if (spec.has(pr) && prs.includes(pr) && Number.isInteger(num)) spec.get(pr).nums.add(num);
             }
-        } else if (inBugFixes) {
+        }
+        if (!inBugFixes) {
+            // New Features / Improvements の行は、統合した fix の fix-items が付いていても
+            // 機能・改善項目自体を落とさないよう、クレジットされた PR は全項目として復元する
+            for (const pr of prs) spec.get(pr).whole = true;
+        } else if (!fixIds) {
             for (const pr of prs) spec.get(pr).whole = true;
         }
     }
