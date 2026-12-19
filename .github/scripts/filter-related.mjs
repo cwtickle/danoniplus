@@ -14,6 +14,7 @@ const inScope = (id) => {
     const [pr, num] = id.split('-').map(Number);
     return selected.has(pr) && (selected.get(pr) === null || selected.get(pr).has(num));
 };
+const categories = new Map((process.env.ITEM_CATEGORIES ?? '').split('\n').filter(Boolean).map((l) => l.split(' ')));
 const edges = new Map();
 const lines = [];
 for (const line of fs.readFileSync(0, 'utf8').split('\n').filter(Boolean)) {
@@ -24,8 +25,12 @@ for (const line of fs.readFileSync(0, 'utf8').split('\n').filter(Boolean)) {
 }
 for (const [src, tgt] of lines) {
     if (!inScope(src)) continue;
-    if (!inScope(tgt)) {
+    if (!inScope(tgt) || !categories.has(tgt)) {
         console.log(`関連項目 ${tgt} は範囲外のため統合しません (${src})`);
+        continue;
+    }
+    if (categories.get(tgt) === 'unknown') {
+        console.log(`関連項目 ${tgt} は分類不明のため統合しません (${src})`);
         continue;
     }
     const path = new Set([src]);
