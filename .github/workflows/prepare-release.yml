@@ -1,12 +1,12 @@
 # .github/workflows/prepare-release.yml
 name: R01. Prepare release [manual]
-run-name: "R01. Prepare release: v${{ inputs.version }} (${{ github.ref_name }}) ${{ (inputs.dry_run || !(github.ref_name == 'develop' || startsWith(github.ref_name, 'support/v'))) && '[dry-run]' || '[push]' }} ${{ inputs.summary }}"
+run-name: "R01. Prepare release: ${{ inputs.version }} (${{ github.ref_name }}) ${{ (inputs.dry_run || !(github.ref_name == 'develop' || startsWith(github.ref_name, 'support/v'))) && '[dry-run]' || '[push]' }} ${{ inputs.summary }}"
 
 on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'リリースバージョン (例: 53.4.0)。「Use workflow from」は develop または support/vXX を選択 (それ以外のブランチは、prs 必須の強制 dry_run になる)'
+        description: 'リリースバージョン (例: 53.4.0 / v53.4.0)。「Use workflow from」は develop または support/vXX を選択 (それ以外のブランチは、prs 必須の強制 dry_run になる)'
         required: true
       summary:
         description: '更新内容 (PRタイトル / コミットメッセージ)'
@@ -29,13 +29,20 @@ jobs:
   prepare:
     runs-on: ubuntu-latest
     steps:
+      # version 入力は v54.2.0 / 54.2.0 のどちらでも受け付ける
+      - name: Normalize version
+        id: version
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: echo "version=${INPUT_VERSION#v}" >> "$GITHUB_OUTPUT"
+
       - name: Detect release type
         id: kind
         env:
-          VERSION: ${{ inputs.version }}
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
           MAJOR=${VERSION%%.*}
-          if [[ "${GITHUB_REF_NAME}" == support/v* ]]; then
+          if [[ "${GITHUB_REF_NAME}" =~ ^support/v[0-9]+$ ]]; then
             if [ "${GITHUB_REF_NAME}" != "support/v${MAJOR}" ]; then
               echo "::error::バージョン ${VERSION} は ${GITHUB_REF_NAME} には適用できません"
               exit 1
@@ -54,7 +61,7 @@ jobs:
 
       - name: Validate version
         env:
-          VERSION: ${{ inputs.version }}
+          VERSION: ${{ steps.version.outputs.version }}
           IS_SUPPORT: ${{ steps.kind.outputs.support }}
           FORCE_DRY: ${{ steps.kind.outputs.force_dry }}
           PRS: ${{ inputs.prs }}
@@ -152,7 +159,7 @@ jobs:
 
       - name: Bump version
         env:
-          VERSION: ${{ inputs.version }}
+          VERSION: ${{ steps.version.outputs.version }}
           IS_SUPPORT: ${{ steps.kind.outputs.support }}
           FORCE_DRY: ${{ steps.kind.outputs.force_dry }}
         run: |
@@ -182,7 +189,7 @@ jobs:
         if: ${{ inputs.dry_run == true || steps.kind.outputs.force_dry == 'true' }}
         env:
           GH_TOKEN: ${{ steps.app_token.outputs.token }}
-          VERSION: ${{ inputs.version }}
+          VERSION: ${{ steps.version.outputs.version }}
           SUMMARY: ${{ inputs.summary }}
           PRS: ${{ inputs.prs }}
           IS_SUPPORT: ${{ steps.kind.outputs.support }}
@@ -301,7 +308,7 @@ jobs:
         if: ${{ steps.kind.outputs.support == 'true' && steps.kind.outputs.force_dry != 'true' && inputs.dry_run == false }}
         env:
           GH_TOKEN: ${{ steps.app_token.outputs.token }}
-          VERSION: ${{ inputs.version }}
+          VERSION: ${{ steps.version.outputs.version }}
           SUMMARY: ${{ inputs.summary }}
           PRS: ${{ inputs.prs }}
         run: |
@@ -327,7 +334,7 @@ jobs:
         if: ${{ steps.kind.outputs.support != 'true' && steps.kind.outputs.force_dry != 'true' && inputs.dry_run == false }}
         env:
           GH_TOKEN: ${{ steps.app_token.outputs.token }}
-          VERSION: ${{ inputs.version }}
+          VERSION: ${{ steps.version.outputs.version }}
           SUMMARY: ${{ inputs.summary }}
         run: |
           git add -A
@@ -382,7 +389,7 @@ jobs:
         if: always()
         env:
           GH_TOKEN: ${{ steps.app_token.outputs.token }}
-          VERSION: ${{ inputs.version }}
+          VERSION: ${{ steps.version.outputs.version }}
           SUMMARY: ${{ inputs.summary }}
           PRS: ${{ inputs.prs }}
           IS_SUPPORT: ${{ steps.kind.outputs.support }}
@@ -397,7 +404,11 @@ jobs:
             echo "- 更新内容: ${SUMMARY}"
             if [ "$DRY_RUN" = "true" ]; then
               echo "- dry_run のため、コミット・タグ・push・リリース PR の作成はしていません"
-              echo "- 内容は「Prepare release プレビュー」を確認し、問題なければ dry_run を false にして再実行してください"
+              if [ "$FORCE_DRY" = "true" ]; then
+                echo "- 内容は「Prepare release プレビュー」を確認してください (強制 dry_run のため、このブランチでは本実行できません)"
+              else
+                echo "- 内容は「Prepare release プレビュー」を確認し、問題なければ dry_run を false にして再実行してください"
+              fi
             elif [ "$JOB_STATUS" = "success" ]; then
               echo "- コミット: \`$(git log -1 --format='%h %s')\`"
               if [ "$IS_SUPPORT" = "true" ]; then
