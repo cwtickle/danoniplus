@@ -194,6 +194,7 @@ jobs:
           PRS: ${{ inputs.prs }}
           IS_SUPPORT: ${{ steps.kind.outputs.support }}
           FORCE_DRY: ${{ steps.kind.outputs.force_dry }}
+          DRY_RUN: ${{ inputs.dry_run || steps.kind.outputs.force_dry == 'true' }}
         run: |
           set -euo pipefail
           DIFF_FILE=$(mktemp)
@@ -281,7 +282,15 @@ jobs:
                 fi
                 related=$(jq -r '.body // ""' <<< "$json" | node .github/scripts/list-related-items.mjs 2>/dev/null || true)
                 if [ -n "$related" ]; then
-                  while read -r rel; do result="${result} / 統合: ${num}-${rel}"; done <<< "$related"
+                  while read -r rel; do
+                    src=${rel%% *}; tgt=${rel##* }
+                    if [ -n "$items" ] && ! grep -qx "$src" <<< "${items//+/$'\n'}"; then continue; fi
+                    if grep -qE "(^|,)${tgt%%-*}(:|,|$)" <<< "$PRS"; then
+                      result="${result} / 統合: ${num}-${rel}"
+                    else
+                      result="${result} / 関連項目 ${tgt} は範囲外のため統合しません (${num}-${src})"
+                    fi
+                  done <<< "$related"
                 fi
                 echo "| #${num} | ${items:-全項目} | ${result} |" >> "$GITHUB_STEP_SUMMARY"
               done
@@ -304,7 +313,10 @@ jobs:
                 while read -r n; do
                   rel=$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${n}" --jq '.body // ""' 2>/dev/null | node .github/scripts/list-related-items.mjs 2>/dev/null || true)
                   if [ -n "$rel" ]; then
-                    while read -r r; do echo "  - #${n} / 統合: ${n}-${r}"; done <<< "$rel"
+                    while read -r r; do
+                      tgt=${r##* }
+                      if grep -qx "${tgt%%-*}" <<< "$NUMS"; then echo "  - #${n} / 統合: ${n}-${r}"; else echo "  - #${n} / 関連項目 ${tgt} は範囲外のため統合しません"; fi
+                    done <<< "$rel"
                   else
                     echo "  - #${n}"
                   fi
