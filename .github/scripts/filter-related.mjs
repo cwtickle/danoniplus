@@ -45,12 +45,14 @@ for (const [src, tgt] of lines) {
     const path = new Set([src]);
     let cur = tgt;
     let root = tgt;
+    let stopped = false;
     let cycle = false;
     while (edges.has(cur) && inScope(edges.get(cur))) {
         cur = edges.get(cur);
         if (path.has(cur)) { cycle = true; break; }
         path.add(cur);
-        if (categories.has(cur) && categories.get(cur) !== 'unknown') root = cur;
+        if (!stopped && categories.has(cur) && categories.get(cur) !== 'unknown') root = cur;
+        else stopped = true;
     }
     console.log(cycle ? `関連項目が循環しているため統合しません (${src})` : `統合: ${src} -> ${root}`);
 }
