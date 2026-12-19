@@ -873,6 +873,19 @@ const MERGE_TARGET_CATEGORIES = ['new', 'improvements', 'bugfix', 'chores'];
  * 辿った先の参照が無効 (範囲外・分類不明) なら、その項目自身が最終の統合先になる。
  */
 function resolveMerge(it) {
+    // 循環は分類によらず検出する (分類不明を含む循環でも統合しない)
+    {
+        const seen = new Set([it.id]);
+        let c = it;
+        while (c.related && itemById.has(c.related)) {
+            c = itemById.get(c.related);
+            if (seen.has(c.id)) {
+                review(`PR #${it.pr}`, `「${it.title}」の関連項目の参照が循環しているため、統合しません`);
+                return null;
+            }
+            seen.add(c.id);
+        }
+    }
     const path = [it.id];
     let cur = it;
     while (cur.related) {
