@@ -30,7 +30,16 @@ for (const [src, tgt] of lines) {
         continue;
     }
     if (categories.get(tgt) === 'unknown') {
-        console.log(`関連項目 ${tgt} は分類不明のため統合しません (${src})`);
+        // 分類不明でも循環していれば循環として表示する
+        const seen = new Set([src]);
+        let c = tgt;
+        let cyc = false;
+        while (edges.has(c) && inScope(edges.get(c))) {
+            c = edges.get(c);
+            if (seen.has(c)) { cyc = true; break; }
+            seen.add(c);
+        }
+        console.log(cyc ? `関連項目が循環しているため統合しません (${src})` : `関連項目 ${tgt} は分類不明のため統合しません (${src})`);
         continue;
     }
     const path = new Set([src]);
