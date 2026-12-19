@@ -280,17 +280,9 @@ jobs:
                     done
                   fi
                 fi
-                related=$(jq -r '.body // ""' <<< "$json" | node .github/scripts/list-related-items.mjs 2>/dev/null || true)
+                related=$(jq -r '.body // ""' <<< "$json" | node .github/scripts/list-related-items.mjs 2>/dev/null | SRC_PR="$num" PRS="$PRS" ITEMS="$items" node .github/scripts/filter-related.mjs 2>/dev/null || true)
                 if [ -n "$related" ]; then
-                  while read -r rel; do
-                    src=${rel%% *}; tgt=${rel##* }
-                    if [ -n "$items" ] && ! grep -qx "$src" <<< "${items//+/$'\n'}"; then continue; fi
-                    if grep -qE "(^|,)${tgt%%-*}(:|,|$)" <<< "$PRS"; then
-                      result="${result} / 統合: ${num}-${rel}"
-                    else
-                      result="${result} / 関連項目 ${tgt} は範囲外のため統合しません (${num}-${src})"
-                    fi
-                  done <<< "$related"
+                  while read -r rel; do result="${result} / ${rel}"; done <<< "$related"
                 fi
                 echo "| #${num} | ${items:-全項目} | ${result} |" >> "$GITHUB_STEP_SUMMARY"
               done
@@ -311,12 +303,9 @@ jobs:
               echo "- 本文に載る PR:"
               if [ -n "$NUMS" ]; then
                 while read -r n; do
-                  rel=$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${n}" --jq '.body // ""' 2>/dev/null | node .github/scripts/list-related-items.mjs 2>/dev/null || true)
+                  rel=$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${n}" --jq '.body // ""' 2>/dev/null | node .github/scripts/list-related-items.mjs 2>/dev/null | SRC_PR="$n" PRS="$(paste -sd, <<< "$NUMS")" node .github/scripts/filter-related.mjs 2>/dev/null || true)
                   if [ -n "$rel" ]; then
-                    while read -r r; do
-                      tgt=${r##* }
-                      if grep -qx "${tgt%%-*}" <<< "$NUMS"; then echo "  - #${n} / 統合: ${n}-${r}"; else echo "  - #${n} / 関連項目 ${tgt} は範囲外のため統合しません"; fi
-                    done <<< "$rel"
+                    while read -r r; do echo "  - #${n} / ${r}"; done <<< "$rel"
                   else
                     echo "  - #${n}"
                   fi
