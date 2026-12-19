@@ -66,9 +66,9 @@ export function* markdownLines(body, { hideComments = false } = {}) {
                     if (value[0] === '`') codeEnd = codeSpanEnd(lines, row, rest, value.length);
                     continue;
                 }
-                const credit = /^\s*fix-items:\s*(.*?)\s*-->\s*$/.exec(rest);
+                const credit = /^\s*fix-items:\s*(.*?)\s*-->/.exec(rest);
                 if (credit) fixIds = credit[1].split(/\s*,\s*/);
-                const member = /^\s*member-items:\s*(.*?)\s*-->\s*$/.exec(rest);
+                const member = /^\s*member-items:\s*(.*?)\s*-->/.exec(rest);
                 if (member) memberIds = member[1].split(/\s*,\s*/);
                 inComment = true;
             }
