@@ -170,8 +170,8 @@ jobs:
             fi
             # サポート版は、直前に発行したタグとの差分を Revised 更新の対象にする
             if [ "$FORCE_DRY" = "true" ]; then
-              # 作業ブランチはタグを含むとは限らないため、同じメジャーの最新タグを使う
-              PREV_TAG=$(git tag -l "v${VERSION%%.*}.*" | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n1)
+              # 作業ブランチはタグを含むとは限らないため、HEAD から到達可能な同じメジャーの最新タグを使う
+              PREV_TAG=$(git tag --merged HEAD -l "v${VERSION%%.*}.*" | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n1)
               if [ -z "$PREV_TAG" ]; then
                 echo "::error::比較対象のタグが見つかりません"
                 exit 1
