@@ -998,6 +998,13 @@ const lines = [
     `- Functions & Variables: Add ${functionsVariables.add.length} / Change ${functionsVariables.change.length} / Delete ${functionsVariables.delete.length}`,
     `- Recent Changes: ${recentChanges.versions.join(', ')}`,
 ];
+const mergedItems = items.filter((i) => i.mergeInto);
+if (mergedItems.length) {
+    lines.push('', '### 統合される項目', ...mergedItems.map((i) => {
+        const root = itemById.get(i.mergeInto);
+        return `- ${i.id}「${i.title}」→ ${root.id}「${root.title}」`;
+    }));
+}
 if (needsReview.length) lines.push('', '### 要確認', ...needsReview.map((r) => `- [${r.where}] ${r.message}`));
 const md = lines.join('\n');
 console.log(md);
