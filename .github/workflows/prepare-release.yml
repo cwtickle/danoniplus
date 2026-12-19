@@ -244,6 +244,7 @@ jobs:
                 echo "| PR | 項目 | 結果 |"
                 echo "|---|---|---|"
               } >> "$GITHUB_STEP_SUMMARY"
+              RELATED_FILE=$(mktemp)
               IFS=',' read -ra SPECS <<< "$PRS"
               for spec in "${SPECS[@]}"; do
                 num=${spec%%:*}
@@ -280,14 +281,17 @@ jobs:
                     done
                   fi
                 fi
-                related=$(jq -r '.body // ""' <<< "$json" | node .github/scripts/list-related-items.mjs 2>/dev/null | SRC_PR="$num" PRS="$PRS" ITEMS="$items" node .github/scripts/filter-related.mjs 2>/dev/null || true)
-                if [ -n "$related" ]; then
-                  while read -r rel; do result="${result} / ${rel}"; done <<< "$related"
-                fi
+                jq -r '.body // ""' <<< "$json" | node .github/scripts/list-related-items.mjs 2>/dev/null | sed "s/^/${num}-/" >> "$RELATED_FILE" || true
                 echo "| #${num} | ${items:-全項目} | ${result} |" >> "$GITHUB_STEP_SUMMARY"
               done
+              if [ -s "$RELATED_FILE" ]; then
+                echo "" >> "$GITHUB_STEP_SUMMARY"
+                echo "#### 関連項目の統合判定" >> "$GITHUB_STEP_SUMMARY"
+                PRS="$PRS" node .github/scripts/filter-related.mjs < "$RELATED_FILE" | while read -r rel; do echo "- ${rel}" >> "$GITHUB_STEP_SUMMARY"; done
+              fi
             fi
           else
+            RELATED_FILE=$(mktemp)
             # リリース PR の本文に載る PR (R01 の実行時と同じ抽出)
             NUMS=$(git log origin/master..HEAD --merges --format=%s%n%b \
               | grep -oE 'Merge pull request #[0-9]+' | grep -oE '[0-9]+' | sort -un || true)
@@ -303,15 +307,16 @@ jobs:
               echo "- 本文に載る PR:"
               if [ -n "$NUMS" ]; then
                 while read -r n; do
-                  rel=$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${n}" --jq '.body // ""' 2>/dev/null | node .github/scripts/list-related-items.mjs 2>/dev/null | SRC_PR="$n" PRS="$(paste -sd, <<< "$NUMS")" node .github/scripts/filter-related.mjs 2>/dev/null || true)
-                  if [ -n "$rel" ]; then
-                    while read -r r; do echo "  - #${n} / ${r}"; done <<< "$rel"
-                  else
-                    echo "  - #${n}"
-                  fi
+                  gh api "repos/${GITHUB_REPOSITORY}/pulls/${n}" --jq '.body // ""' 2>/dev/null | node .github/scripts/list-related-items.mjs 2>/dev/null | sed "s/^/${n}-/" >> "$RELATED_FILE" || true
+                  echo "  - #${n}"
                 done <<< "$NUMS"
               else
                 echo "  - (なし)"
+              fi
+              if [ -s "$RELATED_FILE" ]; then
+                echo ""
+                echo "#### 関連項目の統合判定"
+                PRS="$(paste -sd, <<< "$NUMS")" node .github/scripts/filter-related.mjs < "$RELATED_FILE" | while read -r rel; do echo "- ${rel}"; done
               fi
             } >> "$GITHUB_STEP_SUMMARY"
           fi
