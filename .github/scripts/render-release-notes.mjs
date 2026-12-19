@@ -135,8 +135,8 @@ function bulletList(entries, includeFixIds = false) {
     return entries.map((e) => {
         const ids = e.items.filter((item) => item.fix).map((item) => item.id);
         const memberIds = e.items.map((item) => item.id);
-        const credit = includeFixIds === 'always' || (includeFixIds === 'ifAny' && ids.length)
-            ? ` <!-- fix-items: ${ids.join(', ')} -->${includeFixIds === 'ifAny' ? ` <!-- member-items: ${memberIds.join(', ')} -->` : ''}`
+        const credit = includeFixIds
+            ? `${ids.length || includeFixIds === 'always' ? ` <!-- fix-items: ${ids.join(', ')} -->` : ''} <!-- member-items: ${memberIds.join(', ')} -->`
             : '';
         return `- ${e.text} ${prNote(e.prs)}${credit}`;
     });

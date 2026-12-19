@@ -7,7 +7,11 @@ import fs from 'node:fs';
 
 const body = fs.readFileSync(0, 'utf8').replace(/\r/g, '');
 let current = null;
+let fence = null;
 for (const line of body.split('\n')) {
+    const f = line.match(/^\s*(```+|~~~+)/);
+    if (f) { fence = fence ? null : f[1][0]; continue; }
+    if (fence) continue;
     const h = line.match(/^###\s*(\d+)\./);
     if (h) current = Number(h[1]);
     const m = line.match(/^\s*[-*]\s*(?:関連項目|Related)[^:：\n]*[:：]\s*#?(\d+)\s*-\s*(\d+)\s*$/i);
