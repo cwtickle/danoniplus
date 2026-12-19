@@ -290,7 +290,7 @@ jobs:
               if [ -s "$RELATED_FILE" ]; then
                 echo "" >> "$GITHUB_STEP_SUMMARY"
                 echo "#### 関連項目の統合判定" >> "$GITHUB_STEP_SUMMARY"
-                PRS="$PRS" ITEM_CATEGORIES="$(cat "$CATEGORIES_FILE")" node .github/scripts/filter-related.mjs < "$RELATED_FILE" | while read -r rel; do echo "- ${rel}" >> "$GITHUB_STEP_SUMMARY"; done
+                PRS="$PRS" ITEM_CATEGORIES_FILE="$CATEGORIES_FILE" node .github/scripts/filter-related.mjs < "$RELATED_FILE" | while read -r rel; do echo "- ${rel}" >> "$GITHUB_STEP_SUMMARY"; done
               fi
             fi
           else
@@ -324,7 +324,7 @@ jobs:
               if [ -s "$RELATED_FILE" ]; then
                 echo ""
                 echo "#### 関連項目の統合判定"
-                PRS="$(paste -sd, <<< "$NUMS")" ITEM_CATEGORIES="$(cat "$CATEGORIES_FILE")" node .github/scripts/filter-related.mjs < "$RELATED_FILE" | while read -r rel; do echo "- ${rel}"; done
+                PRS="$(paste -sd, <<< "$NUMS")" ITEM_CATEGORIES_FILE="$CATEGORIES_FILE" node .github/scripts/filter-related.mjs < "$RELATED_FILE" | while read -r rel; do echo "- ${rel}"; done
               fi
             } >> "$GITHUB_STEP_SUMMARY"
           fi
