@@ -284,6 +284,7 @@ jobs:
                 fi
                 jq -r '.body // ""' <<< "$json" | node .github/scripts/list-related-items.mjs 2>/dev/null | sed "s/^/${num}-/" >> "$RELATED_FILE" || true
                 jq -r '.body // ""' <<< "$json" | node .github/scripts/list-item-categories.mjs 2>/dev/null | sed "s/^/${num}-/" >> "$CATEGORIES_FILE" || true
+                if [ "$(jq -r '.user.login // ""' <<< "$json")" = "dependabot[bot]" ]; then echo "${num}-1 chores" >> "$CATEGORIES_FILE"; fi
                 echo "| #${num} | ${items:-全項目} | ${result} |" >> "$GITHUB_STEP_SUMMARY"
               done
               if [ -s "$RELATED_FILE" ]; then
@@ -310,9 +311,11 @@ jobs:
               echo "- 本文に載る PR:"
               if [ -n "$NUMS" ]; then
                 while read -r n; do
-                  body=$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${n}" --jq '.body // ""' 2>/dev/null || true)
+                  json=$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${n}" 2>/dev/null || echo '{}')
+                  body=$(jq -r '.body // ""' <<< "$json")
                   printf '%s' "$body" | node .github/scripts/list-related-items.mjs 2>/dev/null | sed "s/^/${n}-/" >> "$RELATED_FILE" || true
                   printf '%s' "$body" | node .github/scripts/list-item-categories.mjs 2>/dev/null | sed "s/^/${n}-/" >> "$CATEGORIES_FILE" || true
+                  if [ "$(jq -r '.user.login // ""' <<< "$json")" = "dependabot[bot]" ]; then echo "${n}-1 chores" >> "$CATEGORIES_FILE"; fi
                   echo "  - #${n}"
                 done <<< "$NUMS"
               else
