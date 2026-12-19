@@ -134,7 +134,10 @@ function section({ comment, heading, body }) {
 function bulletList(entries, includeFixIds = false) {
     return entries.map((e) => {
         const ids = e.items.filter((item) => item.fix).map((item) => item.id);
-        const credit = includeFixIds === 'always' || (includeFixIds === 'ifAny' && ids.length) ? ` <!-- fix-items: ${ids.join(', ')} -->` : '';
+        const memberIds = e.items.map((item) => item.id);
+        const credit = includeFixIds === 'always' || (includeFixIds === 'ifAny' && ids.length)
+            ? ` <!-- fix-items: ${ids.join(', ')} -->${includeFixIds === 'ifAny' ? ` <!-- member-items: ${memberIds.join(', ')} -->` : ''}`
+            : '';
         return `- ${e.text} ${prNote(e.prs)}${credit}`;
     });
 }

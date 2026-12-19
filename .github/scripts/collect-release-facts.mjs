@@ -164,7 +164,7 @@ function parsePrSpec(spec) {
 function prSpecFromBody(body) {
     const spec = new Map(); // PR 番号 -> { nums: Set<number>, whole: boolean }
     let inTarget = false;
-    for (const { line, fixIds, outsideFence } of markdownLines(body, { hideComments: true })) {
+    for (const { line, fixIds, memberIds, outsideFence } of markdownLines(body, { hideComments: true })) {
         if (!outsideFence) continue;
         const heading = /^ {0,3}##[ \t]+(.+?)\s*$/.exec(line);
         if (heading) {
@@ -177,17 +177,18 @@ function prSpecFromBody(body) {
         if (!m) continue;
         const prs = m[1].match(/\d+/g).map(Number);
         for (const pr of prs) if (!spec.has(pr)) spec.set(pr, { nums: new Set(), whole: false });
-        if (fixIds) {
-            for (const id of fixIds) {
+        const exactIds = memberIds ?? fixIds;
+        if (exactIds) {
+            for (const id of exactIds) {
                 const [pr, num] = id.split('-').map(Number);
                 if (spec.has(pr) && prs.includes(pr) && Number.isInteger(num)) spec.get(pr).nums.add(num);
             }
         }
-        if (!inBugFixes) {
-            // New Features / Improvements の行は、統合した fix の fix-items が付いていても
+        if (!inBugFixes && !memberIds) {
+            // member-items の無い古い Release では、統合した fix の fix-items が付いていても
             // 機能・改善項目自体を落とさないよう、クレジットされた PR は全項目として復元する
             for (const pr of prs) spec.get(pr).whole = true;
-        } else if (!fixIds) {
+        } else if (inBugFixes && !fixIds) {
             for (const pr of prs) spec.get(pr).whole = true;
         }
     }

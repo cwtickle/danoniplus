@@ -31,6 +31,7 @@ export function* markdownLines(body, { hideComments = false } = {}) {
         }
         let line = raw;
         let fixIds;
+        let memberIds;
         const continuesComment = inComment;
         if (hideComments) {
             line = '';
@@ -67,10 +68,12 @@ export function* markdownLines(body, { hideComments = false } = {}) {
                 }
                 const credit = /^\s*fix-items:\s*(.*?)\s*-->\s*$/.exec(rest);
                 if (credit) fixIds = credit[1].split(/\s*,\s*/);
+                const member = /^\s*member-items:\s*(.*?)\s*-->\s*$/.exec(rest);
+                if (member) memberIds = member[1].split(/\s*,\s*/);
                 inComment = true;
             }
         }
-        yield { line, fixIds, outsideFence: true, continuesComment };
+        yield { line, fixIds, memberIds, outsideFence: true, continuesComment };
     }
 }
 
