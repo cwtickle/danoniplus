@@ -2447,8 +2447,8 @@ const makeDisplayHelpPreview = (_parent, _key, _top, _height) => {
 	const ctx = canvas.getContext(`2d`);
 	const fg = bright ? `#222222` : `#eeeeee`;
 	const grid = bright ? `#cccccc` : `#444444`;
-	ctx.font = `14px ${getBasicFont()}`;
-	ctx.textBaseline = `middle`;
+	setCtxProp(ctx, `font`, `14px ${getBasicFont()}`);
+	setCtxProp(ctx, `textBaseline`, `middle`);
 
 	const label = (text, x, y, color = fg) =>
 		fillCanvasTextRaw(ctx, text, x, y, { color, baseline: `middle` });
