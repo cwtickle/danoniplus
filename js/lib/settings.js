@@ -2417,21 +2417,6 @@ const isLongHelp = _msg =>
 /*-----------------------------------------------------------*/
 
 /**
- * 詳細ヘルプ内でプレビューを出す設定
- * - キー名は g_stateObj のキー名 (選択肢は g_settings[`${key}s`] を使用)
- * - splitLayer: 右半分のレーンを逆スクロール(レイヤー1)側に配置する
- * - currentKey: サンプルキーではなく実際のキーに合わせてマッピングする (StepAreaは実際のキーには非対応)
- * - shuffle   : 選択中のキーのシャッフルグループを使い、元レーンの流れ込み先を表示する
- * - frzUse    : サンプルでフリーズアローを使用するかどうか
- * - btnUse	   : 選択肢ボタン列を出すかどうか (Typeがある場合は2列目に追加する)
- * - speedBtn   : 速度の加減速ボタンを出すかどうか (Speedのみ。↑↓キーでも速度を変更する)
- * - sub       : 派生する設定 (Typeなど)。選択肢の列を2列目に追加する
- * - mustMain  : 派生設定を選択した場合、メイン設定をOFF/Default以外にする
- * - keyLabel  : 対応するキーの表示（実際のキー限定）
- * - ring      : リングのプレビューを出す
- * - withRing  : リングノートがある譜面では、矢印のプレビューにリングも重ねて表示する
- */
-/**
  * Display設定の詳細ヘルプ内プレビュー
  * - キー名は g_stateObj のキー名 (d_*)
  * - 選択肢ごとの違いを図で示す (文章だけでは有無・度合いが伝わりにくいため)
@@ -2442,6 +2427,34 @@ const g_displayHelpDefs = {
 	d_background: { options: [`ON`, `OFF`, `Lyrics`] },
 	d_arroweffect: { options: [`ON`, `OFF`] },
 };
+
+/** Display設定の詳細ヘルプ内プレビューで使う色 */
+const g_displayHelpColors = {
+	common: {
+		fg: { bright: `#222222`, dark: `#eeeeee` },
+		grid: { bright: `#cccccc`, dark: `#444444` },
+		accent: `#66aaff`,
+		panelFill: `rgba(80,140,255,0.12)`,
+		base: `#8fb4ff`,
+		dim: { bright: `#aaaaaa`, dark: `#666666` },
+		stageBg: { bright: `#dddddd`, dark: `#1c1c24` },
+	},
+	velocity: {
+		bright: { ON: `#1e90d6`, OFF: `#666666`, Extreme: `#e64545`, Soft: `#1da851` },
+		dark: { ON: `#64c8ff`, OFF: `#969696`, Extreme: `#ff7878`, Soft: `#8cffa0` },
+	},
+	color: { individual: `#ff8fb0`, global: `#ffc66b` },
+	background: {
+		grad: [`#3b6fd8`, `#8fd0ff`],
+		sun: `#ffe58a`,
+		mountain: `#2f5aa8`,
+		mask: `rgba(0,0,0,0.55)`,
+		lyricsBg: `rgba(0,0,0,0.6)`,
+		lyricsFg: `#ffffff`,
+	},
+	arroweffect: { frzBand: `rgba(143,180,255,0.45)` },
+};
+
 
 /**
  * Display設定の詳細ヘルプ内プレビュー (Canvas描画)
@@ -2456,23 +2469,17 @@ const makeDisplayHelpPreview = (_parent, _key, _top, _height) => {
 		x: 30, y: _top, w: g_sWidth - 60, h: _height, pointerEvents: C_DIS_AUTO,
 	});
 	g_handler.addListener(area, `click`, evt => evt.stopPropagation());
-	const canvas = document.createElement(`canvas`);
-	canvas.id = `helpPreviewCanvas`;
 	const w = g_sWidth - 60;
-	Object.assign(canvas.style, {
-		position: `absolute`, left: `0px`, top: `0px`, pointerEvents: C_DIS_NONE,
-	});
+	const canvas = createCanvas(`helpPreviewCanvas`, { w, h: _height, pointerEvents: C_DIS_NONE });
 	area.appendChild(canvas);
-	const ctx = applyCanvasSize(canvas, w, _height);
-	const fg = bright ? `#222222` : `#eeeeee`;
-	const grid = bright ? `#cccccc` : `#444444`;
-	ctx.font = `14px ${getBasicFont()}`;
-	ctx.textBaseline = `middle`;
+	const ctx = canvas.getContext(`2d`);
+	const fg = bright ? g_displayHelpColors.common.fg.bright : g_displayHelpColors.common.fg.dark;
+	const grid = bright ? g_displayHelpColors.common.grid.bright : g_displayHelpColors.common.grid.dark;
+	setCtxProp(ctx, `font`, `14px ${getBasicFont()}`);
+	setCtxProp(ctx, `textBaseline`, `middle`);
 
-	const label = (text, x, y, color = fg) => {
-		ctx.fillStyle = color;
-		ctx.fillText(text, x, y);
-	};
+	const label = (text, x, y, color = fg) =>
+		fillCanvasTextRaw(ctx, text, x, y, { color, baseline: `middle` });
 
 	if (_key === `d_velocity`) {
 		// 速度変化のグラフ: 選択肢ごとに振れ幅がどう変わるか
@@ -2489,10 +2496,10 @@ const makeDisplayHelpPreview = (_parent, _key, _top, _height) => {
 		label(`1.0x`, 10, toY(1));
 		const base = [1, 1, 1.6, 1.6, 0.7, 0.7, 1.3, 1.3, 1, 1];
 		const series = [
-			{ name: `ON`, color: `#64c8ff`, vals: base },
-			{ name: `OFF`, color: `#969696`, vals: base.map(() => 1) },
-			{ name: `Extreme`, color: `#ff7878`, vals: base.map(v => Math.abs(v) === 1 ? v : v * (Math.abs(v) > 1 ? 1.5 : 0.75)) },
-			{ name: `Soft`, color: `#8cffa0`, vals: base.map(v => 1 + (v - 1) * 0.5) },
+			{ name: `ON`, color: g_displayHelpColors.velocity[bright ? `bright` : `dark`].ON, vals: base },
+			{ name: `OFF`, color: g_displayHelpColors.velocity[bright ? `bright` : `dark`].OFF, vals: base.map(() => 1) },
+			{ name: `Extreme`, color: g_displayHelpColors.velocity[bright ? `bright` : `dark`].Extreme, vals: base.map(v => Math.abs(v) === 1 ? v : v * (Math.abs(v) > 1 ? 1.5 : 0.75)) },
+			{ name: `Soft`, color: g_displayHelpColors.velocity[bright ? `bright` : `dark`].Soft, vals: base.map(v => 1 + (v - 1) * 0.5) },
 		];
 		// 重なる区間では Soft > ON > Extreme > OFF の順で手前に来るよう描画順を変える (凡例は定義順)
 		const drawOrder = { OFF: 0, Extreme: 1, ON: 2, Soft: 3 };
@@ -2539,41 +2546,29 @@ const drawDisplayHelpPanels = (ctx, _key, _w, _h, { fg, grid, bright }) => {
 	const current = g_stateObj[_key];
 	const gap = 12;
 	const panelW = (_w - gap * (options.length - 1)) / options.length;
-	const accent = `#66aaff`;
-	const baseCol = `#8fb4ff`, indivCol = `#ff8fb0`, globalCol = `#ffc66b`;
-	const dim = bright ? `#aaaaaa` : `#666666`;
-	const stageBg = bright ? `#dddddd` : `#1c1c24`;
+	const accent = g_displayHelpColors.common.accent;
+	const baseCol = g_displayHelpColors.common.base, indivCol = g_displayHelpColors.color.individual, globalCol = g_displayHelpColors.color.global;
+	const dim = bright ? g_displayHelpColors.common.dim.bright : g_displayHelpColors.common.dim.dark;
+	const stageBg = bright ? g_displayHelpColors.common.stageBg.bright : g_displayHelpColors.common.stageBg.dark;
 
-	const text = (str, x, y, { color = fg, align = `center`, bold = false, siz = 13 } = {}) => {
-		ctx.font = `${bold ? `bold ` : ``}${siz}px ${getBasicFont()}`;
-		ctx.textAlign = align;
-		ctx.textBaseline = `middle`;
-		ctx.fillStyle = color;
-		ctx.fillText(str, x, y);
-	};
-	const roundRect = (x, y, w, h, r) => {
-		ctx.beginPath();
-		ctx.moveTo(x + r, y);
-		ctx.arcTo(x + w, y, x + w, y + h, r);
-		ctx.arcTo(x + w, y + h, x, y + h, r);
-		ctx.arcTo(x, y + h, x, y, r);
-		ctx.arcTo(x, y, x + w, y, r);
-		ctx.closePath();
-	};
+	const text = (str, x, y, { color = fg, align = `center`, bold = false, siz = 13 } = {}) =>
+		fillCanvasTextRaw(ctx, str, x, y, {
+			font: `${bold ? `bold ` : ``}${siz}px ${getBasicFont()}`, color, align, baseline: `middle`,
+		});
 	/** 矢印 (三角形。rot: 回転角[rad]、0で下向き) */
 	const arrow = (cx, cy, size, color, rot = 0, alpha = 1) => {
-		ctx.save();
+		// save/restore を使うと setCtxProp のキャッシュと実際の fillStyle がずれるため、座標を直接回転させる
+		const cos = Math.cos(rot), sin = Math.sin(rot);
+		const pt = (x, y) => [cx + x * cos - y * sin, cy + x * sin + y * cos];
 		ctx.globalAlpha = alpha;
-		ctx.translate(cx, cy);
-		ctx.rotate(rot);
-		ctx.fillStyle = color;
+		setCtxProp(ctx, `fillStyle`, color);
 		ctx.beginPath();
-		ctx.moveTo(0, size * 0.6);
-		ctx.lineTo(size * 0.55, -size * 0.5);
-		ctx.lineTo(-size * 0.55, -size * 0.5);
+		ctx.moveTo(...pt(0, size * 0.6));
+		ctx.lineTo(...pt(size * 0.55, -size * 0.5));
+		ctx.lineTo(...pt(-size * 0.55, -size * 0.5));
 		ctx.closePath();
 		ctx.fill();
-		ctx.restore();
+		ctx.globalAlpha = 1;
 	};
 	/** 矢印4つ分の並び */
 	const arrowRow = (x, cy, colors, size = 13, step = 18) =>
@@ -2587,9 +2582,10 @@ const drawDisplayHelpPanels = (ctx, _key, _w, _h, { fg, grid, bright }) => {
 		// パネル枠とタイトル
 		ctx.lineWidth = on ? 2 : 1;
 		ctx.strokeStyle = on ? accent : grid;
-		roundRect(px + 1, 1, panelW - 2, _h - 2, 8);
+		ctx.beginPath();
+		ctx.roundRect(px + 1, 1, panelW - 2, _h - 2, 8);
 		if (on) {
-			ctx.fillStyle = `rgba(80,140,255,0.12)`;
+			setCtxProp(ctx, `fillStyle`, g_displayHelpColors.common.panelFill);
 			ctx.fill();
 		}
 		ctx.stroke();
@@ -2610,7 +2606,7 @@ const drawDisplayHelpPanels = (ctx, _key, _w, _h, { fg, grid, bright }) => {
 				const cx = innerX + colW * ci + colW / 2;
 				text(col.lbl, cx, top + 6, { siz: 12, bold: true, color: enabled ? fg : dim });
 				const sy = top + 18, sx = cx - laneStep * 2;
-				ctx.fillStyle = stageBg;
+				setCtxProp(ctx, `fillStyle`, stageBg);
 				ctx.fillRect(sx - 4, sy, laneStep * 4 + 8, stageH);
 				// 4レーン。2レーン目のみ色変化の対象 (上から5個の矢印)
 				[[0, [0.6]], [2, [0.35, 0.85]], [3, [0.15, 0.7]]].forEach(([lane, ys]) =>
@@ -2634,33 +2630,33 @@ const drawDisplayHelpPanels = (ctx, _key, _w, _h, { fg, grid, bright }) => {
 		} else if (_key === `d_background`) {
 			// 背景 / マスク / 歌詞 のレイヤーを重ねたミニ画面
 			const [sx, sy, sw, sh] = [innerX, top, innerW, innerH - 24];
-			ctx.fillStyle = stageBg;
+			setCtxProp(ctx, `fillStyle`, stageBg);
 			ctx.fillRect(sx, sy, sw, sh);
 			const showBack = enabled, showMask = enabled, showLyrics = opt !== `OFF`;
 			if (showBack) {
 				const grad = ctx.createLinearGradient(sx, sy, sx, sy + sh);
-				grad.addColorStop(0, `#3b6fd8`);
-				grad.addColorStop(1, `#8fd0ff`);
-				ctx.fillStyle = grad;
+				grad.addColorStop(0, g_displayHelpColors.background.grad[0]);
+				grad.addColorStop(1, g_displayHelpColors.background.grad[1]);
+				setCtxProp(ctx, `fillStyle`, grad);
 				ctx.fillRect(sx, sy, sw, sh);
-				ctx.fillStyle = `#ffe58a`;
+				setCtxProp(ctx, `fillStyle`, g_displayHelpColors.background.sun);
 				ctx.beginPath(); ctx.arc(sx + sw * 0.75, sy + sh * 0.3, sh * 0.16, 0, Math.PI * 2); ctx.fill();
-				ctx.fillStyle = `#2f5aa8`;
+				setCtxProp(ctx, `fillStyle`, g_displayHelpColors.background.mountain);
 				ctx.beginPath();
 				ctx.moveTo(sx, sy + sh); ctx.lineTo(sx + sw * 0.3, sy + sh * 0.45); ctx.lineTo(sx + sw * 0.6, sy + sh);
 				ctx.closePath(); ctx.fill();
 			}
 			if (showMask) {
-				ctx.fillStyle = `rgba(0,0,0,0.55)`;
+				setCtxProp(ctx, `fillStyle`, g_displayHelpColors.background.mask);
 				ctx.fillRect(sx, sy, sw * 0.3, sh);
 				ctx.fillRect(sx + sw * 0.7, sy, sw * 0.3, sh);
 			}
 			// 矢印は常に表示される
 			arrowRow(sx + sw / 2 - 27, sy + sh * 0.5, [baseCol, baseCol, baseCol, baseCol], 11, 18);
 			if (showLyrics) {
-				ctx.fillStyle = `rgba(0,0,0,0.6)`;
+				setCtxProp(ctx, `fillStyle`, g_displayHelpColors.background.lyricsBg);
 				ctx.fillRect(sx + 6, sy + sh - 24, sw - 12, 18);
-				text(`♪ ${g_lblNameObj.hlpSample}`, sx + sw / 2, sy + sh - 15, { siz: 12, color: `#ffffff` });
+				text(`♪ ${g_lblNameObj.hlpSample}`, sx + sw / 2, sy + sh - 15, { siz: 12, color: g_displayHelpColors.background.lyricsFg });
 			}
 			ctx.lineWidth = 1;
 			ctx.strokeStyle = grid;
@@ -2690,7 +2686,7 @@ const drawDisplayHelpPanels = (ctx, _key, _w, _h, { fg, grid, bright }) => {
 					});
 				} else {
 					// フリーズアローの帯
-					ctx.fillStyle = `rgba(143,180,255,0.45)`;
+					setCtxProp(ctx, `fillStyle`, g_displayHelpColors.arroweffect.frzBand);
 					ctx.beginPath();
 					const steps = 24, half = 7;
 					for (let k = 0; k <= steps; k++) {
@@ -2710,6 +2706,21 @@ const drawDisplayHelpPanels = (ctx, _key, _w, _h, { fg, grid, bright }) => {
 	});
 };
 
+/**
+ * 詳細ヘルプ内でプレビューを出す設定
+ * - キー名は g_stateObj のキー名 (選択肢は g_settings[`${key}s`] を使用)
+ * - splitLayer: 右半分のレーンを逆スクロール(レイヤー1)側に配置する
+ * - currentKey: サンプルキーではなく実際のキーに合わせてマッピングする (StepAreaは実際のキーには非対応)
+ * - shuffle   : 選択中のキーのシャッフルグループを使い、元レーンの流れ込み先を表示する
+ * - frzUse    : サンプルでフリーズアローを使用するかどうか
+ * - btnUse	   : 選択肢ボタン列を出すかどうか (Typeがある場合は2列目に追加する)
+ * - speedBtn   : 速度の加減速ボタンを出すかどうか (Speedのみ。↑↓キーでも速度を変更する)
+ * - sub       : 派生する設定 (Typeなど)。選択肢の列を2列目に追加する
+ * - mustMain  : 派生設定を選択した場合、メイン設定をOFF/Default以外にする
+ * - keyLabel  : 対応するキーの表示（実際のキー限定）
+ * - ring      : リングのプレビューを出す
+ * - withRing  : リングノートがある譜面では、矢印のプレビューにリングも重ねて表示する
+ */
 const g_helpPreviewDefs = {
 	speed: { sub: `speedChange`, btnUse: false, speedBtn: true },
 	motion: { withRing: true },
@@ -5139,7 +5150,7 @@ const createSettingsDisplayWindow = _sprite => {
 						() => openHelpOverlay(g_lblNameObj[`d_${toCapitalize(_name)}`],
 							g_msgObj[`d_${_name.toLowerCase()}`], `d_${_name.toLowerCase()}`), {
 						// 既存ボタンの右横に追加する (ボタン自体のサイズ・位置は変えない)
-						x: 386, w: 16, y: 3 + 20 * _heightPos, h: 16, siz: 11, title: g_lblNameObj.hlpTitle,
+						x: 14 + 372 * _widthPos, w: 16, y: 3 + 20 * _heightPos, h: 16, siz: 11, title: g_lblNameObj.hlpTitle,
 					}, g_cssObj.button_Help)
 				);
 			}
