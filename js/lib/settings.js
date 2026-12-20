@@ -2430,23 +2430,26 @@ const g_displayHelpDefs = {
 
 /** Display設定の詳細ヘルプ内プレビューで使う色 */
 const g_displayHelpColors = {
-	fg: { bright: `#222222`, dark: `#eeeeee` },
-	grid: { bright: `#cccccc`, dark: `#444444` },
+	common: {
+		fg: { bright: `#222222`, dark: `#eeeeee` },
+		grid: { bright: `#cccccc`, dark: `#444444` },
+		accent: `#66aaff`,
+		panelFill: `rgba(80,140,255,0.12)`,
+		base: `#8fb4ff`,
+		dim: { bright: `#aaaaaa`, dark: `#666666` },
+		stageBg: { bright: `#dddddd`, dark: `#1c1c24` },
+	},
 	velocity: { ON: `#64c8ff`, OFF: `#969696`, Extreme: `#ff7878`, Soft: `#8cffa0` },
-	accent: `#66aaff`,
-	panelFill: `rgba(80,140,255,0.12)`,
-	base: `#8fb4ff`,
-	individual: `#ff8fb0`,
-	global: `#ffc66b`,
-	dim: { bright: `#aaaaaa`, dark: `#666666` },
-	stageBg: { bright: `#dddddd`, dark: `#1c1c24` },
-	backGrad: [`#3b6fd8`, `#8fd0ff`],
-	sun: `#ffe58a`,
-	mountain: `#2f5aa8`,
-	mask: `rgba(0,0,0,0.55)`,
-	lyricsBg: `rgba(0,0,0,0.6)`,
-	lyricsFg: `#ffffff`,
-	frzBand: `rgba(143,180,255,0.45)`,
+	color: { individual: `#ff8fb0`, global: `#ffc66b` },
+	background: {
+		grad: [`#3b6fd8`, `#8fd0ff`],
+		sun: `#ffe58a`,
+		mountain: `#2f5aa8`,
+		mask: `rgba(0,0,0,0.55)`,
+		lyricsBg: `rgba(0,0,0,0.6)`,
+		lyricsFg: `#ffffff`,
+	},
+	arroweffect: { frzBand: `rgba(143,180,255,0.45)` },
 };
 
 
@@ -2467,8 +2470,8 @@ const makeDisplayHelpPreview = (_parent, _key, _top, _height) => {
 	const canvas = createCanvas(`helpPreviewCanvas`, { w, h: _height, pointerEvents: C_DIS_NONE });
 	area.appendChild(canvas);
 	const ctx = canvas.getContext(`2d`);
-	const fg = bright ? g_displayHelpColors.fg.bright : g_displayHelpColors.fg.dark;
-	const grid = bright ? g_displayHelpColors.grid.bright : g_displayHelpColors.grid.dark;
+	const fg = bright ? g_displayHelpColors.common.fg.bright : g_displayHelpColors.common.fg.dark;
+	const grid = bright ? g_displayHelpColors.common.grid.bright : g_displayHelpColors.common.grid.dark;
 	setCtxProp(ctx, `font`, `14px ${getBasicFont()}`);
 	setCtxProp(ctx, `textBaseline`, `middle`);
 
@@ -2540,10 +2543,10 @@ const drawDisplayHelpPanels = (ctx, _key, _w, _h, { fg, grid, bright }) => {
 	const current = g_stateObj[_key];
 	const gap = 12;
 	const panelW = (_w - gap * (options.length - 1)) / options.length;
-	const accent = g_displayHelpColors.accent;
-	const baseCol = g_displayHelpColors.base, indivCol = g_displayHelpColors.individual, globalCol = g_displayHelpColors.global;
-	const dim = bright ? g_displayHelpColors.dim.bright : g_displayHelpColors.dim.dark;
-	const stageBg = bright ? g_displayHelpColors.stageBg.bright : g_displayHelpColors.stageBg.dark;
+	const accent = g_displayHelpColors.common.accent;
+	const baseCol = g_displayHelpColors.common.base, indivCol = g_displayHelpColors.color.individual, globalCol = g_displayHelpColors.color.global;
+	const dim = bright ? g_displayHelpColors.common.dim.bright : g_displayHelpColors.common.dim.dark;
+	const stageBg = bright ? g_displayHelpColors.common.stageBg.bright : g_displayHelpColors.common.stageBg.dark;
 
 	const text = (str, x, y, { color = fg, align = `center`, bold = false, siz = 13 } = {}) =>
 		fillCanvasTextRaw(ctx, str, x, y, {
@@ -2579,7 +2582,7 @@ const drawDisplayHelpPanels = (ctx, _key, _w, _h, { fg, grid, bright }) => {
 		ctx.strokeStyle = on ? accent : grid;
 		roundRect(px + 1, 1, panelW - 2, _h - 2, 8);
 		if (on) {
-			setCtxProp(ctx, `fillStyle`, g_displayHelpColors.panelFill);
+			setCtxProp(ctx, `fillStyle`, g_displayHelpColors.common.panelFill);
 			ctx.fill();
 		}
 		ctx.stroke();
@@ -2629,28 +2632,28 @@ const drawDisplayHelpPanels = (ctx, _key, _w, _h, { fg, grid, bright }) => {
 			const showBack = enabled, showMask = enabled, showLyrics = opt !== `OFF`;
 			if (showBack) {
 				const grad = ctx.createLinearGradient(sx, sy, sx, sy + sh);
-				grad.addColorStop(0, g_displayHelpColors.backGrad[0]);
-				grad.addColorStop(1, g_displayHelpColors.backGrad[1]);
+				grad.addColorStop(0, g_displayHelpColors.background.grad[0]);
+				grad.addColorStop(1, g_displayHelpColors.background.grad[1]);
 				setCtxProp(ctx, `fillStyle`, grad);
 				ctx.fillRect(sx, sy, sw, sh);
-				setCtxProp(ctx, `fillStyle`, g_displayHelpColors.sun);
+				setCtxProp(ctx, `fillStyle`, g_displayHelpColors.background.sun);
 				ctx.beginPath(); ctx.arc(sx + sw * 0.75, sy + sh * 0.3, sh * 0.16, 0, Math.PI * 2); ctx.fill();
-				setCtxProp(ctx, `fillStyle`, g_displayHelpColors.mountain);
+				setCtxProp(ctx, `fillStyle`, g_displayHelpColors.background.mountain);
 				ctx.beginPath();
 				ctx.moveTo(sx, sy + sh); ctx.lineTo(sx + sw * 0.3, sy + sh * 0.45); ctx.lineTo(sx + sw * 0.6, sy + sh);
 				ctx.closePath(); ctx.fill();
 			}
 			if (showMask) {
-				setCtxProp(ctx, `fillStyle`, g_displayHelpColors.mask);
+				setCtxProp(ctx, `fillStyle`, g_displayHelpColors.background.mask);
 				ctx.fillRect(sx, sy, sw * 0.3, sh);
 				ctx.fillRect(sx + sw * 0.7, sy, sw * 0.3, sh);
 			}
 			// 矢印は常に表示される
 			arrowRow(sx + sw / 2 - 27, sy + sh * 0.5, [baseCol, baseCol, baseCol, baseCol], 11, 18);
 			if (showLyrics) {
-				setCtxProp(ctx, `fillStyle`, g_displayHelpColors.lyricsBg);
+				setCtxProp(ctx, `fillStyle`, g_displayHelpColors.background.lyricsBg);
 				ctx.fillRect(sx + 6, sy + sh - 24, sw - 12, 18);
-				text(`♪ ${g_lblNameObj.hlpSample}`, sx + sw / 2, sy + sh - 15, { siz: 12, color: g_displayHelpColors.lyricsFg });
+				text(`♪ ${g_lblNameObj.hlpSample}`, sx + sw / 2, sy + sh - 15, { siz: 12, color: g_displayHelpColors.background.lyricsFg });
 			}
 			ctx.lineWidth = 1;
 			ctx.strokeStyle = grid;
@@ -2680,7 +2683,7 @@ const drawDisplayHelpPanels = (ctx, _key, _w, _h, { fg, grid, bright }) => {
 					});
 				} else {
 					// フリーズアローの帯
-					setCtxProp(ctx, `fillStyle`, g_displayHelpColors.frzBand);
+					setCtxProp(ctx, `fillStyle`, g_displayHelpColors.arroweffect.frzBand);
 					ctx.beginPath();
 					const steps = 24, half = 7;
 					for (let k = 0; k <= steps; k++) {
