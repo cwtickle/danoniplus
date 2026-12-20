@@ -2534,7 +2534,7 @@ const drawDisplayHelpPanels = (ctx, _key, _w, _h, { fg, grid, bright }) => {
 		ctx.globalAlpha = alpha;
 		ctx.translate(cx, cy);
 		ctx.rotate(rot);
-		ctx.fillStyle = color;
+		setCtxProp(ctx, `fillStyle`, color);
 		ctx.beginPath();
 		ctx.moveTo(0, size * 0.6);
 		ctx.lineTo(size * 0.55, -size * 0.5);
@@ -2557,7 +2557,7 @@ const drawDisplayHelpPanels = (ctx, _key, _w, _h, { fg, grid, bright }) => {
 		ctx.strokeStyle = on ? accent : grid;
 		roundRect(px + 1, 1, panelW - 2, _h - 2, 8);
 		if (on) {
-			ctx.fillStyle = `rgba(80,140,255,0.12)`;
+			setCtxProp(ctx, `fillStyle`, `rgba(80,140,255,0.12)`);
 			ctx.fill();
 		}
 		ctx.stroke();
@@ -2578,7 +2578,7 @@ const drawDisplayHelpPanels = (ctx, _key, _w, _h, { fg, grid, bright }) => {
 				const cx = innerX + colW * ci + colW / 2;
 				text(col.lbl, cx, top + 6, { siz: 12, bold: true, color: enabled ? fg : dim });
 				const sy = top + 18, sx = cx - laneStep * 2;
-				ctx.fillStyle = stageBg;
+				setCtxProp(ctx, `fillStyle`, stageBg);
 				ctx.fillRect(sx - 4, sy, laneStep * 4 + 8, stageH);
 				// 4レーン。2レーン目のみ色変化の対象 (上から5個の矢印)
 				[[0, [0.6]], [2, [0.35, 0.85]], [3, [0.15, 0.7]]].forEach(([lane, ys]) =>
@@ -2602,31 +2602,31 @@ const drawDisplayHelpPanels = (ctx, _key, _w, _h, { fg, grid, bright }) => {
 		} else if (_key === `d_background`) {
 			// 背景 / マスク / 歌詞 のレイヤーを重ねたミニ画面
 			const [sx, sy, sw, sh] = [innerX, top, innerW, innerH - 24];
-			ctx.fillStyle = stageBg;
+			setCtxProp(ctx, `fillStyle`, stageBg);
 			ctx.fillRect(sx, sy, sw, sh);
 			const showBack = enabled, showMask = enabled, showLyrics = opt !== `OFF`;
 			if (showBack) {
 				const grad = ctx.createLinearGradient(sx, sy, sx, sy + sh);
 				grad.addColorStop(0, `#3b6fd8`);
 				grad.addColorStop(1, `#8fd0ff`);
-				ctx.fillStyle = grad;
+				setCtxProp(ctx, `fillStyle`, grad);
 				ctx.fillRect(sx, sy, sw, sh);
-				ctx.fillStyle = `#ffe58a`;
+				setCtxProp(ctx, `fillStyle`, `#ffe58a`);
 				ctx.beginPath(); ctx.arc(sx + sw * 0.75, sy + sh * 0.3, sh * 0.16, 0, Math.PI * 2); ctx.fill();
-				ctx.fillStyle = `#2f5aa8`;
+				setCtxProp(ctx, `fillStyle`, `#2f5aa8`);
 				ctx.beginPath();
 				ctx.moveTo(sx, sy + sh); ctx.lineTo(sx + sw * 0.3, sy + sh * 0.45); ctx.lineTo(sx + sw * 0.6, sy + sh);
 				ctx.closePath(); ctx.fill();
 			}
 			if (showMask) {
-				ctx.fillStyle = `rgba(0,0,0,0.55)`;
+				setCtxProp(ctx, `fillStyle`, `rgba(0,0,0,0.55)`);
 				ctx.fillRect(sx, sy, sw * 0.3, sh);
 				ctx.fillRect(sx + sw * 0.7, sy, sw * 0.3, sh);
 			}
 			// 矢印は常に表示される
 			arrowRow(sx + sw / 2 - 27, sy + sh * 0.5, [baseCol, baseCol, baseCol, baseCol], 11, 18);
 			if (showLyrics) {
-				ctx.fillStyle = `rgba(0,0,0,0.6)`;
+				setCtxProp(ctx, `fillStyle`, `rgba(0,0,0,0.6)`);
 				ctx.fillRect(sx + 6, sy + sh - 24, sw - 12, 18);
 				text(`♪ ${g_lblNameObj.hlpSample}`, sx + sw / 2, sy + sh - 15, { siz: 12, color: `#ffffff` });
 			}
@@ -2658,7 +2658,7 @@ const drawDisplayHelpPanels = (ctx, _key, _w, _h, { fg, grid, bright }) => {
 					});
 				} else {
 					// フリーズアローの帯
-					ctx.fillStyle = `rgba(143,180,255,0.45)`;
+					setCtxProp(ctx, `fillStyle`, `rgba(143,180,255,0.45)`);
 					ctx.beginPath();
 					const steps = 24, half = 7;
 					for (let k = 0; k <= steps; k++) {
