@@ -2439,7 +2439,10 @@ const g_displayHelpColors = {
 		dim: { bright: `#aaaaaa`, dark: `#666666` },
 		stageBg: { bright: `#dddddd`, dark: `#1c1c24` },
 	},
-	velocity: { ON: `#64c8ff`, OFF: `#969696`, Extreme: `#ff7878`, Soft: `#8cffa0` },
+	velocity: {
+		bright: { ON: `#1e90d6`, OFF: `#666666`, Extreme: `#e64545`, Soft: `#1da851` },
+		dark: { ON: `#64c8ff`, OFF: `#969696`, Extreme: `#ff7878`, Soft: `#8cffa0` },
+	},
 	color: { individual: `#ff8fb0`, global: `#ffc66b` },
 	background: {
 		grad: [`#3b6fd8`, `#8fd0ff`],
@@ -2493,10 +2496,10 @@ const makeDisplayHelpPreview = (_parent, _key, _top, _height) => {
 		label(`1.0x`, 10, toY(1));
 		const base = [1, 1, 1.6, 1.6, 0.7, 0.7, 1.3, 1.3, 1, 1];
 		const series = [
-			{ name: `ON`, color: g_displayHelpColors.velocity.ON, vals: base },
-			{ name: `OFF`, color: g_displayHelpColors.velocity.OFF, vals: base.map(() => 1) },
-			{ name: `Extreme`, color: g_displayHelpColors.velocity.Extreme, vals: base.map(v => Math.abs(v) === 1 ? v : v * (Math.abs(v) > 1 ? 1.5 : 0.75)) },
-			{ name: `Soft`, color: g_displayHelpColors.velocity.Soft, vals: base.map(v => 1 + (v - 1) * 0.5) },
+			{ name: `ON`, color: g_displayHelpColors.velocity[bright ? `bright` : `dark`].ON, vals: base },
+			{ name: `OFF`, color: g_displayHelpColors.velocity[bright ? `bright` : `dark`].OFF, vals: base.map(() => 1) },
+			{ name: `Extreme`, color: g_displayHelpColors.velocity[bright ? `bright` : `dark`].Extreme, vals: base.map(v => Math.abs(v) === 1 ? v : v * (Math.abs(v) > 1 ? 1.5 : 0.75)) },
+			{ name: `Soft`, color: g_displayHelpColors.velocity[bright ? `bright` : `dark`].Soft, vals: base.map(v => 1 + (v - 1) * 0.5) },
 		];
 		// 重なる区間では Soft > ON > Extreme > OFF の順で手前に来るよう描画順を変える (凡例は定義順)
 		const drawOrder = { OFF: 0, Extreme: 1, ON: 2, Soft: 3 };
