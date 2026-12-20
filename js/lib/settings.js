@@ -2530,18 +2530,18 @@ const drawDisplayHelpPanels = (ctx, _key, _w, _h, { fg, grid, bright }) => {
 	const roundRect = (x, y, w, h, r) => { ctx.beginPath(); ctx.roundRect(x, y, w, h, r); };
 	/** 矢印 (三角形。rot: 回転角[rad]、0で下向き) */
 	const arrow = (cx, cy, size, color, rot = 0, alpha = 1) => {
-		ctx.save();
+		// save/restore を使うと setCtxProp のキャッシュと実際の fillStyle がずれるため、座標を直接回転させる
+		const cos = Math.cos(rot), sin = Math.sin(rot);
+		const pt = (x, y) => [cx + x * cos - y * sin, cy + x * sin + y * cos];
 		ctx.globalAlpha = alpha;
-		ctx.translate(cx, cy);
-		ctx.rotate(rot);
 		setCtxProp(ctx, `fillStyle`, color);
 		ctx.beginPath();
-		ctx.moveTo(0, size * 0.6);
-		ctx.lineTo(size * 0.55, -size * 0.5);
-		ctx.lineTo(-size * 0.55, -size * 0.5);
+		ctx.moveTo(...pt(0, size * 0.6));
+		ctx.lineTo(...pt(size * 0.55, -size * 0.5));
+		ctx.lineTo(...pt(-size * 0.55, -size * 0.5));
 		ctx.closePath();
 		ctx.fill();
-		ctx.restore();
+		ctx.globalAlpha = 1;
 	};
 	/** 矢印4つ分の並び */
 	const arrowRow = (x, cy, colors, size = 13, step = 18) =>
