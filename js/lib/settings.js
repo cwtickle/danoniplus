@@ -2555,7 +2555,6 @@ const drawDisplayHelpPanels = (ctx, _key, _w, _h, { fg, grid, bright }) => {
 		fillCanvasTextRaw(ctx, str, x, y, {
 			font: `${bold ? `bold ` : ``}${siz}px ${getBasicFont()}`, color, align, baseline: `middle`,
 		});
-	const roundRect = (x, y, w, h, r) => { ctx.beginPath(); ctx.roundRect(x, y, w, h, r); };
 	/** 矢印 (三角形。rot: 回転角[rad]、0で下向き) */
 	const arrow = (cx, cy, size, color, rot = 0, alpha = 1) => {
 		// save/restore を使うと setCtxProp のキャッシュと実際の fillStyle がずれるため、座標を直接回転させる
@@ -2583,7 +2582,8 @@ const drawDisplayHelpPanels = (ctx, _key, _w, _h, { fg, grid, bright }) => {
 		// パネル枠とタイトル
 		ctx.lineWidth = on ? 2 : 1;
 		ctx.strokeStyle = on ? accent : grid;
-		roundRect(px + 1, 1, panelW - 2, _h - 2, 8);
+		ctx.beginPath();
+		ctx.roundRect(px + 1, 1, panelW - 2, _h - 2, 8);
 		if (on) {
 			setCtxProp(ctx, `fillStyle`, g_displayHelpColors.common.panelFill);
 			ctx.fill();
