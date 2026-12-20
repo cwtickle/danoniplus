@@ -2417,21 +2417,6 @@ const isLongHelp = _msg =>
 /*-----------------------------------------------------------*/
 
 /**
- * 詳細ヘルプ内でプレビューを出す設定
- * - キー名は g_stateObj のキー名 (選択肢は g_settings[`${key}s`] を使用)
- * - splitLayer: 右半分のレーンを逆スクロール(レイヤー1)側に配置する
- * - currentKey: サンプルキーではなく実際のキーに合わせてマッピングする (StepAreaは実際のキーには非対応)
- * - shuffle   : 選択中のキーのシャッフルグループを使い、元レーンの流れ込み先を表示する
- * - frzUse    : サンプルでフリーズアローを使用するかどうか
- * - btnUse	   : 選択肢ボタン列を出すかどうか (Typeがある場合は2列目に追加する)
- * - speedBtn   : 速度の加減速ボタンを出すかどうか (Speedのみ。↑↓キーでも速度を変更する)
- * - sub       : 派生する設定 (Typeなど)。選択肢の列を2列目に追加する
- * - mustMain  : 派生設定を選択した場合、メイン設定をOFF/Default以外にする
- * - keyLabel  : 対応するキーの表示（実際のキー限定）
- * - ring      : リングのプレビューを出す
- * - withRing  : リングノートがある譜面では、矢印のプレビューにリングも重ねて表示する
- */
-/**
  * Display設定の詳細ヘルプ内プレビュー
  * - キー名は g_stateObj のキー名 (d_*)
  * - 選択肢ごとの違いを図で示す (文章だけでは有無・度合いが伝わりにくいため)
@@ -2456,23 +2441,17 @@ const makeDisplayHelpPreview = (_parent, _key, _top, _height) => {
 		x: 30, y: _top, w: g_sWidth - 60, h: _height, pointerEvents: C_DIS_AUTO,
 	});
 	g_handler.addListener(area, `click`, evt => evt.stopPropagation());
-	const canvas = document.createElement(`canvas`);
-	canvas.id = `helpPreviewCanvas`;
 	const w = g_sWidth - 60;
-	Object.assign(canvas.style, {
-		position: `absolute`, left: `0px`, top: `0px`, pointerEvents: C_DIS_NONE,
-	});
+	const canvas = createCanvas(`helpPreviewCanvas`, { w, h: _height, pointerEvents: C_DIS_NONE });
 	area.appendChild(canvas);
-	const ctx = applyCanvasSize(canvas, w, _height);
+	const ctx = canvas.getContext(`2d`);
 	const fg = bright ? `#222222` : `#eeeeee`;
 	const grid = bright ? `#cccccc` : `#444444`;
 	ctx.font = `14px ${getBasicFont()}`;
 	ctx.textBaseline = `middle`;
 
-	const label = (text, x, y, color = fg) => {
-		ctx.fillStyle = color;
-		ctx.fillText(text, x, y);
-	};
+	const label = (text, x, y, color = fg) =>
+		fillCanvasTextRaw(ctx, text, x, y, { color, baseline: `middle` });
 
 	if (_key === `d_velocity`) {
 		// 速度変化のグラフ: 選択肢ごとに振れ幅がどう変わるか
@@ -2544,22 +2523,11 @@ const drawDisplayHelpPanels = (ctx, _key, _w, _h, { fg, grid, bright }) => {
 	const dim = bright ? `#aaaaaa` : `#666666`;
 	const stageBg = bright ? `#dddddd` : `#1c1c24`;
 
-	const text = (str, x, y, { color = fg, align = `center`, bold = false, siz = 13 } = {}) => {
-		ctx.font = `${bold ? `bold ` : ``}${siz}px ${getBasicFont()}`;
-		ctx.textAlign = align;
-		ctx.textBaseline = `middle`;
-		ctx.fillStyle = color;
-		ctx.fillText(str, x, y);
-	};
-	const roundRect = (x, y, w, h, r) => {
-		ctx.beginPath();
-		ctx.moveTo(x + r, y);
-		ctx.arcTo(x + w, y, x + w, y + h, r);
-		ctx.arcTo(x + w, y + h, x, y + h, r);
-		ctx.arcTo(x, y + h, x, y, r);
-		ctx.arcTo(x, y, x + w, y, r);
-		ctx.closePath();
-	};
+	const text = (str, x, y, { color = fg, align = `center`, bold = false, siz = 13 } = {}) =>
+		fillCanvasTextRaw(ctx, str, x, y, {
+			font: `${bold ? `bold ` : ``}${siz}px ${getBasicFont()}`, color, align, baseline: `middle`,
+		});
+	const roundRect = (x, y, w, h, r) => { ctx.beginPath(); ctx.roundRect(x, y, w, h, r); };
 	/** 矢印 (三角形。rot: 回転角[rad]、0で下向き) */
 	const arrow = (cx, cy, size, color, rot = 0, alpha = 1) => {
 		ctx.save();
@@ -2710,6 +2678,21 @@ const drawDisplayHelpPanels = (ctx, _key, _w, _h, { fg, grid, bright }) => {
 	});
 };
 
+/**
+ * 詳細ヘルプ内でプレビューを出す設定
+ * - キー名は g_stateObj のキー名 (選択肢は g_settings[`${key}s`] を使用)
+ * - splitLayer: 右半分のレーンを逆スクロール(レイヤー1)側に配置する
+ * - currentKey: サンプルキーではなく実際のキーに合わせてマッピングする (StepAreaは実際のキーには非対応)
+ * - shuffle   : 選択中のキーのシャッフルグループを使い、元レーンの流れ込み先を表示する
+ * - frzUse    : サンプルでフリーズアローを使用するかどうか
+ * - btnUse	   : 選択肢ボタン列を出すかどうか (Typeがある場合は2列目に追加する)
+ * - speedBtn   : 速度の加減速ボタンを出すかどうか (Speedのみ。↑↓キーでも速度を変更する)
+ * - sub       : 派生する設定 (Typeなど)。選択肢の列を2列目に追加する
+ * - mustMain  : 派生設定を選択した場合、メイン設定をOFF/Default以外にする
+ * - keyLabel  : 対応するキーの表示（実際のキー限定）
+ * - ring      : リングのプレビューを出す
+ * - withRing  : リングノートがある譜面では、矢印のプレビューにリングも重ねて表示する
+ */
 const g_helpPreviewDefs = {
 	speed: { sub: `speedChange`, btnUse: false, speedBtn: true },
 	motion: { withRing: true },
@@ -5139,7 +5122,7 @@ const createSettingsDisplayWindow = _sprite => {
 						() => openHelpOverlay(g_lblNameObj[`d_${toCapitalize(_name)}`],
 							g_msgObj[`d_${_name.toLowerCase()}`], `d_${_name.toLowerCase()}`), {
 						// 既存ボタンの右横に追加する (ボタン自体のサイズ・位置は変えない)
-						x: 386, w: 16, y: 3 + 20 * _heightPos, h: 16, siz: 11, title: g_lblNameObj.hlpTitle,
+						x: 14 + 372 * _widthPos, w: 16, y: 3 + 20 * _heightPos, h: 16, siz: 11, title: g_lblNameObj.hlpTitle,
 					}, g_cssObj.button_Help)
 				);
 			}
