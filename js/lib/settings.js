@@ -2421,6 +2421,14 @@ const isLongHelp = _msg =>
  * - キー名は g_stateObj のキー名 (d_*)
  * - 選択肢ごとの違いを図で示す (文章だけでは有無・度合いが伝わりにくいため)
  */
+const g_displayHelpDefs = {
+	d_velocity: {},
+	d_color: { options: [`ON`, `OFF`] },
+	d_background: { options: [`ON`, `OFF`, `Lyrics`] },
+	d_arroweffect: { options: [`ON`, `OFF`] },
+};
+
+/** Display設定の詳細ヘルプ内プレビューで使う色 */
 const g_displayHelpColors = {
 	fg: { bright: `#222222`, dark: `#eeeeee` },
 	grid: { bright: `#cccccc`, dark: `#444444` },
@@ -2441,12 +2449,6 @@ const g_displayHelpColors = {
 	frzBand: `rgba(143,180,255,0.45)`,
 };
 
-const g_displayHelpDefs = {
-	d_velocity: {},
-	d_color: { options: [`ON`, `OFF`] },
-	d_background: { options: [`ON`, `OFF`, `Lyrics`] },
-	d_arroweffect: { options: [`ON`, `OFF`] },
-};
 
 /**
  * Display設定の詳細ヘルプ内プレビュー (Canvas描画)
