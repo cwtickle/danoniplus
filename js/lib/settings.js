@@ -2477,6 +2477,13 @@ const g_displayHelpColors = {
  * @param {number} [_area.w=g_sWidth-60] 領域の幅
  */
 const makeDisplayHelpPreview = (_parent, _key, _top, _height, { x: areaX = 30, w: areaW = g_sWidth - 60 } = {}) => {
+	// ラベルが重ならずに描画できる最小幅 (速度グラフは左右の余白+凡例、それ以外は選択肢ごとのパネル)
+	const optionNum = g_displayHelpDefs[_key].options?.length ?? 1;
+	const minW = _key === `d_velocity` ? 300 : 130 * optionNum + 12 * (optionNum - 1);
+	if (areaW < minW) {
+		console.warn(`makeDisplayHelpPreview: 領域の幅(${areaW}px)が狭すぎます (${_key}: ${minW}px 以上が必要です)`);
+		return;
+	}
 	const bright = g_headerObj.baseBrightFlg;
 	const area = createEmptySprite(_parent, `helpPreview`, {
 		x: areaX, y: _top, w: areaW, h: _height, pointerEvents: C_DIS_AUTO,
@@ -2798,6 +2805,11 @@ const makeHelpPreview = (_parent, _key, _top, _height, { x: areaX = 30, w: areaW
 	const colW = subUse ? 90 : 120;
 	// ボタン列の全体幅 (選択肢にTypeがある場合は2列、速度の加減速ボタンは1列)
 	const chipW = btnUse ? (subUse ? colW * 2 + 6 : colW) : (def.speedBtn === true ? colW : 0);
+	if (areaW <= chipW + 15) {
+		// ボタン列を除いた領域が無いと、縮小率が0以下になり描画できない
+		console.warn(`makeHelpPreview: 領域の幅(${areaW}px)が狭すぎます (${_key}: ${chipW + 15}px を超える必要があります)`);
+		return;
+	}
 
 	// レーン定義: Scrollのみ現在選択中のキー・パターンの定義を使用 (他は4レーン固定)
 	const tkObj = def.currentKey === true ? getKeyInfo() : null;
@@ -3901,6 +3913,10 @@ const makeRingHelpPreview = (_parent, _key, _top, _height, { x: areaX = 30, w: a
 	const playW = g_headerObj.playingWidth || g_sWidth;
 	const playH = g_headerObj.playingHeight || g_sHeight;
 	const chipW = 100;
+	if (areaW <= chipW + 15) {
+		console.warn(`makeRingHelpPreview: 領域の幅(${areaW}px)が狭すぎます (${_key}: ${chipW + 15}px を超える必要があります)`);
+		return;
+	}
 	const rate = Math.min(g_limitObj.helpPreviewMaxRate, _height / playH, (areaW - chipW - 15) / playW);
 	const viewW = Math.round(playW * rate);
 	const baseX = Math.max(Math.round((areaW - viewW - chipW - 15) / 2), 0);
