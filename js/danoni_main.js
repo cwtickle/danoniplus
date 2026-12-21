@@ -1013,6 +1013,21 @@ const blockCode = _setCode => !C_BLOCK_KEYS.includes(_setCode);
 /*-----------------------------------------------------------*/
 
 /**
+ * 祖先要素のいずれかが display:none で非表示になっているか
+ * (visibility は意図的に非表示のまま押せるボタンがあるため判定対象外)
+ * @param {HTMLElement} _el
+ * @returns {boolean}
+ */
+const hasHiddenAncestor = _el => {
+	for (let el = _el.parentElement; el !== null; el = el.parentElement) {
+		if (getComputedStyle(el).display === C_DIS_NONE) {
+			return true;
+		}
+	}
+	return false;
+};
+
+/**
  * キーを押したときの動作（汎用）
  * @param {KeyboardEvent} _evt 
  * @param {string} _displayName 
@@ -1042,13 +1057,7 @@ const commonKeyDown = (_evt, _displayName, _func = _code => { }, _dfEvtFlg) => {
 		// 対象ボタン処理を実行
 		const targetId = document.getElementById(shortcut.id);
 		if (targetId !== null && targetId.style.display !== C_DIS_NONE && targetId.style.pointerEvents !== C_DIS_NONE
-			&& targetId.getAttribute(`aria-disabled`) !== `true`) {
-			for (let el = targetId; shortcut.requireVisible && el !== null; el = el.parentElement) {
-				const style = getComputedStyle(el);
-				if (style.display === C_DIS_NONE || style.visibility !== `visible`) {
-					return blockCode(setCode);
-				}
-			}
+			&& targetId.getAttribute(`aria-disabled`) !== `true` && !hasHiddenAncestor(targetId)) {
 			targetId.click();
 		}
 		return blockCode(setCode);
