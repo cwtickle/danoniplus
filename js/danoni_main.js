@@ -1028,6 +1028,24 @@ const hasHiddenAncestor = _el => {
 };
 
 /**
+ * 要素を、見えない・クリックもできない状態にする/元に戻す
+ * - 非選択の項目を一時的に隠したいときに使用する (display は変更しない)
+ *   display:none はショートカットの無効化 (hasHiddenAncestor) や、画面側の表示切替と競合するため
+ * - clip-path で切り取るため、子要素が visibility / pointer-events を個別指定していても
+ *   サブツリーごと描画・クリック判定が消える (visibility や opacity では消えない)
+ * - ショートカットは display しか見ないため、隠している間もキー操作は有効
+ *   (キー操作も無効にしたい場合は display:none を使用すること)
+ * @param {HTMLElement|string} _elem 対象要素 or そのid
+ * @param {boolean} _visible true: 表示, false: 隠す
+ */
+const setClipVisible = (_elem, _visible) => {
+	const elem = typeof _elem === `string` ? document.getElementById(_elem) : _elem;
+	if (elem !== null) {
+		elem.style.clipPath = _visible ? `` : `inset(100%)`;
+	}
+};
+
+/**
  * キーを押したときの動作（汎用）
  * @param {KeyboardEvent} _evt 
  * @param {string} _displayName 
