@@ -1034,14 +1034,21 @@ const commonKeyDown = (_evt, _displayName, _func = _code => { }, _dfEvtFlg) => {
 	const scLists = Object.keys(g_shortcutObj[_displayName])
 		.filter(keys => keys.split(`_`).every(key => keyIsDown(key)));
 	if (scLists.length > 0) {
+		const shortcut = g_shortcutObj[_displayName][scLists[0]];
 		// リンク先にジャンプする場合はonkeyUpイベントが動かないため、事前にキー状態をリセット
-		if (g_shortcutObj[_displayName][scLists[0]].reset) {
+		if (shortcut.reset) {
 			g_inputKeyBuffer[setCode] = false;
 		}
 		// 対象ボタン処理を実行
-		const targetId = document.getElementById(g_shortcutObj[_displayName][scLists[0]].id);
+		const targetId = document.getElementById(shortcut.id);
 		if (targetId !== null && targetId.style.display !== C_DIS_NONE && targetId.style.pointerEvents !== C_DIS_NONE
 			&& targetId.getAttribute(`aria-disabled`) !== `true`) {
+			for (let el = targetId; shortcut.requireVisible && el !== null; el = el.parentElement) {
+				const style = getComputedStyle(el);
+				if (style.display === C_DIS_NONE || style.visibility !== `visible`) {
+					return blockCode(setCode);
+				}
+			}
 			targetId.click();
 		}
 		return blockCode(setCode);

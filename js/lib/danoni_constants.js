@@ -3124,9 +3124,9 @@ const g_shortcutObj = {
 
         KeyL: { id: `lnkDifficulty` },
 
-        ShiftLeft_KeyM: { id: `lnkMotionL` },
-        ShiftRight_KeyM: { id: `lnkMotionL` },
-        KeyM: { id: `lnkMotionR` },
+        ShiftLeft_KeyM: { id: `lnkMotionL`, requireVisible: true },
+        ShiftRight_KeyM: { id: `lnkMotionL`, requireVisible: true },
+        KeyM: { id: `lnkMotionR`, requireVisible: true },
         ArrowUp: { id: `lnkScrollL` },
         ArrowDown: { id: `lnkScrollR` },
         KeyR: { id: `lnkReverseR`, dfId: `lnkReverseR`, exId: `btnReverse` },

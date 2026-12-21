@@ -1551,7 +1551,7 @@ const setDifficulty = (_chartChangeFlg) => {
 	if (g_headerObj.scrollUse) {
 		g_stateObj.scroll = g_settings.scrolls[g_settings.scrollNum];
 		const [visibleScr, hiddenScr] = (g_settings.scrolls.length > 1 ? [`scroll`, `reverse`] : [`reverse`, `scroll`]);
-		document.getElementById(`${visibleScr}Sprite`).style.display = C_DIS_INHERIT;
+		document.getElementById(`${visibleScr}Sprite`).style.display = g_settingPos.option[visibleScr].hidden ? C_DIS_NONE : C_DIS_INHERIT;
 		document.getElementById(`${hiddenScr}Sprite`).style.display = C_DIS_NONE;
 		setSetting(0, visibleScr);
 
