@@ -2472,14 +2472,24 @@ const g_displayHelpColors = {
  * @param {string} _key g_displayHelpDefs のキー
  * @param {number} _top 配置Y座標
  * @param {number} _height 領域の高さ
+ * @param {object} [_area] 配置領域 (省略時は画面幅から左右30pxを除いた領域)
+ * @param {number} [_area.x=30] 配置X座標
+ * @param {number} [_area.w=g_sWidth-60] 領域の幅
  */
-const makeDisplayHelpPreview = (_parent, _key, _top, _height) => {
+const makeDisplayHelpPreview = (_parent, _key, _top, _height, { x: areaX = 30, w: areaW = g_sWidth - 60 } = {}) => {
+	// ラベルが重ならずに描画できる最小幅 (速度グラフは左右の余白+凡例、それ以外は選択肢ごとのパネル)
+	const optionNum = g_displayHelpDefs[_key].options?.length ?? 1;
+	const minW = _key === `d_velocity` ? 300 : 130 * optionNum + 12 * (optionNum - 1);
+	if (areaW < minW) {
+		console.warn(`makeDisplayHelpPreview: 領域の幅(${areaW}px)が狭すぎます (${_key}: ${minW}px 以上が必要です)`);
+		return;
+	}
 	const bright = g_headerObj.baseBrightFlg;
 	const area = createEmptySprite(_parent, `helpPreview`, {
-		x: 30, y: _top, w: g_sWidth - 60, h: _height, pointerEvents: C_DIS_AUTO,
+		x: areaX, y: _top, w: areaW, h: _height, pointerEvents: C_DIS_AUTO,
 	});
 	g_handler.addListener(area, `click`, evt => evt.stopPropagation());
-	const w = g_sWidth - 60;
+	const w = areaW;
 	const canvas = createCanvas(`helpPreviewCanvas`, { w, h: _height, pointerEvents: C_DIS_NONE });
 	area.appendChild(canvas);
 	const ctx = canvas.getContext(`2d`);
@@ -2778,8 +2788,11 @@ let g_helpPreviewColumn = _dir => true;
  * @param {string} _key g_helpPreviewDefs のキー
  * @param {number} _top 配置Y座標
  * @param {number} _height 領域の高さ
+ * @param {object} [_area] 配置領域 (省略時は画面幅から左右30pxを除いた領域)
+ * @param {number} [_area.x=30] 配置X座標
+ * @param {number} [_area.w=g_sWidth-60] 領域の幅
  */
-const makeHelpPreview = (_parent, _key, _top, _height) => {
+const makeHelpPreview = (_parent, _key, _top, _height, { x: areaX = 30, w: areaW = g_sWidth - 60 } = {}) => {
 	const def = g_helpPreviewDefs[_key];
 	const optList = g_settings[`${_key}s`];
 	if (def === undefined || optList === undefined || document.getElementById(`mainSprite`) !== null) {
@@ -2792,7 +2805,11 @@ const makeHelpPreview = (_parent, _key, _top, _height) => {
 	const colW = subUse ? 90 : 120;
 	// ボタン列の全体幅 (選択肢にTypeがある場合は2列、速度の加減速ボタンは1列)
 	const chipW = btnUse ? (subUse ? colW * 2 + 6 : colW) : (def.speedBtn === true ? colW : 0);
-	const areaW = g_sWidth - 60;
+	if (areaW <= chipW + 15) {
+		// ボタン列を除いた領域が無いと、縮小率が0以下になり描画できない
+		console.warn(`makeHelpPreview: 領域の幅(${areaW}px)が狭すぎます (${_key}: ${chipW + 15}px を超える必要があります)`);
+		return;
+	}
 
 	// レーン定義: Scrollのみ現在選択中のキー・パターンの定義を使用 (他は4レーン固定)
 	const tkObj = def.currentKey === true ? getKeyInfo() : null;
@@ -2854,7 +2871,7 @@ const makeHelpPreview = (_parent, _key, _top, _height) => {
 
 	// 領域内のクリックでオーバーレイが閉じないようにする
 	const area = createEmptySprite(_parent, `helpPreview`, {
-		x: 30, y: _top, w: areaW, h: _height, pointerEvents: C_DIS_AUTO,
+		x: areaX, y: _top, w: areaW, h: _height, pointerEvents: C_DIS_AUTO,
 	});
 	g_handler.addListener(area, `click`, evt => evt.stopPropagation());
 
@@ -3877,8 +3894,11 @@ const makeRingPreviewCore = (_sprite, _playW, _playH, {
  * @param {string} _key ringSpeed / ringGuide
  * @param {number} _top 配置Y座標
  * @param {number} _height 領域の高さ
+ * @param {object} [_area] 配置領域 (省略時は画面幅から左右30pxを除いた領域)
+ * @param {number} [_area.x=30] 配置X座標
+ * @param {number} [_area.w=g_sWidth-60] 領域の幅
  */
-const makeRingHelpPreview = (_parent, _key, _top, _height) => {
+const makeRingHelpPreview = (_parent, _key, _top, _height, { x: areaX = 30, w: areaW = g_sWidth - 60 } = {}) => {
 	if (document.getElementById(`pvRingFrame`) !== null) {
 		return;
 	}
@@ -3893,14 +3913,17 @@ const makeRingHelpPreview = (_parent, _key, _top, _height) => {
 	const playW = g_headerObj.playingWidth || g_sWidth;
 	const playH = g_headerObj.playingHeight || g_sHeight;
 	const chipW = 100;
-	const areaW = g_sWidth - 60;
+	if (areaW <= chipW + 15) {
+		console.warn(`makeRingHelpPreview: 領域の幅(${areaW}px)が狭すぎます (${_key}: ${chipW + 15}px を超える必要があります)`);
+		return;
+	}
 	const rate = Math.min(g_limitObj.helpPreviewMaxRate, _height / playH, (areaW - chipW - 15) / playW);
 	const viewW = Math.round(playW * rate);
 	const baseX = Math.max(Math.round((areaW - viewW - chipW - 15) / 2), 0);
 
 	// 領域内のクリックでオーバーレイが閉じないようにする
 	const area = createEmptySprite(_parent, `helpPreview`, {
-		x: 30, y: _top, w: areaW, h: _height, pointerEvents: C_DIS_AUTO,
+		x: areaX, y: _top, w: areaW, h: _height, pointerEvents: C_DIS_AUTO,
 	});
 	g_handler.addListener(area, `click`, evt => evt.stopPropagation());
 
