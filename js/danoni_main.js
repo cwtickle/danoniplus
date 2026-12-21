@@ -1013,6 +1013,21 @@ const blockCode = _setCode => !C_BLOCK_KEYS.includes(_setCode);
 /*-----------------------------------------------------------*/
 
 /**
+ * 祖先要素のいずれかが display:none で非表示になっているか
+ * (visibility は意図的に非表示のまま押せるボタンがあるため判定対象外)
+ * @param {HTMLElement} _el
+ * @returns {boolean}
+ */
+const hasHiddenAncestor = _el => {
+	for (let el = _el.parentElement; el !== null; el = el.parentElement) {
+		if (getComputedStyle(el).display === C_DIS_NONE) {
+			return true;
+		}
+	}
+	return false;
+};
+
+/**
  * キーを押したときの動作（汎用）
  * @param {KeyboardEvent} _evt 
  * @param {string} _displayName 
@@ -1034,14 +1049,15 @@ const commonKeyDown = (_evt, _displayName, _func = _code => { }, _dfEvtFlg) => {
 	const scLists = Object.keys(g_shortcutObj[_displayName])
 		.filter(keys => keys.split(`_`).every(key => keyIsDown(key)));
 	if (scLists.length > 0) {
+		const shortcut = g_shortcutObj[_displayName][scLists[0]];
 		// リンク先にジャンプする場合はonkeyUpイベントが動かないため、事前にキー状態をリセット
-		if (g_shortcutObj[_displayName][scLists[0]].reset) {
+		if (shortcut.reset) {
 			g_inputKeyBuffer[setCode] = false;
 		}
 		// 対象ボタン処理を実行
-		const targetId = document.getElementById(g_shortcutObj[_displayName][scLists[0]].id);
+		const targetId = document.getElementById(shortcut.id);
 		if (targetId !== null && targetId.style.display !== C_DIS_NONE && targetId.style.pointerEvents !== C_DIS_NONE
-			&& targetId.getAttribute(`aria-disabled`) !== `true`) {
+			&& targetId.getAttribute(`aria-disabled`) !== `true` && !hasHiddenAncestor(targetId)) {
 			targetId.click();
 		}
 		return blockCode(setCode);

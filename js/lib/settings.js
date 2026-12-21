@@ -213,16 +213,20 @@ const getMusicInfoView = () => {
 /**
  * 設定画面用スプライトリストの作成
  * @param {object} _settingList (設定名、縦位置、縦位置差分、幅差分、高さ差分)を設定別にリスト化
+ *   - 任意で x (横位置, 既定25), w (幅, 指定時は dw より優先), hidden (true で非表示) も指定可能
  * @returns
  */
 const setSpriteList = _settingList => {
 	const optionWidth = (g_sWidth - 450) / 2;
 	const spriteList = [];
-	Object.keys(_settingList).forEach(setting =>
+	Object.keys(_settingList).forEach(setting => {
+		const pos = _settingList[setting];
 		spriteList[setting] = createEmptySprite(optionsprite, `${setting}Sprite`, {
-			x: 25, y: _settingList[setting].heightPos * g_limitObj.setLblHeight + (_settingList[setting].y || 0) + 20,
-			w: optionWidth + (_settingList[setting].dw || 0), h: g_limitObj.setLblHeight + (_settingList[setting].dh || 0),
-		}));
+			x: pos.x ?? 25, y: pos.heightPos * g_limitObj.setLblHeight + (pos.y || 0) + 20,
+			w: pos.w ?? optionWidth + (pos.dw || 0), h: g_limitObj.setLblHeight + (pos.dh || 0),
+			...(pos.hidden ? { display: C_DIS_NONE } : {}),
+		});
+	});
 	return spriteList;
 };
 
@@ -1547,11 +1551,12 @@ const setDifficulty = (_chartChangeFlg) => {
 	if (g_headerObj.scrollUse) {
 		g_stateObj.scroll = g_settings.scrolls[g_settings.scrollNum];
 		const [visibleScr, hiddenScr] = (g_settings.scrolls.length > 1 ? [`scroll`, `reverse`] : [`reverse`, `scroll`]);
-		document.getElementById(`${visibleScr}Sprite`).style.display = C_DIS_INHERIT;
+		document.getElementById(`${visibleScr}Sprite`).style.display = g_settingPos.option[visibleScr].hidden ? C_DIS_NONE : C_DIS_INHERIT;
 		document.getElementById(`${hiddenScr}Sprite`).style.display = C_DIS_NONE;
 		setSetting(0, visibleScr);
 
-		g_shortcutObj.option.KeyR.id = g_settings.scrolls.includes(C_FLG_REVERSE) ?
+		// スクロール設定が表示されている場合は、その中のリバースボタンへ割り当て
+		g_shortcutObj.option.KeyR.id = (g_settings.scrolls.length > 1 || g_settings.scrolls.includes(C_FLG_REVERSE)) ?
 			g_shortcutObj.option.KeyR.exId : g_shortcutObj.option.KeyR.dfId;
 
 		if (g_settings.scrolls.length > 1) {
@@ -1946,6 +1951,11 @@ const createOptionWindow = _sprite => {
 			}, g_cssObj.button_Default, g_cssObj[`button_Rev${g_stateObj.reverse}`])
 		);
 		spriteList[g_settings.scrolls.length > 1 ? `reverse` : `scroll`].style.display = C_DIS_NONE;
+
+		// スクロール内のリバースボタンは、リバース設定の非表示指定に従う
+		if (g_settingPos.option.reverse.hidden) {
+			$id(`btnReverse`).display = C_DIS_NONE;
+		}
 	} else {
 		spriteList.scroll.style.pointerEvents = C_DIS_NONE;
 	}
