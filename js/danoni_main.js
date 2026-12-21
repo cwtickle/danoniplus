@@ -1027,6 +1027,12 @@ const hasHiddenAncestor = _el => {
 	return false;
 };
 
+/** setClipVisible で隠すときの clip-path */
+const C_CLIP_HIDDEN = `inset(100%)`;
+
+/** setClipVisible で隠す前の clip-path の値 (復元用) */
+const g_clipBackup = new WeakMap();
+
 /**
  * 要素を、見えない・クリックもできない状態にする/元に戻す
  * - 非選択の項目を一時的に隠したいときに使用する (display は変更しない)
@@ -1035,13 +1041,27 @@ const hasHiddenAncestor = _el => {
  *   サブツリーごと描画・クリック判定が消える (visibility や opacity では消えない)
  * - ショートカットは display しか見ないため、隠している間もキー操作は有効
  *   (キー操作も無効にしたい場合は display:none を使用すること)
+ * - 隠す前の clip-path は保存し、表示に戻すときに復元する
+ * - 隠している間に別の処理が clip-path を書き換えた場合、表示に戻すときはその値を維持する。
+ *   clip-path を別の処理で更新する要素 (arrowSprite 等) には使用しないこと
  * @param {HTMLElement|string} _elem 対象要素 or そのid
  * @param {boolean} _visible true: 表示, false: 隠す
  */
 const setClipVisible = (_elem, _visible) => {
 	const elem = typeof _elem === `string` ? document.getElementById(_elem) : _elem;
-	if (elem !== null) {
-		elem.style.clipPath = _visible ? `` : `inset(100%)`;
+	if (elem === null) {
+		return;
+	}
+	if (_visible) {
+		if (g_clipBackup.has(elem)) {
+			if (elem.style.clipPath === C_CLIP_HIDDEN) {
+				elem.style.clipPath = g_clipBackup.get(elem);
+			}
+			g_clipBackup.delete(elem);
+		}
+	} else if (!g_clipBackup.has(elem)) {
+		g_clipBackup.set(elem, elem.style.clipPath);
+		elem.style.clipPath = C_CLIP_HIDDEN;
 	}
 };
 
