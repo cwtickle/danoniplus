@@ -1555,7 +1555,8 @@ const setDifficulty = (_chartChangeFlg) => {
 		document.getElementById(`${hiddenScr}Sprite`).style.display = C_DIS_NONE;
 		setSetting(0, visibleScr);
 
-		g_shortcutObj.option.KeyR.id = g_settings.scrolls.includes(C_FLG_REVERSE) ?
+		// スクロール設定が表示されている場合は、その中のリバースボタンへ割り当て
+		g_shortcutObj.option.KeyR.id = (g_settings.scrolls.length > 1 || g_settings.scrolls.includes(C_FLG_REVERSE)) ?
 			g_shortcutObj.option.KeyR.exId : g_shortcutObj.option.KeyR.dfId;
 
 		if (g_settings.scrolls.length > 1) {
@@ -1950,6 +1951,11 @@ const createOptionWindow = _sprite => {
 			}, g_cssObj.button_Default, g_cssObj[`button_Rev${g_stateObj.reverse}`])
 		);
 		spriteList[g_settings.scrolls.length > 1 ? `reverse` : `scroll`].style.display = C_DIS_NONE;
+
+		// スクロール内のリバースボタンは、リバース設定の非表示指定に従う
+		if (g_settingPos.option.reverse.hidden) {
+			$id(`btnReverse`).display = C_DIS_NONE;
+		}
 	} else {
 		spriteList.scroll.style.pointerEvents = C_DIS_NONE;
 	}
