@@ -5949,6 +5949,7 @@ const g_customJsObj = {
  * - 挿入場所ごとに名前を分けて定義
  */
 const g_skinJsObj = {
+    layout: [],
     title: [],
     dataMgt: [],
     precondition: [],

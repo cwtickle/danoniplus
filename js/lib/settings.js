@@ -213,16 +213,20 @@ const getMusicInfoView = () => {
 /**
  * 設定画面用スプライトリストの作成
  * @param {object} _settingList (設定名、縦位置、縦位置差分、幅差分、高さ差分)を設定別にリスト化
+ *   - 任意で x (横位置, 既定25), w (幅, 指定時は dw より優先), hidden (true で非表示) も指定可能
  * @returns
  */
 const setSpriteList = _settingList => {
 	const optionWidth = (g_sWidth - 450) / 2;
 	const spriteList = [];
-	Object.keys(_settingList).forEach(setting =>
+	Object.keys(_settingList).forEach(setting => {
+		const pos = _settingList[setting];
 		spriteList[setting] = createEmptySprite(optionsprite, `${setting}Sprite`, {
-			x: 25, y: _settingList[setting].heightPos * g_limitObj.setLblHeight + (_settingList[setting].y || 0) + 20,
-			w: optionWidth + (_settingList[setting].dw || 0), h: g_limitObj.setLblHeight + (_settingList[setting].dh || 0),
-		}));
+			x: pos.x ?? 25, y: pos.heightPos * g_limitObj.setLblHeight + (pos.y || 0) + 20,
+			w: pos.w ?? optionWidth + (pos.dw || 0), h: g_limitObj.setLblHeight + (pos.dh || 0),
+			...(pos.hidden ? { display: C_DIS_NONE } : {}),
+		});
+	});
 	return spriteList;
 };
 

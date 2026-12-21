@@ -124,6 +124,9 @@ const initialControl = async () => {
 	// 可変ウィンドウサイズを更新
 	updateWindowSiz();
 
+	// 可変ウィンドウサイズ更新後のレイアウト調整 (g_lblPosObj, g_windowObj, g_settingPos 等の上書き用)
+	safeExecuteCustomHooks(`g_skinJsObj.layout`, g_skinJsObj.layout);
+
 	// キー数情報を初期化
 	g_keyObj.currentKey = g_headerObj.keyLabels[g_stateObj.scoreId];
 	g_keyObj.currentPtn = 0;
