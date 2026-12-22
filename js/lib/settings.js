@@ -2548,6 +2548,11 @@ const closeHelpPane = () => {
  */
 const refreshHelpPane = _key => {
 	if (g_helpPane === null || !g_helpPane.rendered || g_helpPaneLock) return;
+	if (!g_helpPane.parent.isConnected) {
+		// 親要素が外れている場合は、外れた要素へ描画しないよう破棄する (プレビューも停止)
+		closeHelpPane();
+		return;
+	}
 	const { stateKey } = g_helpPane;
 	const subKey = g_helpPreviewDefs[stateKey]?.sub || `${stateKey}Type`;
 	if (_key !== undefined && ![stateKey, subKey].includes(_key)) return;
@@ -2961,6 +2966,13 @@ const makeHelpPreview = (_parent, _key, _top, _height, { x: areaX = 30, w: areaW
 	if (areaW <= chipW + 15) {
 		// ボタン列を除いた領域が無いと、縮小率が0以下になり描画できない
 		console.warn(`makeHelpPreview: 領域の幅(${areaW}px)が狭すぎます (${_key}: ${chipW + 15}px を超える必要があります)`);
+		return false;
+	}
+	// 選択肢ボタン列と、速度の加減速ボタン (Speed - の下端: 82px) が領域内に収まらない場合は描画しない
+	const chipCnt = btnUse ? Math.max(optList.length, subUse ? subList.length : 0) : 0;
+	const minH = Math.max(def.speedBtn === true ? 82 : 0, chipCnt * g_limitObj.helpPreviewMinChipH);
+	if (_height < minH) {
+		console.warn(`makeHelpPreview: 領域の高さ(${_height}px)が低すぎます (${_key}: ${minH}px 以上が必要です)`);
 		return false;
 	}
 
@@ -4078,6 +4090,12 @@ const makeRingHelpPreview = (_parent, _key, _top, _height, { x: areaX = 30, w: a
 		console.warn(`makeRingHelpPreview: 領域の幅(${areaW}px)が狭すぎます (${_key}: ${chipW + 15}px を超える必要があります)`);
 		return false;
 	}
+	// 選択肢ボタン列と、その下の情報ラベル (高さ32px) が領域内に収まらない場合は描画しない
+	const chipH = Math.min(20, Math.floor(_height / (chipList.length + 2)));
+	if (chipH < g_limitObj.helpPreviewMinChipH || chipList.length * chipH + 4 + 32 > _height) {
+		console.warn(`makeRingHelpPreview: 領域の高さ(${_height}px)が低すぎます (${_key})`);
+		return false;
+	}
 	const rate = Math.min(g_limitObj.helpPreviewMaxRate, _height / playH, (areaW - chipW - 15) / playW);
 	const viewW = Math.round(playW * rate);
 	const baseX = Math.max(Math.round((areaW - viewW - chipW - 15) / 2), 0);
@@ -4120,7 +4138,6 @@ const makeRingHelpPreview = (_parent, _key, _top, _height, { x: areaX = 30, w: a
 	// ---------------------------------------------------
 	// 選択肢ボタン
 	const colMain = createEmptySprite(area, `pvColMain`, { x: baseX + viewW + 15, y: 0, w: chipW, h: _height });
-	const chipH = Math.min(20, Math.floor(_height / (chipList.length + 2)));
 	const getChipName = opt => isSpeed ? `${opt} ${g_lblNameObj.multi}` : getStgDetailName(opt);
 	const chips = chipList.map((opt, i) =>
 		createCss2Button(`pvRingChip${i}`, getChipName(opt), () => selectOption(opt), {
