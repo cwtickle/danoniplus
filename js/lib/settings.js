@@ -2478,7 +2478,12 @@ const openHelpPane = (_parent, _msg, _stateKey, { x = 0, y = 0, w = g_sWidth, h 
 	closeHelpPane();
 	if (_parent === null || !hasVal(_msg)) return;
 	g_helpPane = { parent: _parent, msg: _msg, stateKey: _stateKey, area: { x, y, w, h }, rendered: false, stop: () => true };
-	renderHelpPane();
+
+	// オーバーレイ表示中は、ID重複とプレビュー停止処理の競合を避けるため、作成を保留する
+	// (オーバーレイを閉じたときに、closeHelpOverlay が作成する)
+	if (document.getElementById(`helpOverlay`) === null) {
+		renderHelpPane();
+	}
 };
 
 /**
@@ -2497,6 +2502,8 @@ const renderHelpPane = () => {
 	g_helpPane.rendered = true;
 
 	if (previewH > 0) {
+		// 静止プレビューは停止処理を設定しないため、他のプレビューの停止処理を保持しないよう初期化しておく
+		g_helpPreviewStop = () => true;
 		if (makeHelpPreviewArea(root, stateKey, h - previewH, previewH, { x: 0, w })) {
 			g_helpPane.stop = g_helpPreviewStop;
 		} else {
@@ -4302,6 +4309,7 @@ const setReverse = _btn => {
 		g_stateObj.reverse = g_settings.reverses[g_settings.reverseNum];
 		setReverseView(_btn);
 		updateSettingSummary();
+		refreshHelpPane(`reverse`);
 	}
 };
 
@@ -5301,6 +5309,10 @@ const createSettingsDisplayWindow = _sprite => {
 			 * @param {boolean} _filterFlg 
 			 */
 			const switchDisplay = (_scrollNum = 1, _filterFlg = true) => {
+				// 連動して変更される設定も検出するため、変更前の Display設定の状態を保持
+				const displayKeys = Object.keys(g_stateObj).filter(key => key.startsWith(`d_`));
+				const prevStates = displayKeys.map(key => g_stateObj[key]);
+
 				const prevDisp = g_settings.displayNum[_name];
 				const [prevBarColor, prevBgColor] = [cssBarList[prevDisp], cssBgList[prevDisp]];
 
@@ -5316,7 +5328,13 @@ const createSettingsDisplayWindow = _sprite => {
 				withShortCutDesc();
 				interlockingButton(g_headerObj, _name, nextBarColor, prevBarColor, true);
 				updateSettingSummary();
-				refreshHelpPane();
+
+				// 値が変更された設定 (連動して変更されたものを含む) のみ、詳細ヘルプの埋め込み表示に通知
+				displayKeys.forEach((key, i) => {
+					if (g_stateObj[key] !== prevStates[i]) {
+						refreshHelpPane(key);
+					}
+				});
 			};
 
 			// Displayボタン初期化
