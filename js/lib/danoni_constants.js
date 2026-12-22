@@ -100,6 +100,7 @@ const g_limitObj = {
     helpLongLines: 2,     // 改行がこの数以上なら詳細ヘルプ化
     helpLongChars: 120,   // 文字数がこの値を超えたら詳細ヘルプ化
     helpPreviewRate: 0.44,     // 詳細ヘルプ内プレビューの高さ (画面高に対する割合)
+    helpPreviewMinChipH: 12,   // 詳細ヘルプ内プレビューの選択肢ボタンの最小ピッチ (縦の配置間隔。ボタン自体の高さはこの値-2px。これを下回る領域ではプレビューを描画しない)
     helpPreviewMaxRate: 0.5,   // プレビュー内プレイ画面の最大縮小率
     helpPreviewAutoFrames: 500, // 次の選択肢へ自動で切り替えるまでのフレーム数 (0で無効)
 

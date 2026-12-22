@@ -1785,6 +1785,7 @@ const createOptionWindow = _sprite => {
 				updateSettingSummary();
 			}
 			createScText(btn, `SpeedChange`, { x: -32, y: 0, targetLabel: `btnSpeedChange` });
+			refreshHelpPane(`speedChange`);
 		};
 		// ラベルとON/OFFボタンのみを、設定行の左端に寄せて配置する
 		const lblSpeedChange = createDivCss2Label(`lblSpeedChange`, g_lblNameObj.speedChange, {
@@ -2039,6 +2040,7 @@ const createOptionWindow = _sprite => {
 		lnkFadein.textContent = `${g_stateObj.fadein}${g_lblNameObj.percent}`;
 		updateSettingSummary();
 		drawMinimap(g_stateObj.scoreId, { _fadeinFlg: true });
+		refreshHelpPane(`fadein`);
 	};
 
 	multiAppend(spriteList.fadein,
@@ -2058,6 +2060,7 @@ const createOptionWindow = _sprite => {
 		g_stateObj.fadein = inputSlider(fadeinSlider, lnkFadein, `fadein`);
 		updateSettingSummary();
 		drawMinimap(g_stateObj.scoreId, { _fadeinFlg: true });
+		refreshHelpPane(`fadein`);
 	}, false);
 
 	// ---------------------------------------------------
@@ -2245,17 +2248,14 @@ const parseHelpLines = _msg => _msg.split(/\r?\n/).map(line => {
 });
 
 /**
- * 詳細ヘルプのオーバーレイを開く
- * @param {string} _title
- * @param {string} _msg
- * @param {string} _stateKey
+ * 詳細ヘルプの本文 (説明文) を作成し、現在値の行を強調する
+ * - 現在値は g_currentPage を参照して取得するため、オーバーレイ表示用に画面名を切り替える前に呼ぶこと
+ * @param {HTMLDivElement} _body 本文の表示先 (スクロール可能な領域)
+ * @param {string} _msg g_msgObj の文字列
+ * @param {string} _stateKey g_stateObj のキー
+ * @returns {{ currentVals: string[], markHelpRows: Function }} 現在値、選択行の強調を更新する処理
  */
-const openHelpOverlay = (_title, _msg, _stateKey) => {
-	const divRoot = document.getElementById(`divRoot`);
-	if (!divRoot || document.getElementById(`helpOverlay`) !== null) return;
-	if (![`option`, `exSetting`, `settingsDisplay`].includes(g_currentPage)) return;
-
-	// 現在値は、g_currentPage を切り替える前に取得する(getStgDetailName が画面名を参照するため)
+const makeHelpBody = (_body, _msg, _stateKey) => {
 	const sub = g_helpPreviewDefs[_stateKey]?.sub || (_stateKey + `Type`);
 	const subList = sub !== undefined ? (g_settings[`${sub}s`] ?? []) : [];
 	const currentVals = [g_stateObj[_stateKey], ...(subList.length > 0 ? [g_stateObj[sub]] : [])];
@@ -2267,29 +2267,6 @@ const openHelpOverlay = (_title, _msg, _stateKey) => {
 	const helpMsg = [_msg, ...(subList.length > 0 ? [g_msgObj[sub]] : [])].filter(hasVal).join(`\n\n`);
 	const rowElms = [];
 	const bright = g_headerObj.baseBrightFlg;
-
-	g_helpPrevPage = g_currentPage;
-	g_currentPage = `helpOverlay`;
-
-	const overlay = createEmptySprite(divRoot, `helpOverlay`, {
-		w: g_sWidth, h: g_sHeight, background: bright ? `#eeeeeeee` : `#111111ee`, pointerEvents: C_DIS_AUTO,
-	});
-	// オーバーレイ自身(背景)をクリックしたときだけ閉じる。子要素(隠しボタン等)のクリックは対象外
-	g_handler.addListener(overlay, `click`, evt => {
-		if (evt.target === overlay) {
-			closeHelpOverlay();
-		}
-	});
-
-	// プレビューがある設定は、本文の下にプレビュー領域を確保する
-	const previewH = (g_helpPreviewDefs[_stateKey] === undefined && g_displayHelpDefs[_stateKey] === undefined) ? 0 : Math.round(g_sHeight * g_limitObj.helpPreviewRate);
-
-	// 本文(スクロール可)。本文内のクリックでは閉じない
-	const body = createEmptySprite(overlay, `helpBody`, {
-		x: g_btnX() + 30, y: 60, w: g_btnWidth() - 60, h: g_sHeight - 90 - (previewH > 0 ? previewH + 10 : 0),
-		overflowY: `auto`, pointerEvents: C_DIS_AUTO,
-	});
-	g_handler.addListener(body, `click`, evt => evt.stopPropagation());
 
 	parseHelpLines(helpMsg).forEach(line => {
 		const row = document.createElement(`div`);
@@ -2316,7 +2293,7 @@ const openHelpOverlay = (_title, _msg, _stateKey) => {
 			row.append(nameElm, descElm);
 			rowElms.push({ nameList, row });
 		}
-		body.appendChild(row);
+		_body.appendChild(row);
 	});
 
 	// 説明文の選択行 (背景) をプレビューのカーソルに追従させる
@@ -2329,20 +2306,90 @@ const openHelpOverlay = (_title, _msg, _stateKey) => {
 			if (nameList.some(name => focusNames.includes(name))) {
 				// 本文がスクロールする場合は、選択行が見える位置へ寄せる
 				const [top, bottom] = [row.offsetTop, row.offsetTop + row.offsetHeight];
-				if (top < body.scrollTop) {
-					body.scrollTop = top;
-				} else if (bottom > body.scrollTop + body.clientHeight) {
-					body.scrollTop = bottom - body.clientHeight;
+				if (top < _body.scrollTop) {
+					_body.scrollTop = top;
+				} else if (bottom > _body.scrollTop + _body.clientHeight) {
+					_body.scrollTop = bottom - _body.clientHeight;
 				}
 			}
 		});
 	};
 	markHelpRows(currentVals);
+
+	return { currentVals, markHelpRows };
+};
+
+/**
+ * 詳細ヘルプ内プレビューを持つ設定かどうか
+ * @param {string} _key g_stateObj のキー
+ * @returns {boolean}
+ */
+const hasHelpPreview = _key => g_helpPreviewDefs[_key] !== undefined || g_displayHelpDefs[_key] !== undefined;
+
+/**
+ * 設定に応じた詳細ヘルプ内プレビューを作成する
+ * @param {HTMLDivElement} _parent プレビューの親要素
+ * @param {string} _key g_stateObj のキー
+ * @param {number} _top 配置Y座標
+ * @param {number} _height 領域の高さ
+ * @param {object} [_area] 配置領域 ({ x, w })。省略時は画面幅から左右30pxを除いた領域
+ * @returns {boolean} プレビューを描画したかどうか
+ */
+const makeHelpPreviewArea = (_parent, _key, _top, _height, _area) => {
+	if (g_displayHelpDefs[_key] !== undefined) {
+		return makeDisplayHelpPreview(_parent, _key, _top, _height, _area);
+	} else if (g_helpPreviewDefs[_key]?.ring) {
+		return makeRingHelpPreview(_parent, _key, _top, _height, _area);
+	}
+	return makeHelpPreview(_parent, _key, _top, _height, _area);
+};
+
+/**
+ * 詳細ヘルプのオーバーレイを開く
+ * @param {string} _title
+ * @param {string} _msg
+ * @param {string} _stateKey
+ */
+const openHelpOverlay = (_title, _msg, _stateKey) => {
+	const divRoot = document.getElementById(`divRoot`);
+	if (!divRoot || document.getElementById(`helpOverlay`) !== null) return;
+	if (![`option`, `exSetting`, `settingsDisplay`].includes(g_currentPage)) return;
+
+	removeHelpPane();
+
+	const bright = g_headerObj.baseBrightFlg;
+	const overlay = createEmptySprite(divRoot, `helpOverlay`, {
+		w: g_sWidth, h: g_sHeight, background: bright ? `#eeeeeeee` : `#111111ee`, pointerEvents: C_DIS_AUTO,
+	});
+	// オーバーレイ自身(背景)をクリックしたときだけ閉じる。子要素(隠しボタン等)のクリックは対象外
+	g_handler.addListener(overlay, `click`, evt => {
+		if (evt.target === overlay) {
+			closeHelpOverlay();
+		}
+	});
+
+	// プレビューがある設定は、本文の下にプレビュー領域を確保する
+	const previewH = hasHelpPreview(_stateKey) ? Math.round(g_sHeight * g_limitObj.helpPreviewRate) : 0;
+
+	// 本文(スクロール可)。本文内のクリックでは閉じない
+	const body = createEmptySprite(overlay, `helpBody`, {
+		x: g_btnX() + 30, y: 60, w: g_btnWidth() - 60, h: g_sHeight - 90 - (previewH > 0 ? previewH + 10 : 0),
+		overflowY: `auto`, pointerEvents: C_DIS_AUTO,
+	});
+	g_handler.addListener(body, `click`, evt => evt.stopPropagation());
+
+	const { markHelpRows } = makeHelpBody(body, _msg, _stateKey);
 	g_helpSelectHook = markHelpRows;
 
+	// 現在値の取得が済んだため、画面名を切り替える
+	g_helpPrevPage = g_currentPage;
+	g_currentPage = `helpOverlay`;
+
 	// 上下キー: プレビューの選択肢移動、または本文のスクロール
+	// (プレビューが描画できなかった場合は、本文のスクロールに切り替える)
+	let previewDrawn = previewH > 0;
 	const moveHelp = _dir => {
-		if (previewH > 0) {
+		if (previewDrawn) {
 			g_helpPreviewMove(_dir);
 		} else {
 			body.scrollTop += _dir * 32;
@@ -2372,19 +2419,10 @@ const openHelpOverlay = (_title, _msg, _stateKey) => {
 		}, g_cssObj.button_Mini),
 	);
 	createScText(btnHelpClose, `HelpClose`, { displayName: `helpOverlay`, targetLabel: `btnHelpClose`, x: -5 });
-	if (previewH > 0) {
-		if (g_displayHelpDefs[_stateKey] !== undefined) {
-			makeDisplayHelpPreview(overlay, _stateKey, g_sHeight - 30 - previewH, previewH);
-		} else {
-			const def = g_helpPreviewDefs[_stateKey];
-			let func;
-			if (def?.ring) {
-				func = makeRingHelpPreview;
-			} else {
-				func = makeHelpPreview;
-			}
-			func(overlay, _stateKey, g_sHeight - 30 - previewH, previewH);
-		}
+	if (previewH > 0 && !makeHelpPreviewArea(overlay, _stateKey, g_sHeight - 30 - previewH, previewH)) {
+		// プレビューが描画されなかった場合は、確保していた領域を本文に明け渡す
+		previewDrawn = false;
+		body.style.height = wUnit(g_sHeight - 90);
 	}
 	// ユーザカスタムイベント(ヘルプ表示)
 	safeExecuteCustomHooks(`g_customJsObj.helpOverlay`, g_customJsObj.helpOverlay);
@@ -2406,6 +2444,127 @@ const closeHelpOverlay = () => {
 	setShortcutEvent(g_currentPage, () => true, {
 		displayFlg: false, dfEvtFlg: g_currentPage !== `settingsDisplay`,
 	});
+
+	// 埋め込み表示していた詳細ヘルプを復元する (画面が切り替わっていた場合は破棄)
+	if (g_helpPane !== null) {
+		if (g_helpPane.parent.isConnected) {
+			renderHelpPane();
+		} else {
+			g_helpPane = null;
+		}
+	}
+};
+
+/**
+ * 埋め込み表示中の詳細ヘルプの設定 (オーバーレイを開く間は一時的に外し、閉じたときに復元する)
+ * - rendered: 画面上に作成済みかどうか
+ * - stop: 作成したプレビューの停止処理 (親要素が外れた後でも、自分のプレビューだけを止めるために保持)
+ * @type {{ parent: HTMLElement, msg: string, stateKey: string, area: object, rendered: boolean, stop: Function }|null}
+ */
+let g_helpPane = null;
+
+/** 埋め込み表示のプレビュー自身が設定を変更している間は true (再作成させないため) */
+let g_helpPaneLock = false;
+
+/**
+ * 詳細ヘルプを、指定した領域に埋め込んで表示する (オーバーレイと異なり、画面の操作は継続できる)
+ * - 本文と、設定によってはプレビューを表示する。見出しや閉じるボタンは表示しない
+ * - 表示済みの場合は、内容を差し替える
+ * - 設定が変更されたときは、自動的に内容を作り直す (refreshHelpPane)
+ * @param {HTMLElement} _parent 表示先の親要素
+ * @param {string} _msg g_msgObj の文字列
+ * @param {string} _stateKey g_stateObj のキー
+ * @param {object} _area 表示領域
+ * @param {number} _area.x 配置X座標
+ * @param {number} _area.y 配置Y座標
+ * @param {number} _area.w 幅
+ * @param {number} _area.h 高さ (プレビューがある設定は、この高さの helpPreviewRate 分をプレビューに使用)
+ */
+const openHelpPane = (_parent, _msg, _stateKey, { x = 0, y = 0, w = g_sWidth, h = g_sHeight } = {}) => {
+	closeHelpPane();
+	if (_parent === null || !hasVal(_msg)) return;
+	g_helpPane = { parent: _parent, msg: _msg, stateKey: _stateKey, area: { x, y, w, h }, rendered: false, stop: () => true };
+
+	// オーバーレイ表示中は、ID重複とプレビュー停止処理の競合を避けるため、作成を保留する
+	// (オーバーレイを閉じたときに、closeHelpOverlay が作成する)
+	if (document.getElementById(`helpOverlay`) === null) {
+		renderHelpPane();
+	}
+};
+
+/**
+ * 埋め込み表示の詳細ヘルプを作成する (g_helpPane の内容で作成)
+ */
+const renderHelpPane = () => {
+	const { parent, msg, stateKey, area: { x, y, w, h } } = g_helpPane;
+	const previewH = hasHelpPreview(stateKey) ? Math.round(h * g_limitObj.helpPreviewRate) : 0;
+
+	const root = createEmptySprite(parent, `helpPane`, { x, y, w, h });
+	const body = createEmptySprite(root, `helpPaneBody`, {
+		x: 0, y: 0, w, h: h - (previewH > 0 ? previewH + 10 : 0), overflowY: `auto`, pointerEvents: C_DIS_AUTO,
+	});
+	const { markHelpRows } = makeHelpBody(body, msg, stateKey);
+	g_helpSelectHook = markHelpRows;
+	g_helpPane.rendered = true;
+
+	if (previewH > 0) {
+		// 静止プレビューは停止処理を設定しないため、他のプレビューの停止処理を保持しないよう初期化しておく
+		g_helpPreviewStop = () => true;
+		if (makeHelpPreviewArea(root, stateKey, h - previewH, previewH, { x: 0, w })) {
+			g_helpPane.stop = g_helpPreviewStop;
+		} else {
+			// プレビューが描画されなかった場合は、本文に領域を明け渡す
+			body.style.height = wUnit(h);
+		}
+	}
+};
+
+/**
+ * 埋め込み表示の詳細ヘルプを画面から外す (設定は保持し、オーバーレイを閉じたときに復元する)
+ * - 親要素が既に外れていても、自分のプレビューは確実に止める
+ * - オーバーレイ表示中 (外している間) は何もしない。オーバーレイ側のプレビューを止めないため
+ */
+const removeHelpPane = () => {
+	if (g_helpPane === null || !g_helpPane.rendered) return;
+	g_helpPane.stop();
+	g_helpPane.stop = () => true;
+	g_helpPane.rendered = false;
+	g_helpSelectHook = _val => true;
+
+	const root = document.getElementById(`helpPane`);
+	if (root !== null) {
+		deleteChildspriteAll(`helpPane`);
+		root.remove();
+	}
+};
+
+/**
+ * 埋め込み表示の詳細ヘルプを閉じる
+ */
+const closeHelpPane = () => {
+	removeHelpPane();
+	g_helpPane = null;
+};
+
+/**
+ * 設定が変更されたときに、埋め込み表示の詳細ヘルプを作り直す
+ * - 表示中の設定 (またはそのType) が変更された場合のみ作り直す。_key を省略した場合は常に作り直す
+ * - プレビュー自身による変更 (g_helpPaneLock) や、オーバーレイ表示中 (外している間) は何もしない
+ * @param {string} _key 変更された設定のキー (g_stateObj のキー)
+ */
+const refreshHelpPane = _key => {
+	if (g_helpPane === null || !g_helpPane.rendered || g_helpPaneLock) return;
+	if (!g_helpPane.parent.isConnected) {
+		// 親要素が外れている場合は、外れた要素へ描画しないよう破棄する (プレビューも停止)
+		closeHelpPane();
+		return;
+	}
+	const { stateKey } = g_helpPane;
+	const subKey = g_helpPreviewDefs[stateKey]?.sub || `${stateKey}Type`;
+	if (_key !== undefined && ![stateKey, subKey].includes(_key)) return;
+
+	removeHelpPane();
+	renderHelpPane();
 };
 
 /** 詳細ヘルプを開く直前のページ名 */
@@ -2475,14 +2634,18 @@ const g_displayHelpColors = {
  * @param {object} [_area] 配置領域 (省略時は画面幅から左右30pxを除いた領域)
  * @param {number} [_area.x=30] 配置X座標
  * @param {number} [_area.w=g_sWidth-60] 領域の幅
+ * @returns {boolean} プレビューを描画したかどうか (領域が小さすぎる場合などは false)
  */
 const makeDisplayHelpPreview = (_parent, _key, _top, _height, { x: areaX = 30, w: areaW = g_sWidth - 60 } = {}) => {
-	// ラベルが重ならずに描画できる最小幅 (速度グラフは左右の余白+凡例、それ以外は選択肢ごとのパネル)
+	// ラベルが重ならずに描画できる最小の幅・高さ (速度グラフは左右の余白+凡例、それ以外は選択肢ごとのパネル)
+	// 高さは、d_background のミニ画面の太陽の半径が負になる (IndexSizeError) 72pxを下回らないようにするための下限も兼ねる
 	const optionNum = g_displayHelpDefs[_key].options?.length ?? 1;
 	const minW = _key === `d_velocity` ? 300 : 130 * optionNum + 12 * (optionNum - 1);
-	if (areaW < minW) {
-		console.warn(`makeDisplayHelpPreview: 領域の幅(${areaW}px)が狭すぎます (${_key}: ${minW}px 以上が必要です)`);
-		return;
+	// 速度グラフの凡例は4件 (最後の Soft は Y=118 付近) あるため、その下端 (約126px) まで必要
+	const minH = _key === `d_velocity` ? 126 : 96;
+	if (areaW < minW || _height < minH) {
+		console.warn(`makeDisplayHelpPreview: 領域(${areaW}x${_height}px)が小さすぎます (${_key}: ${minW}x${minH}px 以上が必要です)`);
+		return false;
 	}
 	const bright = g_headerObj.baseBrightFlg;
 	const area = createEmptySprite(_parent, `helpPreview`, {
@@ -2550,6 +2713,7 @@ const makeDisplayHelpPreview = (_parent, _key, _top, _height, { x: areaX = 30, w
 	} else {
 		drawDisplayHelpPanels(ctx, _key, w, _height, { fg, grid, bright });
 	}
+	return true;
 };
 
 /**
@@ -2791,12 +2955,13 @@ let g_helpPreviewColumn = _dir => true;
  * @param {object} [_area] 配置領域 (省略時は画面幅から左右30pxを除いた領域)
  * @param {number} [_area.x=30] 配置X座標
  * @param {number} [_area.w=g_sWidth-60] 領域の幅
+ * @returns {boolean} プレビューを描画したかどうか (領域が小さすぎる場合などは false)
  */
 const makeHelpPreview = (_parent, _key, _top, _height, { x: areaX = 30, w: areaW = g_sWidth - 60 } = {}) => {
 	const def = g_helpPreviewDefs[_key];
 	const optList = g_settings[`${_key}s`];
 	if (def === undefined || optList === undefined || document.getElementById(`mainSprite`) !== null) {
-		return;
+		return false;
 	}
 	const playH = g_headerObj.playingHeight || g_sHeight;
 	const subList = def.sub !== undefined ? g_settings[`${def.sub}s`] : undefined;
@@ -2808,7 +2973,14 @@ const makeHelpPreview = (_parent, _key, _top, _height, { x: areaX = 30, w: areaW
 	if (areaW <= chipW + 15) {
 		// ボタン列を除いた領域が無いと、縮小率が0以下になり描画できない
 		console.warn(`makeHelpPreview: 領域の幅(${areaW}px)が狭すぎます (${_key}: ${chipW + 15}px を超える必要があります)`);
-		return;
+		return false;
+	}
+	// 選択肢ボタン列と、速度の加減速ボタン (Speed - の下端: 82px) が領域内に収まらない場合は描画しない
+	const chipCnt = btnUse ? Math.max(optList.length, subUse ? subList.length : 0) : 0;
+	const minH = Math.max(def.speedBtn === true ? 82 : 0, chipCnt * g_limitObj.helpPreviewMinChipH);
+	if (_height < minH) {
+		console.warn(`makeHelpPreview: 領域の高さ(${_height}px)が低すぎます (${_key}: ${minH}px 以上が必要です)`);
+		return false;
 	}
 
 	// レーン定義: Scrollのみ現在選択中のキー・パターンの定義を使用 (他は4レーン固定)
@@ -3721,9 +3893,15 @@ const makeHelpPreview = (_parent, _key, _top, _height, { x: areaX = 30, w: areaW
 				return;
 			}
 			autoCnt = -g_limitObj.helpPreviewAutoFrames;
-			setSetting(g_settings.speedTerms[1] * _dir, `speed`, {
-				func: () => calculateTotalSpeed(), unitName, roundNum: 5,
-			});
+			// プレビュー自身による変更のため、埋め込み表示の再作成は行わない
+			g_helpPaneLock = true;
+			try {
+				setSetting(g_settings.speedTerms[1] * _dir, `speed`, {
+					func: () => calculateTotalSpeed(), unitName, roundNum: 5,
+				});
+			} finally {
+				g_helpPaneLock = false;
+			}
 			document.getElementById(`lblPvSpeed`).textContent = getSpeedName();
 			applyOption(g_stateObj.speed);
 			markChips();
@@ -3758,6 +3936,7 @@ const makeHelpPreview = (_parent, _key, _top, _height, { x: areaX = 30, w: areaW
 	applyOption(optList.includes(current) ? current : optList[0]);
 	markChips();
 	timerId = g_timerHandler.setTimeout(tick, 1000 / g_fps);
+	return true;
 };
 
 /**
@@ -3897,10 +4076,11 @@ const makeRingPreviewCore = (_sprite, _playW, _playH, {
  * @param {object} [_area] 配置領域 (省略時は画面幅から左右30pxを除いた領域)
  * @param {number} [_area.x=30] 配置X座標
  * @param {number} [_area.w=g_sWidth-60] 領域の幅
+ * @returns {boolean} プレビューを描画したかどうか (領域が小さすぎる場合などは false)
  */
 const makeRingHelpPreview = (_parent, _key, _top, _height, { x: areaX = 30, w: areaW = g_sWidth - 60 } = {}) => {
 	if (document.getElementById(`pvRingFrame`) !== null) {
-		return;
+		return false;
 	}
 	const isSpeed = _key === `ringSpeed`;
 	const optList = g_settings[`${_key}s`];
@@ -3915,7 +4095,13 @@ const makeRingHelpPreview = (_parent, _key, _top, _height, { x: areaX = 30, w: a
 	const chipW = 100;
 	if (areaW <= chipW + 15) {
 		console.warn(`makeRingHelpPreview: 領域の幅(${areaW}px)が狭すぎます (${_key}: ${chipW + 15}px を超える必要があります)`);
-		return;
+		return false;
+	}
+	// 選択肢ボタン列と、その下の情報ラベル (高さ32px) が領域内に収まらない場合は描画しない
+	const chipH = Math.min(20, Math.floor(_height / (chipList.length + 2)));
+	if (chipH < g_limitObj.helpPreviewMinChipH || chipList.length * chipH + 4 + 32 > _height) {
+		console.warn(`makeRingHelpPreview: 領域の高さ(${_height}px)が低すぎます (${_key})`);
+		return false;
 	}
 	const rate = Math.min(g_limitObj.helpPreviewMaxRate, _height / playH, (areaW - chipW - 15) / playW);
 	const viewW = Math.round(playW * rate);
@@ -3959,7 +4145,6 @@ const makeRingHelpPreview = (_parent, _key, _top, _height, { x: areaX = 30, w: a
 	// ---------------------------------------------------
 	// 選択肢ボタン
 	const colMain = createEmptySprite(area, `pvColMain`, { x: baseX + viewW + 15, y: 0, w: chipW, h: _height });
-	const chipH = Math.min(20, Math.floor(_height / (chipList.length + 2)));
 	const getChipName = opt => isSpeed ? `${opt} ${g_lblNameObj.multi}` : getStgDetailName(opt);
 	const chips = chipList.map((opt, i) =>
 		createCss2Button(`pvRingChip${i}`, getChipName(opt), () => selectOption(opt), {
@@ -4050,6 +4235,7 @@ const makeRingHelpPreview = (_parent, _key, _top, _height, { x: areaX = 30, w: a
 	applyOption(selected);
 	markChips();
 	timerId = g_timerHandler.setTimeout(tick, 1000 / g_fps);
+	return true;
 };
 
 /**
@@ -4104,6 +4290,7 @@ const setSetting = (_scrollNum, _settingName, { func = () => true, unitName = ``
 	if (document.getElementById(`settingSumSprite`) !== null) {
 		updateSettingSummary();
 	}
+	refreshHelpPane(_settingName);
 };
 
 /**
@@ -4146,6 +4333,7 @@ const setReverse = _btn => {
 		g_stateObj.reverse = g_settings.reverses[g_settings.reverseNum];
 		setReverseView(_btn);
 		updateSettingSummary();
+		refreshHelpPane(`reverse`);
 	}
 };
 
@@ -4305,6 +4493,7 @@ const setExcessive = (_btn, _val) => {
 	updateSettingSummary();
 	_btn.classList.replace(g_cssObj[`button_Rev${g_settings.excessives[curExcessive]}`],
 		g_cssObj[`button_Rev${g_settings.excessives[g_settings.excessiveNum]}`]);
+	refreshHelpPane(`excessive`);
 };
 
 /**
@@ -5145,6 +5334,10 @@ const createSettingsDisplayWindow = _sprite => {
 			 * @param {boolean} _filterFlg 
 			 */
 			const switchDisplay = (_scrollNum = 1, _filterFlg = true) => {
+				// 連動して変更される設定も検出するため、変更前の Display設定の状態を保持
+				const displayKeys = Object.keys(g_stateObj).filter(key => key.startsWith(`d_`));
+				const prevStates = displayKeys.map(key => g_stateObj[key]);
+
 				const prevDisp = g_settings.displayNum[_name];
 				const [prevBarColor, prevBgColor] = [cssBarList[prevDisp], cssBgList[prevDisp]];
 
@@ -5160,6 +5353,13 @@ const createSettingsDisplayWindow = _sprite => {
 				withShortCutDesc();
 				interlockingButton(g_headerObj, _name, nextBarColor, prevBarColor, true);
 				updateSettingSummary();
+
+				// 値が変更された設定 (連動して変更されたものを含む) のみ、詳細ヘルプの埋め込み表示に通知
+				displayKeys.forEach((key, i) => {
+					if (g_stateObj[key] !== prevStates[i]) {
+						refreshHelpPane(key);
+					}
+				});
 			};
 
 			// Displayボタン初期化
@@ -5507,6 +5707,7 @@ const exSettingInit = () => {
 			g_stateObj.d_arroweffect = boolToSwitch(g_stateObj.effect !== C_FLG_OFF || g_headerObj.arrowEffectSetFlg);
 			g_headerObj.arrowEffectUse = g_stateObj.effect === C_FLG_OFF && g_headerObj.arrowEffectUseOrg;
 			g_headerObj.arrowEffectSet = g_stateObj.d_arroweffect;
+			refreshHelpPane(`d_arroweffect`);
 		},
 	});
 	createGeneralSettingEx(spriteList, `camoufrage`, { defaultList: [] });
