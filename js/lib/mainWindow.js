@@ -3569,6 +3569,19 @@ const getJudgeDifFrame = (_attr, _eventTime) => {
 };
 
 /**
+ * 手動入力時点の判定ズレを取得
+ * - 旧実装は入力時点で最後に処理済みのフレームの整数cntを判定に使っていたため、
+ *   連続時刻の入力でも同じ判定境界になるよう0.5フレーム遅らせて扱う
+ * @param {object} _attr 矢印・フリーズアローの属性情報
+ * @param {number} [_eventTime] 入力イベントの発生時刻 (performance.now基準)
+ * @returns {number}
+ */
+const getInputJudgeDifFrame = (_attr, _eventTime) =>
+	_attr?.targetFrame === undefined
+		? getJudgeDifFrame(_attr, _eventTime)
+		: getJudgeDifFrame(_attr, _eventTime) + C_JUDG_INPUT_OFFSET;
+
+/**
  * 前のフリーズアローから次のノーツへ判定を移せるか
  * - 次のノーツがキター(O.K.)の範囲内で、前のフリーズアローがその範囲外のとき
  * - 前のフリーズアローより手前の矢印が来た場合は、判定対象を移さない
@@ -3661,7 +3674,7 @@ const judgeExpiredFrzAtInput = (_j, _eventTime) => {
 		document.getElementById(expiredName) === null) {
 		return false;
 	}
-	const difFrame = getJudgeDifFrame(expiredFrz, _eventTime);
+	const difFrame = getInputJudgeDifFrame(expiredFrz, _eventTime);
 	if (difFrame >= -(g_judgObj.frzJ[g_judgPosObj.iknai] + C_JUDG_RANGE_OFFSET)) {
 		return false;
 	}
@@ -3686,7 +3699,7 @@ const advanceArrowTargetAtInput = (_j, _eventTime) => {
 	if (nextArrow === undefined) {
 		return false;
 	}
-	const nextDifFrame = getJudgeDifFrame(nextArrow, _eventTime);
+	const nextDifFrame = getInputJudgeDifFrame(nextArrow, _eventTime);
 	if (nextDifFrame > g_judgObj.arrowJ[g_judgPosObj.shakin] + C_JUDG_RANGE_OFFSET) {
 		return false;
 	}
@@ -3696,7 +3709,7 @@ const advanceArrowTargetAtInput = (_j, _eventTime) => {
 	if (prevArrow === undefined || document.getElementById(prevArrowName) === null) {
 		return false;
 	}
-	const prevDifFrame = getJudgeDifFrame(prevArrow, _eventTime);
+	const prevDifFrame = getInputJudgeDifFrame(prevArrow, _eventTime);
 	if (prevDifFrame >= -(g_judgObj.arrowJ[g_judgPosObj.ii] + C_JUDG_RANGE_OFFSET) ||
 		prevDifFrame < -(g_judgObj.arrowJ[g_judgPosObj.uwan] + C_JUDG_RANGE_OFFSET)) {
 		return false;
@@ -3723,7 +3736,7 @@ const advanceFrzTargetAtInput = (_j, _eventTime) => {
 	if (nextFrz === undefined) {
 		return false;
 	}
-	const nextDifFrame = getJudgeDifFrame(nextFrz, _eventTime);
+	const nextDifFrame = getInputJudgeDifFrame(nextFrz, _eventTime);
 
 	const prevFrzName = `frz${_j}_${currentNo}`;
 	const prevFrz = g_attrObj[prevFrzName];
@@ -3744,7 +3757,7 @@ const advanceFrzTargetAtInput = (_j, _eventTime) => {
 	if (!prevFrz.isMoving) {
 		return false;
 	}
-	const prevDifFrame = getJudgeDifFrame(prevFrz, _eventTime);
+	const prevDifFrame = getInputJudgeDifFrame(prevFrz, _eventTime);
 	if (!canAdvanceFrzTarget(prevDifFrame, nextDifFrame)) {
 		return false;
 	}
@@ -3776,8 +3789,8 @@ const advanceFrzForArrowAtInput = (_j, _eventTime) => {
 	if (currentArrow === undefined || document.getElementById(prevFrzName) === null) {
 		return false;
 	}
-	const nextDifFrame = getJudgeDifFrame(currentArrow, _eventTime);
-	const prevDifFrame = getJudgeDifFrame(prevFrz, _eventTime);
+	const nextDifFrame = getInputJudgeDifFrame(currentArrow, _eventTime);
+	const prevDifFrame = getInputJudgeDifFrame(prevFrz, _eventTime);
 
 	// 判定済み(失敗)のフリーズアローは、次の矢印が後方かつ入力受付範囲内なら削除して対象を移す
 	if (prevFrz.judgEndFlg) {
@@ -3821,7 +3834,7 @@ const judgeArrow = (_j, _eventTime) => {
 		if (expiredArrow === undefined || document.getElementById(expiredName) === null) {
 			break;
 		}
-		const difFrame = getJudgeDifFrame(expiredArrow, _eventTime);
+		const difFrame = getInputJudgeDifFrame(expiredArrow, _eventTime);
 		if (difFrame >= -(g_judgObj.arrowJ[g_judgPosObj.shobon] + C_JUDG_RANGE_OFFSET)) {
 			break;
 		}
@@ -3932,9 +3945,9 @@ const judgeArrow = (_j, _eventTime) => {
 	};
 
 	let judgeFlg = false;
-	const difFrame = (existJudgArrow ? getJudgeDifFrame(currentArrow, _eventTime) : Infinity);
+	const difFrame = (existJudgArrow ? getInputJudgeDifFrame(currentArrow, _eventTime) : Infinity);
 	const frzDifFrame = (existJudgFrz
-		? (currentFrz.isMoving ? getJudgeDifFrame(currentFrz, _eventTime) : toBaseFrame(currentFrz.cnt))
+		? (currentFrz.isMoving ? getInputJudgeDifFrame(currentFrz, _eventTime) : toBaseFrame(currentFrz.cnt))
 		: Infinity);
 	if (difFrame < frzDifFrame) {
 		judgeFlg = judgeTargetArrow(difFrame);
