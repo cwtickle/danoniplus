@@ -2080,6 +2080,56 @@ const createOptionWindow = _sprite => {
 };
 
 /**
+ * 設定の定義 (createGeneralSetting で作成した設定を、設定名をキーにして登録)
+ * - スキンなどが、設定画面のボタンを介さずに、値の変更・取得を行うために使用する
+ * - 値の変更・取得は、stepSetting / getSettingText / isSettingDisabled を使用すること
+ * @type {Object.<string, { name: string, page: string, linkId: string, unitName: string, skipTerms: number[], change: Function }>}
+ */
+const g_settingDefs = {};
+
+/**
+ * 設定画面に、その設定が作成されているか (画面を切り替えた後は false)
+ * @param {string} _settingName 設定名 (speed, motion など)
+ * @returns {boolean}
+ */
+const hasSettingDef = _settingName =>
+	g_settingDefs[_settingName] !== undefined && document.getElementById(g_settingDefs[_settingName].linkId) !== null;
+
+/**
+ * 設定が使えない状態かどうか (xxxUse: false、リングのみの譜面など。ボタンの無効表示と同じ状態)
+ * @param {string} _settingName 設定名
+ * @returns {boolean}
+ */
+const isSettingDisabled = _settingName =>
+	document.getElementById(g_settingDefs[_settingName]?.linkId)?.getAttribute(`aria-disabled`) === `true`;
+
+/**
+ * 設定の値を前後に動かす (設定画面のボタンと同じ処理で、無効な設定は動かさない)
+ * @param {string} _settingName 設定名 (speed, motion など)
+ * @param {number} _dir 1: 次へ、-1: 前へ
+ * @param {object} [object]
+ * @param {number} [object.level=1] 動かす幅。設定ボタンのスキップ間隔 (skipTerms) の番号。0: 外側ボタン、1: 設定ボタン本体 (既定)・内側ボタン、2: 最内側ボタン
+ * @returns {boolean} 値を動かしたか (設定がない・無効な場合は false)
+ */
+const stepSetting = (_settingName, _dir, { level = 1 } = {}) => {
+	if (!hasSettingDef(_settingName) || isSettingDisabled(_settingName)) {
+		return false;
+	}
+	g_settingDefs[_settingName].change(Math.sign(_dir) || 1, level);
+	return true;
+};
+
+/**
+ * 設定の現在値の表示名 (設定ボタンの表示から、保存済みの印を除いたもの)
+ * @param {string} _settingName 設定名
+ * @returns {string} 設定がない場合は空文字
+ */
+const getSettingText = _settingName => {
+	const def = g_settingDefs[_settingName];
+	return def === undefined ? `` : `${getStgDetailName(g_stateObj[_settingName])}${def.unitName}`;
+};
+
+/**
  * 汎用設定
  * @param {HTMLDivElement} _obj 
  * @param {string} _settingName 
@@ -2157,6 +2207,14 @@ const createGeneralSetting = (_obj, _settingName, { unitName = ``,
 
 	// ショートカットキー表示
 	createScText(_obj, settingUpper, { displayName: displayName, dfLabel: scLabel });
+
+	// 設定の定義を登録 (スキンなどが、ボタンを介さずに値の変更・取得を行うため)
+	g_settingDefs[_settingName] = {
+		name: _settingName, page: displayName, linkId, unitName, skipTerms,
+		// 値を前後に動かす処理 (各ボタンと同じ処理)
+		change: (_dir, _level) => setSetting(skipTerms[_level] * _dir, _settingName,
+			{ func: () => (_dir > 0 ? addRFunc : addLFunc)(), unitName, roundNum }),
+	};
 
 	// 設定自体が使えない場合。有効な項目は何もしない (ボタンは createCss2Button による初期待機の状態をそのまま使う)
 	if (disabledFlg) {
@@ -2248,6 +2306,41 @@ const parseHelpLines = _msg => _msg.split(/\r?\n/).map(line => {
 });
 
 /**
+ * 詳細ヘルプの説明文と照合するための、設定の現在値・選択肢の名前を取得する
+ * - 説明文の [名前] は、値そのもの、または表示名 (getStgDetailName) のどちらでも指定できる
+ * - Typeがある設定は、Typeの値・選択肢も含める
+ * @param {string} _stateKey g_stateObj のキー
+ * @returns {{ sub: string, subList: string[], currentVals: string[], currentNames: string[], optNames: Map }}
+ */
+const getHelpValueNames = _stateKey => {
+	const sub = g_helpPreviewDefs[_stateKey]?.sub || (_stateKey + `Type`);
+	const subList = sub !== undefined ? (g_settings[`${sub}s`] ?? []) : [];
+	const currentVals = [g_stateObj[_stateKey], ...(subList.length > 0 ? [g_stateObj[sub]] : [])];
+	const currentNames = currentVals.flatMap(val => [val, getStgDetailName(val)]);
+	const optNames = new Map([...(g_settings[`${_stateKey}s`] ?? []), ...subList]
+		.map(val => [val, [val, getStgDetailName(val)]]));
+	return { sub, subList, currentVals, currentNames, optNames };
+};
+
+/**
+ * 詳細ヘルプのうち、概要と現在値の説明だけを取得する (詳細ヘルプを開かずに、1行説明などを表示するため)
+ * @param {string} _msgKey g_msgObj のキー (詳細ヘルプの設定キー)
+ * @param {string} [_stateKey=_msgKey] g_stateObj のキー
+ * @returns {{ summary: string[], current: { name: string, desc: string }[] }}
+ *   summary: 概要 (選択肢ごとの説明を除いた行)、current: 現在値の説明 (Typeがある設定は本体・Typeの順)
+ */
+const getHelpCurrentLine = (_msgKey, _stateKey = _msgKey) => {
+	const { sub, subList, currentNames } = getHelpValueNames(_stateKey);
+	const helpMsg = [g_msgObj[_msgKey], ...(subList.length > 0 ? [g_msgObj[sub]] : [])].filter(hasVal).join(`\n\n`);
+	const lines = parseHelpLines(helpMsg);
+	return {
+		summary: lines.filter(line => line.name === undefined && line.text !== ``).map(line => line.text),
+		current: lines.filter(line => line.name !== undefined &&
+			line.name.split(`/`).some(name => currentNames.includes(name.trim()))).map(line => ({ name: line.name, desc: line.desc })),
+	};
+};
+
+/**
  * 詳細ヘルプの本文 (説明文) を作成し、現在値の行を強調する
  * - 現在値は g_currentPage を参照して取得するため、オーバーレイ表示用に画面名を切り替える前に呼ぶこと
  * @param {HTMLDivElement} _body 本文の表示先 (スクロール可能な領域)
@@ -2257,12 +2350,7 @@ const parseHelpLines = _msg => _msg.split(/\r?\n/).map(line => {
  *   現在値、選択行の強調を更新する処理、選択肢ごとの説明行 ([名前] 説明) を隠す処理
  */
 const makeHelpBody = (_body, _msg, _stateKey) => {
-	const sub = g_helpPreviewDefs[_stateKey]?.sub || (_stateKey + `Type`);
-	const subList = sub !== undefined ? (g_settings[`${sub}s`] ?? []) : [];
-	const currentVals = [g_stateObj[_stateKey], ...(subList.length > 0 ? [g_stateObj[sub]] : [])];
-	const currentNames = currentVals.flatMap(val => [val, getStgDetailName(val)]);
-	const optNames = new Map([...(g_settings[`${_stateKey}s`] ?? []), ...subList]
-		.map(val => [val, [val, getStgDetailName(val)]]));
+	const { sub, subList, currentVals, currentNames, optNames } = getHelpValueNames(_stateKey);
 
 	// Typeがある設定は、本体の説明文の後にTypeの説明文を続ける
 	const helpMsg = [_msg, ...(subList.length > 0 ? [g_msgObj[sub]] : [])].filter(hasVal).join(`\n\n`);
