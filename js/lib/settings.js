@@ -2040,6 +2040,7 @@ const createOptionWindow = _sprite => {
 		lnkFadein.textContent = `${g_stateObj.fadein}${g_lblNameObj.percent}`;
 		updateSettingSummary();
 		drawMinimap(g_stateObj.scoreId, { _fadeinFlg: true });
+		refreshHelpPane(`fadein`);
 	};
 
 	multiAppend(spriteList.fadein,
@@ -2059,6 +2060,7 @@ const createOptionWindow = _sprite => {
 		g_stateObj.fadein = inputSlider(fadeinSlider, lnkFadein, `fadein`);
 		updateSettingSummary();
 		drawMinimap(g_stateObj.scoreId, { _fadeinFlg: true });
+		refreshHelpPane(`fadein`);
 	}, false);
 
 	// ---------------------------------------------------
@@ -4491,6 +4493,7 @@ const setExcessive = (_btn, _val) => {
 	updateSettingSummary();
 	_btn.classList.replace(g_cssObj[`button_Rev${g_settings.excessives[curExcessive]}`],
 		g_cssObj[`button_Rev${g_settings.excessives[g_settings.excessiveNum]}`]);
+	refreshHelpPane(`excessive`);
 };
 
 /**
@@ -5704,6 +5707,7 @@ const exSettingInit = () => {
 			g_stateObj.d_arroweffect = boolToSwitch(g_stateObj.effect !== C_FLG_OFF || g_headerObj.arrowEffectSetFlg);
 			g_headerObj.arrowEffectUse = g_stateObj.effect === C_FLG_OFF && g_headerObj.arrowEffectUseOrg;
 			g_headerObj.arrowEffectSet = g_stateObj.d_arroweffect;
+			refreshHelpPane(`d_arroweffect`);
 		},
 	});
 	createGeneralSettingEx(spriteList, `camoufrage`, { defaultList: [] });
