@@ -2384,8 +2384,10 @@ const openHelpOverlay = (_title, _msg, _stateKey) => {
 	g_currentPage = `helpOverlay`;
 
 	// 上下キー: プレビューの選択肢移動、または本文のスクロール
+	// (プレビューが描画できなかった場合は、本文のスクロールに切り替える)
+	let previewDrawn = previewH > 0;
 	const moveHelp = _dir => {
-		if (previewH > 0) {
+		if (previewDrawn) {
 			g_helpPreviewMove(_dir);
 		} else {
 			body.scrollTop += _dir * 32;
@@ -2415,8 +2417,10 @@ const openHelpOverlay = (_title, _msg, _stateKey) => {
 		}, g_cssObj.button_Mini),
 	);
 	createScText(btnHelpClose, `HelpClose`, { displayName: `helpOverlay`, targetLabel: `btnHelpClose`, x: -5 });
-	if (previewH > 0) {
-		makeHelpPreviewArea(overlay, _stateKey, g_sHeight - 30 - previewH, previewH);
+	if (previewH > 0 && !makeHelpPreviewArea(overlay, _stateKey, g_sHeight - 30 - previewH, previewH)) {
+		// プレビューが描画されなかった場合は、確保していた領域を本文に明け渡す
+		previewDrawn = false;
+		body.style.height = wUnit(g_sHeight - 90);
 	}
 	// ユーザカスタムイベント(ヘルプ表示)
 	safeExecuteCustomHooks(`g_customJsObj.helpOverlay`, g_customJsObj.helpOverlay);
@@ -2635,7 +2639,8 @@ const makeDisplayHelpPreview = (_parent, _key, _top, _height, { x: areaX = 30, w
 	// 高さは、d_background のミニ画面の太陽の半径が負になる (IndexSizeError) 72pxを下回らないようにするための下限も兼ねる
 	const optionNum = g_displayHelpDefs[_key].options?.length ?? 1;
 	const minW = _key === `d_velocity` ? 300 : 130 * optionNum + 12 * (optionNum - 1);
-	const minH = _key === `d_velocity` ? 100 : 96;
+	// 速度グラフの凡例は4件 (最後の Soft は Y=118 付近) あるため、その下端 (約126px) まで必要
+	const minH = _key === `d_velocity` ? 126 : 96;
 	if (areaW < minW || _height < minH) {
 		console.warn(`makeDisplayHelpPreview: 領域(${areaW}x${_height}px)が小さすぎます (${_key}: ${minW}x${minH}px 以上が必要です)`);
 		return false;
