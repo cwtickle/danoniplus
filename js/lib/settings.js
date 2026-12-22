@@ -2253,7 +2253,8 @@ const parseHelpLines = _msg => _msg.split(/\r?\n/).map(line => {
  * @param {HTMLDivElement} _body 本文の表示先 (スクロール可能な領域)
  * @param {string} _msg g_msgObj の文字列
  * @param {string} _stateKey g_stateObj のキー
- * @returns {{ currentVals: string[], markHelpRows: Function }} 現在値、選択行の強調を更新する処理
+ * @returns {{ currentVals: string[], markHelpRows: Function, hideOptionRows: Function }}
+ *   現在値、選択行の強調を更新する処理、選択肢ごとの説明行 ([名前] 説明) を隠す処理
  */
 const makeHelpBody = (_body, _msg, _stateKey) => {
 	const sub = g_helpPreviewDefs[_stateKey]?.sub || (_stateKey + `Type`);
@@ -2316,7 +2317,10 @@ const makeHelpBody = (_body, _msg, _stateKey) => {
 	};
 	markHelpRows(currentVals);
 
-	return { currentVals, markHelpRows };
+	// 選択肢ごとの説明行を隠す (概要の行だけを残す)
+	const hideOptionRows = () => rowElms.forEach(({ row }) => row.style.display = `none`);
+
+	return { currentVals, markHelpRows, hideOptionRows };
 };
 
 /**
@@ -2459,7 +2463,7 @@ const closeHelpOverlay = () => {
  * 埋め込み表示中の詳細ヘルプの設定 (オーバーレイを開く間は一時的に外し、閉じたときに復元する)
  * - rendered: 画面上に作成済みかどうか
  * - stop: 作成したプレビューの停止処理 (親要素が外れた後でも、自分のプレビューだけを止めるために保持)
- * @type {{ parent: HTMLElement, msg: string, stateKey: string, area: object, rendered: boolean, stop: Function }|null}
+ * @type {{ parent: HTMLElement, msg: string, stateKey: string, area: object, summary: boolean, rendered: boolean, stop: Function }|null}
  */
 let g_helpPane = null;
 
@@ -2471,6 +2475,8 @@ let g_helpPaneLock = false;
  * - 本文と、設定によってはプレビューを表示する。見出しや閉じるボタンは表示しない
  * - 表示済みの場合は、内容を差し替える
  * - 設定が変更されたときは、自動的に内容を作り直す (refreshHelpPane)
+ * - プレビューを描画できた場合は、選択肢ごとの説明 ([名前] 説明 の行) を省略し、概要とプレビューだけを表示する
+ *   (プレビューで選択肢の違いが分かるため。狭い領域での冗長さを避ける。summary: false で省略しない)
  * @param {HTMLElement} _parent 表示先の親要素
  * @param {string} _msg g_msgObj の文字列
  * @param {string} _stateKey g_stateObj のキー
@@ -2479,11 +2485,12 @@ let g_helpPaneLock = false;
  * @param {number} _area.y 配置Y座標
  * @param {number} _area.w 幅
  * @param {number} _area.h 高さ (プレビューがある設定は、この高さの helpPreviewRate 分をプレビューに使用)
+ * @param {boolean} [_area.summary=true] プレビューを描画できた場合に、選択肢ごとの説明を省略するか
  */
-const openHelpPane = (_parent, _msg, _stateKey, { x = 0, y = 0, w = g_sWidth, h = g_sHeight } = {}) => {
+const openHelpPane = (_parent, _msg, _stateKey, { x = 0, y = 0, w = g_sWidth, h = g_sHeight, summary = true } = {}) => {
 	closeHelpPane();
 	if (_parent === null || !hasVal(_msg)) return;
-	g_helpPane = { parent: _parent, msg: _msg, stateKey: _stateKey, area: { x, y, w, h }, rendered: false, stop: () => true };
+	g_helpPane = { parent: _parent, msg: _msg, stateKey: _stateKey, area: { x, y, w, h }, summary, rendered: false, stop: () => true };
 
 	// オーバーレイ表示中は、ID重複とプレビュー停止処理の競合を避けるため、作成を保留する
 	// (オーバーレイを閉じたときに、closeHelpOverlay が作成する)
@@ -2496,14 +2503,14 @@ const openHelpPane = (_parent, _msg, _stateKey, { x = 0, y = 0, w = g_sWidth, h 
  * 埋め込み表示の詳細ヘルプを作成する (g_helpPane の内容で作成)
  */
 const renderHelpPane = () => {
-	const { parent, msg, stateKey, area: { x, y, w, h } } = g_helpPane;
+	const { parent, msg, stateKey, area: { x, y, w, h }, summary } = g_helpPane;
 	const previewH = hasHelpPreview(stateKey) ? Math.round(h * g_limitObj.helpPreviewRate) : 0;
 
 	const root = createEmptySprite(parent, `helpPane`, { x, y, w, h });
 	const body = createEmptySprite(root, `helpPaneBody`, {
 		x: 0, y: 0, w, h: h - (previewH > 0 ? previewH + 10 : 0), overflowY: `auto`, pointerEvents: C_DIS_AUTO,
 	});
-	const { markHelpRows } = makeHelpBody(body, msg, stateKey);
+	const { markHelpRows, hideOptionRows } = makeHelpBody(body, msg, stateKey);
 	g_helpSelectHook = markHelpRows;
 	g_helpPane.rendered = true;
 
@@ -2512,6 +2519,9 @@ const renderHelpPane = () => {
 		g_helpPreviewStop = () => true;
 		if (makeHelpPreviewArea(root, stateKey, h - previewH, previewH, { x: 0, w })) {
 			g_helpPane.stop = g_helpPreviewStop;
+			if (summary) {
+				hideOptionRows();
+			}
 		} else {
 			// プレビューが描画されなかった場合は、本文に領域を明け渡す
 			body.style.height = wUnit(h);
