@@ -246,6 +246,7 @@ function buildPlan(changes, base, tag) {
             asset: group.asset,
             files: group.files.map((p) => ({ name: path.posix.basename(p), source: p })),
             previousFiles: group.previousFiles,
+            membershipChanged: group.membershipChanged,
         });
     }
     return { singles, zips, ignored };
@@ -294,6 +295,18 @@ function compareWithPreviousZip(zip, base) {
     }
     const expected = new Set(prevNames);
     const actual = new Set(zip.files.map((f) => f.name));
+
+    // release-zip-groups.json で構成自体を変更した場合は、その増減分だけ差分を許容する
+    // (過去zipが変更前の定義と一致していることは引き続き確認する)
+    if (zip.membershipChanged) {
+        const prevDefined = new Set(zip.previousFiles.map((f) => path.posix.basename(f)));
+        const prevMismatch = [...expected].filter((n) => !prevDefined.has(n))
+            .concat([...prevDefined].filter((n) => !expected.has(n)));
+        if (!prevMismatch.length) {
+            console.log(`::notice::${zip.asset}: 構成変更を検知しました。過去(${prevTag})の zip との差分は定義の増減分として許容します`);
+            return;
+        }
+    }
 
     const missing = [...expected].filter((n) => !actual.has(n));
     const extra = [...actual].filter((n) => !expected.has(n));
