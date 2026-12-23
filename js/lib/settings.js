@@ -1611,7 +1611,7 @@ const setDifficulty = (_chartChangeFlg) => {
 	applyRingOnlyDisabled(`option`);
 
 	// 譜面切り替えで直接書き換えた設定 (autoPlay / gauge / excessive 等) も部品へ反映する
-	[`speed`, `scroll`, `reverse`, `gauge`, `autoPlay`, `excessive`].forEach(key => notifySettingChange(key));
+	g_settings.difficultyNotifyKeys.forEach(key => notifySettingChange(key));
 
 	// 設定サマリー表示の更新
 	updateSettingSummary();
