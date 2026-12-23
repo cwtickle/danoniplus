@@ -2425,8 +2425,20 @@ const makeHelpBody = (_body, _msg, _stateKey) => {
 	};
 	markHelpRows(currentVals);
 
-	// 選択肢ごとの説明行を隠す (概要の行だけを残す)
-	const hideOptionRows = () => rowElms.forEach(({ row }) => row.style.display = `none`);
+	// 選択肢に一致する説明行だけを隠す (角括弧付きの概要も残す)
+	const hideOptionRows = () => {
+		const names = new Set([...optNames.values()].flat().map(String));
+		// Display設定のON/OFFはg_settingsの拡張リストには含まれない
+		if (g_displayHelpDefs[_stateKey] !== undefined) {
+			[C_FLG_ON, C_FLG_OFF].forEach(val => {
+				names.add(val);
+				names.add(getStgDetailName(val));
+			});
+		}
+		rowElms.forEach(({ nameList, row }) => {
+			if (nameList.some(name => names.has(name))) row.style.display = `none`;
+		});
+	};
 
 	return { currentVals, markHelpRows, hideOptionRows };
 };
