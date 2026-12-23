@@ -18,6 +18,6 @@ if (process.env.EXCLUDED_FILE) fs.writeFileSync(process.env.EXCLUDED_FILE, [...e
 for (const r of rows) {
     if (r.kind === 'cycle') console.log(`#${r.pr} の Revert の参照が循環しているため、除外しません`);
     else if (r.kind === 'outside') console.log(`#${r.pr} が #${r.target} を取り消し、取り消し先は今回のリリース範囲にありません`);
-    else if (r.kind === 'excluded') console.log(`#${r.pr} が #${r.target} を取り消し、#${r.root} と #${r.pr} をリリースノートから除外`);
+    else if (r.kind === 'excluded') console.log(`#${r.pr} が #${r.target} を取り消し、${r.root === r.pr ? `#${r.pr}` : `#${r.root} と #${r.pr}`} をリリースノートから除外`);
     else console.log(`#${r.pr} が #${r.target} を取り消し、#${r.root} は有効に戻るため除外しない`);
 }

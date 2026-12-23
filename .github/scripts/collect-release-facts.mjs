@@ -1038,7 +1038,7 @@ if (revertedPrs.length) {
     lines.push('', '### Revert により除外した PR', ...revertRows.map((r) =>
         r.kind === 'cycle' ? `- #${r.pr} の Revert の参照が循環しているため、除外しません`
             : r.kind === 'outside' ? `- #${r.pr} が #${r.target} を取り消し、取り消し先は今回のリリース範囲にありません`
-                : `- #${r.pr} が #${r.target} を取り消し${r.kind === 'excluded' ? `、#${r.root} と #${r.pr} をリリースノートから除外` : `、#${r.root} は有効に戻るため除外しない`}`));
+                : `- #${r.pr} が #${r.target} を取り消し${r.kind === 'excluded' ? `、${r.root === r.pr ? `#${r.pr}` : `#${r.root} と #${r.pr}`} をリリースノートから除外` : `、#${r.root} は有効に戻るため除外しない`}`));
 }
 const mergedItems = items.filter((i) => i.mergeInto);
 if (mergedItems.length) {
