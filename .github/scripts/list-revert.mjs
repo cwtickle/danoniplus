@@ -5,5 +5,5 @@
 import fs from 'node:fs';
 import { revertOf } from './release-markdown.mjs';
 
-const target = revertOf(process.argv[2] ?? '', fs.readFileSync(0, 'utf8'));
+const target = revertOf(process.argv[2] ?? '', fs.readFileSync(0, 'utf8'), process.env.REPO);
 if (target !== null) console.log(target);
