@@ -2517,8 +2517,8 @@ const openHelpOverlay = (_title, _msg, _stateKey) => {
 	});
 	g_handler.addListener(body, `click`, evt => evt.stopPropagation());
 
-	const { markHelpRows } = makeHelpBody(body, _msg, _stateKey);
-	g_helpSelectHook = markHelpRows;
+	const { markHelpRows, markCurrentRows } = makeHelpBody(body, _msg, _stateKey);
+	g_helpSelectHook = (_vals, _focus) => { markHelpRows(_vals, _focus); markCurrentRows(); };
 
 	// 現在値の取得が済んだため、画面名を切り替える
 	g_helpPrevPage = g_currentPage;
@@ -2818,8 +2818,8 @@ const makeDisplayHelpPreview = (_parent, _key, _top, _height, { x: areaX = 30, w
 	// 高さは、d_background のミニ画面の太陽の半径が負になる (IndexSizeError) 72pxを下回らないようにするための下限も兼ねる
 	const optionNum = g_displayHelpDefs[_key].options?.length ?? 1;
 	const minW = _key === `d_velocity` ? 300 : 130 * optionNum + 12 * (optionNum - 1);
-	// 速度グラフの凡例は4件 (最後の Soft は Y=118 付近) あるため、その下端 (約126px) まで必要
-	const minH = _key === `d_velocity` ? 126 : 96;
+	// 速度グラフの凡例は4件あり、最後の Soft ボタンの下端 (130px) まで必要
+	const minH = _key === `d_velocity` ? 130 : 96;
 	if (areaW < minW || _height < minH) {
 		console.warn(`makeDisplayHelpPreview: 領域(${areaW}x${_height}px)が小さすぎます (${_key}: ${minW}x${minH}px 以上が必要です)`);
 		return false;
@@ -2929,6 +2929,19 @@ const makeDisplayHelpPreview = (_parent, _key, _top, _height, { x: areaX = 30, w
 			btns.forEach(btn => setButtonDisabled(btn, true));
 		}
 		markBtns();
+		// 上下キー: 選択肢を前後に動かす (設定が使えない場合は setSettingValue が false を返し、何もしない)
+		g_helpPreviewMove = _dir => {
+			const opt = options[nextPos(options.indexOf(g_stateObj[_key]), _dir, options.length)];
+			if (withHelpPaneLock(() => setSettingValue(_key, opt))) {
+				draw();
+				markBtns();
+			}
+		};
+		g_helpPreviewStop = () => {
+			g_helpPreviewStop = () => true;
+			g_helpPreviewMove = _dir => true;
+			g_helpPreviewColumn = _dir => true;
+		};
 	}
 	return true;
 };
@@ -5596,8 +5609,10 @@ const createSettingsDisplayWindow = _sprite => {
 				? g_lblNameObj[`d_${toCapitalize(_name)}`]
 				: getStgDetailName(lbls[g_settings.displayNum[_name]]);
 
+			// オーバーレイ表示中 (g_currentPage が helpOverlay) に変更されても、元の画面のショートカット表示を復元する
+			const displayPage = g_currentPage;
 			const withShortCutDesc = () => createScText(document.getElementById(linkId), `${toCapitalize(_name)}`,
-				{ displayName: g_currentPage, targetLabel: linkId, x: -5 });
+				{ displayName: displayPage, targetLabel: linkId, x: -5 });
 
 			/**
 			 * Displayを、選択肢リスト (OFF, ON, 拡張設定...) の指定した番号にする
@@ -5645,7 +5660,7 @@ const createSettingsDisplayWindow = _sprite => {
 			g_settingDefs[`d_${_name.toLowerCase()}`] = {
 				name: `d_${_name.toLowerCase()}`, page: g_currentPage, linkId, unitName: ``, skipTerms: fillArray(3, 1),
 				// 非表示 (リングのみの譜面などで無効にしている場合) は使えない
-				isAvailable: () => document.getElementById(linkId)?.style.display !== C_DIS_NONE,
+				isAvailable: () => g_headerObj[`${_name}Use`] && document.getElementById(linkId)?.style.display !== C_DIS_NONE,
 				list: () => list,
 				change: (_dir, _level) => switchDisplay(_dir, _level !== 0),
 				set: _num => {
