@@ -2366,11 +2366,11 @@ const getHelpCurrentLine = (_msgKey, _stateKey = _msgKey) => {
  * @param {HTMLDivElement} _body 本文の表示先 (スクロール可能な領域)
  * @param {string} _msg g_msgObj の文字列
  * @param {string} _stateKey g_stateObj のキー
- * @returns {{ currentVals: string[], markHelpRows: Function, hideOptionRows: Function }}
- *   現在値、選択行の強調を更新する処理、選択肢ごとの説明行 ([名前] 説明) を隠す処理
+ * @returns {{ markHelpRows: Function, markCurrentRows: Function, hideOptionRows: Function }}
+ *   選択行・現在値の強調を更新する処理、選択肢ごとの説明行 ([名前] 説明) を隠す処理
  */
 const makeHelpBody = (_body, _msg, _stateKey) => {
-	const { sub, subList, currentVals, currentNames, optNames } = getHelpValueNames(_stateKey);
+	const { sub, subList, currentVals, optNames } = getHelpValueNames(_stateKey);
 
 	// Typeがある設定は、本体の説明文の後にTypeの説明文を続ける
 	const helpMsg = [_msg, ...(subList.length > 0 ? [g_msgObj[sub]] : [])].filter(hasVal).join(`\n\n`);
@@ -2389,7 +2389,6 @@ const makeHelpBody = (_body, _msg, _stateKey) => {
 			if (line.text === ``) row.style.height = `0.8em`;
 		} else {
 			const nameList = line.name.split(`/`).map(name => name.trim());
-			const isCurrent = nameList.some(name => currentNames.includes(name));
 			const nameElm = document.createElement(`span`);
 			const descElm = document.createElement(`span`);
 			nameElm.textContent = `[${line.name}]`;
@@ -2397,7 +2396,7 @@ const makeHelpBody = (_body, _msg, _stateKey) => {
 			descElm.textContent = line.desc;
 			Object.assign(row.style, {
 				display: `grid`, gridTemplateColumns: `10em 1fr`, columnGap: `0.8em`,
-				borderLeft: `3px solid ${isCurrent ? `#66aaff` : `transparent`}`,
+				borderLeft: `3px solid transparent`,
 			});
 			row.append(nameElm, descElm);
 			rowElms.push({ nameList, row });
@@ -2423,6 +2422,13 @@ const makeHelpBody = (_body, _msg, _stateKey) => {
 			}
 		});
 	};
+	const markCurrentRows = () => {
+		const { currentNames } = getHelpValueNames(_stateKey);
+		rowElms.forEach(({ nameList, row }) => {
+			row.style.borderLeftColor = nameList.some(name => currentNames.includes(name)) ? `#66aaff` : `transparent`;
+		});
+	};
+	markCurrentRows();
 	markHelpRows(currentVals);
 
 	// 選択肢に一致する説明行だけを隠す (角括弧付きの概要も残す)
@@ -2440,7 +2446,7 @@ const makeHelpBody = (_body, _msg, _stateKey) => {
 		});
 	};
 
-	return { currentVals, markHelpRows, hideOptionRows };
+	return { markHelpRows, markCurrentRows, hideOptionRows };
 };
 
 /**
@@ -2543,7 +2549,7 @@ const openHelpOverlay = (_title, _msg, _stateKey) => {
 		}, g_cssObj.button_Mini),
 	);
 	createScText(btnHelpClose, `HelpClose`, { displayName: `helpOverlay`, targetLabel: `btnHelpClose`, x: -5 });
-	if (previewH > 0 && !makeHelpPreviewArea(overlay, _stateKey, g_sHeight - 30 - previewH, previewH)) {
+	if (previewH > 0 && !makeHelpPreviewArea(overlay, _stateKey, g_sHeight - 30 - previewH, previewH, { applySpeed: true })) {
 		// プレビューが描画されなかった場合は、確保していた領域を本文に明け渡す
 		previewDrawn = false;
 		body.style.height = wUnit(g_sHeight - 90);
@@ -2652,7 +2658,8 @@ const renderHelpPane = () => {
 	const body = createEmptySprite(root, `helpPaneBody`, {
 		x: 0, y: 0, w, h: h - (previewH > 0 ? previewH + 10 : 0), overflowY: `auto`, pointerEvents: C_DIS_AUTO,
 	});
-	const { markHelpRows, hideOptionRows } = makeHelpBody(body, msg, stateKey);
+	const { markHelpRows, markCurrentRows, hideOptionRows } = makeHelpBody(body, msg, stateKey);
+	g_helpPane.markCurrentRows = markCurrentRows;
 	g_helpSelectHook = markHelpRows;
 	g_helpPane.rendered = true;
 
@@ -2681,6 +2688,7 @@ const removeHelpPane = () => {
 	g_helpPane.stop();
 	g_helpPane.stop = () => true;
 	g_helpPane.rendered = false;
+	delete g_helpPane.markCurrentRows;
 	g_helpSelectHook = _val => true;
 
 	const root = document.getElementById(`helpPane`);
@@ -2701,12 +2709,13 @@ const closeHelpPane = () => {
 /**
  * 設定が変更されたときに、埋め込み表示の詳細ヘルプを作り直す
  * - 表示中の設定 (またはそのType) が変更された場合のみ作り直す。_key を省略した場合は常に作り直す
- * - プレビュー自身による変更 (g_helpPaneLock) や、オーバーレイ表示中 (外している間) は何もしない
+ * - プレビュー自身による変更 (g_helpPaneLock) では現在値の強調のみ更新する。オーバーレイ表示中は何もしない
  * @param {string} _key 変更された設定のキー (g_stateObj のキー)
  */
 const refreshHelpPane = _key => {
-	if (g_helpPane === null || !g_helpPane.rendered || g_helpPaneLock) return;
+	if (g_helpPane === null || !g_helpPane.rendered) return;
 	if (!g_helpPane.parent.isConnected) {
+		if (g_helpPaneLock) return;
 		// 親要素が外れている場合は、外れた要素へ描画しないよう破棄する (プレビューも停止)
 		closeHelpPane();
 		return;
@@ -2714,6 +2723,10 @@ const refreshHelpPane = _key => {
 	const { stateKey } = g_helpPane;
 	const subKey = g_helpPreviewDefs[stateKey]?.sub || `${stateKey}Type`;
 	if (_key !== undefined && ![stateKey, subKey].includes(_key)) return;
+	if (g_helpPaneLock) {
+		g_helpPane.markCurrentRows();
+		return;
+	}
 
 	removeHelpPane();
 	renderHelpPane();
@@ -3108,11 +3121,12 @@ let g_helpPreviewColumn = _dir => true;
  * @param {number} [_area.x=30] 配置X座標
  * @param {number} [_area.w=g_sWidth-60] 領域の幅
  * @param {boolean} [_area.apply=false] 選択肢の選択を、実際の設定 (g_stateObj) へ反映するか (反映する場合は自動切替を行わない)
+ * @param {boolean} [_area.applySpeed=false] オーバーレイのSpeed操作を実際の設定へ反映するか
  * @param {boolean} [_area.chips=true] 選択肢ボタンを表示するか
  * @returns {boolean} プレビューを描画したかどうか (領域が小さすぎる場合などは false)
  */
 const makeHelpPreview = (_parent, _key, _top, _height, {
-	x: areaX = 30, w: areaW = g_sWidth - 60, apply = false, chips: chipsUse = true,
+	x: areaX = 30, w: areaW = g_sWidth - 60, apply = false, applySpeed = false, chips: chipsUse = true,
 } = {}) => {
 	const def = g_helpPreviewDefs[_key];
 	const optList = g_settings[`${_key}s`];
@@ -3127,6 +3141,7 @@ const makeHelpPreview = (_parent, _key, _top, _height, {
 	// 設定への反映 (設定画面に対象の設定がある場合のみ)
 	const applyMain = apply && hasSettingDef(_key);
 	const applySub = applyMain && subUse && hasSettingDef(def.sub);
+	const writeSpeed = applyMain || applySpeed;
 	const setStateValue = (_name, _val, _enabled) =>
 		!_enabled || withHelpPaneLock(() => setSettingValue(_name, _val));
 	const colW = subUse ? 90 : 120;
@@ -3448,6 +3463,7 @@ const makeHelpPreview = (_parent, _key, _top, _height, {
 	while (gcd(stride, visibleLanes.length) !== 1) stride++;
 	let selected = ``;
 	let subSelected = subUse ? (subList.includes(g_stateObj[def.sub]) ? g_stateObj[def.sub] : subList[0]) : ``;
+	let updateSpeedControls = () => true;
 	let activeCol = 0;   // 上下キーの対象列 (0: 本体、1: Type)
 	let frameCnt = 0;
 	let noteCnt = 0;
@@ -3745,7 +3761,7 @@ const makeHelpPreview = (_parent, _key, _top, _height, {
 		const distRate = _key === `motion` ? (g_settings.motionDistRates[g_settings.motions.indexOf(opt)] ?? 1) : 1;
 		const stretchRate = g_headerObj.stretchYRate?.[g_stateObj.scoreId] ?? 1;
 		const distY = Math.max(stretchRate, distRate) * (g_posObj.distY || (playH - C_STEP_Y));
-		const frameSpd = g_stateObj.speed * g_headerObj.baseSpeed * 2;
+		const frameSpd = (_key === `speed` && !writeSpeed ? opt : g_stateObj.speed) * g_headerObj.baseSpeed * 2;
 		bStart = C_MOTION_STD_POS + Math.ceil(distY / frameSpd);
 		dist = [];
 		dist[C_MOTION_STD_POS] = 0;
@@ -4004,6 +4020,7 @@ const makeHelpPreview = (_parent, _key, _top, _height, {
 			colSub.style.opacity = activeCol === 1 ? 1 : 0.5;   // 操作対象でない列は薄く表示
 		}
 		colMain.style.opacity = subUse && activeCol !== 0 ? 0.5 : 1;
+		updateSpeedControls();
 		if (g_isDebug) g_idInspector.schedule();
 		g_helpSelectHook(subUse ? [selected, subSelected] : [selected], activeCol);
 		safeExecuteCustomHooks(`g_customJsObj.helpPreview`, g_customJsObj.helpPreview, _key, selected,
@@ -4019,16 +4036,16 @@ const makeHelpPreview = (_parent, _key, _top, _height, {
 		markChips();
 	};
 
-	// Typeの選択 (mustMainがtrueの場合は、メイン側の設定をOFF/Default以外にする)
+	// Typeの選択 (mustMainがtrueで本体を変更できる場合は、OFF/Default以外にする)
 	const selectSub = opt => {
 		const base = g_helpPreviewDefs[_key]?.mustMain ? optList[1] : optList[0];
 		const nextMain = selected === optList[0] && optList.includes(base) ? base : selected;
 		if (!setStateValue(def.sub, opt, applySub)) return;
-		if (nextMain !== selected && !setStateValue(_key, nextMain, applyMain)) return;
+		const main = nextMain !== selected && setStateValue(_key, nextMain, applyMain) ? nextMain : selected;
 		autoCnt = -g_limitObj.helpPreviewAutoFrames;
 		activeCol = 1;
 		subSelected = opt;
-		applyOption(nextMain);
+		applyOption(main);
 		markChips();
 	};
 
@@ -4059,31 +4076,25 @@ const makeHelpPreview = (_parent, _key, _top, _height, {
 	// 速度の加減速ボタン (Speedのみ。設定画面側の内側ボタンと同じ刻みで変更し、プレビューへ即時反映する)
 	if (def.speedBtn === true && g_headerObj.speedUse && document.getElementById(`lnkSpeed`) !== null && !isRingOnlyScore()) {
 		const unitName = ` ${g_lblNameObj.multi}`;
-		const getSpeedName = () => `${getStgDetailName(g_stateObj.speed)}${unitName}`;
-		// 設定の下限・上限に達しているかどうか (_dir: 1=加速側, -1=減速側)
+		const speedIndex = () => writeSpeed ? g_settings.speedNum : optList.indexOf(selected);
 		const isSpeedBound = _dir =>
-			(_dir > 0 && g_settings.speedNum >= g_settings.speeds.length - 1) || (_dir < 0 && g_settings.speedNum <= 0);
+			_dir > 0 ? speedIndex() >= optList.length - 1 : speedIndex() <= 0;
 		const changeSpeed = _dir => {
-			// setSetting は上限・下限で反対側へ一周するため、無効状態では確実に弾く
-			if (isSpeedBound(_dir)) {
-				return;
-			}
+			// 上限・下限では反対側へ一周させない
+			if (isSpeedBound(_dir)) return;
 			autoCnt = -g_limitObj.helpPreviewAutoFrames;
-			// プレビュー自身による変更のため、埋め込み表示の再作成は行わない
-			withHelpPaneLock(() => setSetting(g_settings.speedTerms[1] * _dir, `speed`, {
-				func: () => calculateTotalSpeed(), unitName, roundNum: 5,
-			}));
-			document.getElementById(`lblPvSpeed`).textContent = getSpeedName();
-			applyOption(g_stateObj.speed);
+			const step = g_settings.speedTerms[1] * _dir;
+			if (writeSpeed) {
+				withHelpPaneLock(() => setSetting(step, `speed`, {
+					func: () => calculateTotalSpeed(), unitName, roundNum: 5,
+				}));
+				applyOption(g_stateObj.speed);
+			} else {
+				applyOption(optList[getNextSettingNum(speedIndex(), optList.length - 1, step, 5)]);
+			}
 			markChips();
-			updateSpeedBtns();
 		};
-		// 設定の下限・上限に達している側のボタンは押せないようにする (一周しないため)
-		const updateSpeedBtns = () => {
-			setButtonDisabled(document.getElementById(`btnPvSpeedUp`), isSpeedBound(1));
-			setButtonDisabled(document.getElementById(`btnPvSpeedDown`), isSpeedBound(-1));
-		};
-		const lblPvSpeed = createDivCss2Label(`lblPvSpeed`, getSpeedName(), { x: 0, y: 0, w: colW, h: 22, siz: 14 });
+		const lblPvSpeed = createDivCss2Label(`lblPvSpeed`, ``, { x: 0, y: 0, w: colW, h: 22, siz: 14 });
 		// 速度の表示が変わったときに支援技術へ伝える (要素は作り直さず、テキストのみ更新される)
 		lblPvSpeed.setAttribute(`aria-live`, `polite`);
 		multiAppend(colMain,
@@ -4095,7 +4106,11 @@ const makeHelpPreview = (_parent, _key, _top, _height, {
 				x: 0, y: 56, w: colW, h: 26, siz: 13,
 			}, g_cssObj.button_Default),
 		);
-		updateSpeedBtns();
+		updateSpeedControls = () => {
+			lblPvSpeed.textContent = `${getStgDetailName(writeSpeed ? g_stateObj.speed : selected)}${unitName}`;
+			setButtonDisabled(document.getElementById(`btnPvSpeedUp`), isSpeedBound(1));
+			setButtonDisabled(document.getElementById(`btnPvSpeedDown`), isSpeedBound(-1));
+		};
 		// 上キー: 加速、下キー: 減速 (上限・下限では動かさない)
 		g_helpPreviewMove = _dir => {
 			changeSpeed(-_dir);
@@ -4434,19 +4449,8 @@ const getStgDetailName = _name => {
 	) ? g_lblNameObj[`u_${_name}`] : _name;
 };
 
-/**
- * 設定メイン・汎用
- * @param {number} _scrollNum 
- * @param {string} _settingName
- * @param {Function} [func=()=>true] 設定ボタンを押した後の追加処理
- * @param {string} [unitName=''] 設定の単位名
- * @param {number} [roundNum=0] 設定スキップ間隔の丸め基準数
- */
-const setSetting = (_scrollNum, _settingName, { func = () => true, unitName = ``, roundNum = 0, maxSiz = g_limitObj.setLblSiz } = {}) => {
-	let settingNum = g_settings[`${_settingName}Num`];
-	const settingList = g_settings[`${_settingName}s`];
-	const settingMax = settingList.length - 1;
-
+// 設定ボタンとプレビューで、同じ刻み・丸め処理を使う
+const getNextSettingNum = (settingNum, settingMax, _scrollNum, roundNum) => {
 	// _roundNum単位で丸める
 	if (roundNum > 0 && _scrollNum >= roundNum) {
 		settingNum = Math.floor(settingNum / roundNum) * roundNum;
@@ -4459,6 +4463,20 @@ const setSetting = (_scrollNum, _settingName, { func = () => true, unitName = ``
 	} else if (_scrollNum < 0) {
 		settingNum = (settingNum === 0 ? settingMax : Math.max(settingNum + _scrollNum, 0));
 	}
+	return settingNum;
+};
+
+/**
+ * 設定メイン・汎用
+ * @param {number} _scrollNum
+ * @param {string} _settingName
+ * @param {Function} [func=()=>true] 設定ボタンを押した後の追加処理
+ * @param {string} [unitName=''] 設定の単位名
+ * @param {number} [roundNum=0] 設定スキップ間隔の丸め基準数
+ */
+const setSetting = (_scrollNum, _settingName, { func = () => true, unitName = ``, roundNum = 0, maxSiz = g_limitObj.setLblSiz } = {}) => {
+	const settingNum = getNextSettingNum(g_settings[`${_settingName}Num`],
+		g_settings[`${_settingName}s`].length - 1, _scrollNum, roundNum);
 	applySettingNum(_settingName, settingNum, { func, unitName, maxSiz });
 };
 
