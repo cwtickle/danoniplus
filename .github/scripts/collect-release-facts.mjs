@@ -839,6 +839,14 @@ if (!version.isLatestMajor && !o.prSpec && o.releaseBody) {
     if (o.prSpec) review('prs', `--pr-spec を Release 本文から復元しました: ${o.prSpec} (PR 番号が本文に無い項目は含まれません)`);
 }
 
+// R01 がサポート版のコミット本文に保存する Release-PRs トレーラーからも復元する
+if (!version.isLatestMajor && !o.prSpec) {
+    const trailer = git(['log', '-1', '--format=%B', o.tag]).match(/^Release-PRs:\s*(.+)$/m);
+    if (trailer) {
+        o.prSpec = trailer[1].trim();
+        review('prs', `--pr-spec をタグのコミット本文 (Release-PRs) から復元しました: ${o.prSpec}`);
+    }
+}
 const emptyReleaseBody = !version.isLatestMajor && !o.prSpec && o.releaseBody
     && /Files changed/.test(fs.readFileSync(o.releaseBody, 'utf8'));
 if (emptyReleaseBody) {
