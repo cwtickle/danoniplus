@@ -2039,8 +2039,8 @@ const createOptionWindow = _sprite => {
 		g_lblPosObj.lnkFadein, g_cssObj.settings_FadeinBar);
 	spriteList.fadein.appendChild(lnkFadein);
 
-	const setFadein = _sign => {
-		g_stateObj.fadein = nextPos(g_stateObj.fadein, _sign, 100);
+	const setFadein = (_sign, _step = 1) => {
+		g_stateObj.fadein = nextPos(g_stateObj.fadein, _sign * _step, 100);
 		fadeinSlider.value = g_stateObj.fadein;
 		lnkFadein.textContent = `${g_stateObj.fadein}${g_lblNameObj.percent}`;
 		updateSettingSummary();
@@ -2067,6 +2067,21 @@ const createOptionWindow = _sprite => {
 		drawMinimap(g_stateObj.scoreId, { _fadeinFlg: true });
 		notifySettingChange(`fadein`);
 	}, false);
+
+	// 設定の定義を登録 (スライダー設定のため、値は 0〜99 の数値。level 0 は 10 刻み)
+	g_settingDefs.fadein = {
+		name: `fadein`, page: `option`, linkId: `lnkFadeinR`, list: () => [...Array(100).keys()], unitName: g_lblNameObj.percent, skipTerms: [10, 1, 1],
+		text: () => `${g_stateObj.fadein}${g_lblNameObj.percent}`,
+		change: (_dir, _level) => setFadein(_dir, _level === 0 ? 10 : 1),
+		set: _num => {
+			g_stateObj.fadein = Math.min(Math.max(Number(_num), 0), 99);
+			fadeinSlider.value = g_stateObj.fadein;
+			lnkFadein.textContent = `${g_stateObj.fadein}${g_lblNameObj.percent}`;
+			updateSettingSummary();
+			drawMinimap(g_stateObj.scoreId, { _fadeinFlg: true });
+			notifySettingChange(`fadein`);
+		},
+	};
 
 	// ---------------------------------------------------
 	// ボリューム (Volume) 
@@ -2153,7 +2168,7 @@ const setSettingValue = (_settingName, _val) => {
  */
 const getSettingText = _settingName => {
 	const def = g_settingDefs[_settingName];
-	return def === undefined ? `` : `${getStgDetailName(g_stateObj[_settingName])}${def.unitName}`;
+	return def === undefined ? `` : (def.text?.() ?? `${getStgDetailName(g_stateObj[_settingName])}${def.unitName}`);
 };
 
 /**
@@ -2161,6 +2176,12 @@ const getSettingText = _settingName => {
  * @type {Array<{keys: string[]|null, func: function}>}
  */
 let g_settingListeners = [];
+
+/**
+ * 画面を切り替えるときに実行する後始末 (部品が登録したショートカットの削除など)
+ * @type {function[]}
+ */
+const g_settingCleanups = [];
 
 /**
  * 設定の変更・有効/無効の切り替えを受け取る関数を登録する
@@ -2181,6 +2202,7 @@ const onSettingChange = (_keys, _func) => {
  */
 const clearSettingListeners = () => {
 	g_settingListeners = [];
+	g_settingCleanups.splice(0).forEach(func => func());
 };
 
 /**
@@ -2257,6 +2279,169 @@ const createSettingPicker = (_parent, _settingName, {
 		picker.remove();
 	};
 	return { id, update, remove };
+};
+
+/**
+ * 設定リスト部品 (設定名と現在値を縦に並べ、選択中の設定を切り替える)
+ * - 使えない設定 (isSettingDisabled) は隠さず、リストから詰めて表示する。使えるようになると元の位置に戻る
+ * - 選択中の設定が使えなくなった場合は、次の設定を選択する
+ * - 表示しきれない場合は縦スクロールできる。選択が変わると選択中の行が見える位置にスクロールする
+ * - 設定ボタンの操作や、他の部品からの変更も現在値の表示に反映する
+ * @param {HTMLDivElement} _parent 配置先
+ * @param {Array<string|{name: string, label: string}>} _items 設定名 (speed, motion など) の一覧。label を指定すると表示名を変更できる
+ * @param {object} [object]
+ * @param {string} [object.id=`settingList`] 部品のID。行は ${id}Row${設定名}
+ * @param {number} [object.x=0] 
+ * @param {number} [object.y=0] 
+ * @param {number} [object.w=200] 
+ * @param {number} [object.h=300] 
+ * @param {number} [object.rowH=g_limitObj.btnHeight] 1行の高さ
+ * @param {number} [object.siz=g_limitObj.btnSiz] 文字サイズ
+ * @param {boolean} [object.showValue=true] 行に現在値を表示するか
+ * @param {string} [object.selected] 最初に選択する設定名 (省略時は先頭の使える設定)
+ * @param {function(string): void} [object.onSelect] 選択が変わったときの処理 (引数: 設定名)
+ * @param {string} [object.shortcutPage] ショートカットキーを登録する画面名 (g_shortcutObj のキー)。省略時は登録しない
+ * @returns {{id: string, select: function, getSelected: function, moveItem: function, stepValue: function, refresh: function, remove: function}}
+ */
+const createSettingList = (_parent, _items, {
+	id = `settingList`, x = 0, y = 0, w = 200, h = 300, rowH = g_limitObj.btnHeight,
+	siz = g_limitObj.btnSiz, showValue = true, selected, onSelect = () => { }, shortcutPage,
+} = {}) => {
+	const items = _items.map(item => typeof item === `string` ? { name: item, label: g_lblNameObj[toCapitalize(item)] ?? item } : item);
+	const names = items.map(item => item.name);
+	const outer = createEmptySprite(_parent, id, { x, y, w, h });
+	outer.style.overflowY = `auto`;
+	const inner = createEmptySprite(outer, `${id}Inner`, { x: 0, y: 0, w: w, h: 0 });
+	let current = selected !== undefined && names.includes(selected) ? selected : ``;
+
+	const rowId = name => `${id}Row${name}`;
+	const isUsable = name => hasSettingDef(name) && !isSettingDisabled(name);
+	const rows = new Map();
+	items.forEach(({ name, label }) => {
+		const row = createCss2Button(rowId(name), ``, () => select(name), {
+			x: 0, y: 0, w, h: rowH, siz, align: C_ALIGN_LEFT, groupName: g_currentPage, display: C_DIS_NONE,
+			ariaLabel: label,
+		}, g_cssObj.button_Default);
+		inner.appendChild(row);
+		rows.set(name, { row, label });
+	});
+
+	// 行の表示 (使える設定だけを上から詰める)。選択中の設定が使えない場合は次の設定へ移す
+	const refresh = () => {
+		if (!outer.isConnected) {
+			return;
+		}
+		const usable = names.filter(isUsable);
+		if (!usable.includes(current)) {
+			const idx = names.indexOf(current);
+			const next = [...names.slice(Math.max(idx, 0)), ...names.slice(0, Math.max(idx, 0))].find(isUsable) ?? ``;
+			if (next !== current) {
+				current = next;
+				if (current !== ``) {
+					onSelect(current);
+				}
+			}
+		}
+		let pos = 0;
+		names.forEach(name => {
+			const { row, label } = rows.get(name);
+			const visible = usable.includes(name);
+			row.style.display = visible ? `` : C_DIS_NONE;
+			if (!visible) {
+				return;
+			}
+			row.style.top = wUnit(pos * rowH);
+			row.innerHTML = showValue ? `${label}<span style="float:right">${getSettingText(name)}</span>` : label;
+			row.classList.toggle(g_cssObj.button_RevON, name === current);
+			if (name === current) {
+				row.setAttribute(`aria-current`, `true`);
+			} else {
+				row.removeAttribute(`aria-current`);
+			}
+			pos++;
+		});
+		inner.style.height = wUnit(pos * rowH);
+	};
+
+	const scrollToCurrent = () => {
+		const cur = rows.get(current)?.row;
+		if (cur === undefined) {
+			return;
+		}
+		const top = parseFloat(cur.style.top) || 0;
+		if (top < outer.scrollTop) {
+			outer.scrollTop = top;
+		} else if (top + rowH > outer.scrollTop + outer.clientHeight) {
+			outer.scrollTop = top + rowH - outer.clientHeight;
+		}
+	};
+
+	const select = name => {
+		if (!isUsable(name) || !names.includes(name)) {
+			return false;
+		}
+		if (name !== current) {
+			current = name;
+			refresh();
+			onSelect(name);
+		}
+		scrollToCurrent();
+		return true;
+	};
+
+	/** 使える設定の中で、選択を前後に動かす (端で止まらずに回る) */
+	const moveItem = dir => {
+		const usable = names.filter(isUsable);
+		if (usable.length === 0) {
+			return false;
+		}
+		const idx = usable.indexOf(current);
+		return select(usable[nextPos(idx < 0 ? 0 : idx, Math.sign(dir) || 1, usable.length)]);
+	};
+
+	/** 選択中の設定の値を前後に動かす (level は stepSetting と同じ) */
+	const stepValue = (dir, level = 1) => current !== `` && stepSetting(current, dir, { level });
+
+	const unsubscribe = onSettingChange(null, refresh);
+	refresh();
+	if (current === `` && names.some(isUsable)) {
+		current = names.find(isUsable);
+		refresh();
+	}
+
+	// ショートカットキー (↑↓: 設定の切り替え、←→: 値の変更、Shift+←→: 大きく変更)
+	// 既存の仕組み (g_shortcutObj のIDをクリック) に合わせ、見えないボタンを用意してそのIDを登録する
+	const scKeys = [];
+	if (shortcutPage !== undefined) {
+		const actions = [
+			[`Prev`, () => moveItem(-1)], [`Next`, () => moveItem(1)],
+			[`Dec`, () => stepValue(-1)], [`Inc`, () => stepValue(1)],
+			[`DecL`, () => stepValue(-1, 0)], [`IncL`, () => stepValue(1, 0)],
+		];
+		actions.forEach(([suffix, func]) =>
+			outer.appendChild(createCss2Button(`${id}Sc${suffix}`, ``, func, { x: 0, y: 0, w: 0, h: 0, groupName: g_currentPage })));
+		const map = [
+			[`ShiftLeft_ArrowRight`, `IncL`], [`ShiftRight_ArrowRight`, `IncL`],
+			[`ShiftLeft_ArrowLeft`, `DecL`], [`ShiftRight_ArrowLeft`, `DecL`],
+			[`ArrowRight`, `Inc`], [`ArrowLeft`, `Dec`], [`ArrowUp`, `Prev`], [`ArrowDown`, `Next`],
+		];
+		// Shift 付きを先に判定させるため、この順で登録する
+		g_shortcutObj[shortcutPage] ??= {};
+		map.forEach(([key, suffix]) => {
+			g_shortcutObj[shortcutPage][key] = { id: `${id}Sc${suffix}` };
+			scKeys.push(key);
+		});
+	}
+
+	const remove = () => {
+		unsubscribe();
+		scKeys.forEach(key => delete g_shortcutObj[shortcutPage]?.[key]);
+		outer.remove();
+	};
+	if (scKeys.length > 0) {
+		g_settingCleanups.push(remove);
+	}
+	return { id, select, getSelected: () => current, moveItem, stepValue, refresh, remove };
 };
 
 /**
