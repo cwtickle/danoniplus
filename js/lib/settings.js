@@ -2085,7 +2085,8 @@ const createOptionWindow = _sprite => {
  * 設定の定義 (createGeneralSetting で作成した設定を、設定名をキーにして登録)
  * - スキンなどが、設定画面のボタンを介さずに、値の変更・取得を行うために使用する
  * - 値の変更・取得は、stepSetting / getSettingText / isSettingDisabled を使用すること
- * @type {Object.<string, { name: string, page: string, linkId: string, unitName: string, skipTerms: number[], isAvailable: Function, change: Function, set: Function }>}
+ * - list: 設定リストが g_settings.xxxs と異なる設定 (Display設定) のみ、設定リストを返す処理
+ * @type {Object.<string, { name: string, page: string, linkId: string, unitName: string, skipTerms: number[], isAvailable: Function, list: Function, change: Function, set: Function }>}
  */
 const g_settingDefs = {};
 
@@ -2133,7 +2134,8 @@ const setSettingValue = (_settingName, _val) => {
 	if (!hasSettingDef(_settingName) || isSettingDisabled(_settingName)) {
 		return false;
 	}
-	const settingNum = (g_settings[`${_settingName}s`] ?? []).findIndex(val => val === _val || `${val}` === `${_val}`);
+	const settingList = g_settingDefs[_settingName].list?.() ?? g_settings[`${_settingName}s`] ?? [];
+	const settingNum = settingList.findIndex(val => val === _val || `${val}` === `${_val}`);
 	if (settingNum < 0) {
 		return false;
 	}
@@ -2806,9 +2808,12 @@ const g_displayHelpColors = {
  * @param {object} [_area] 配置領域 (省略時は画面幅から左右30pxを除いた領域)
  * @param {number} [_area.x=30] 配置X座標
  * @param {number} [_area.w=g_sWidth-60] 領域の幅
+ * @param {boolean} [_area.apply=true] 選択肢のボタンを表示し、選択を実際の設定 (g_stateObj) へ反映するか
+ *   (Display設定は図だけでは操作しにくいため、オーバーレイも含めて既定で反映する。
+ *   設定画面に対象の設定がない場合は、apply の指定に関わらず、図のみの表示)
  * @returns {boolean} プレビューを描画したかどうか (領域が小さすぎる場合などは false)
  */
-const makeDisplayHelpPreview = (_parent, _key, _top, _height, { x: areaX = 30, w: areaW = g_sWidth - 60 } = {}) => {
+const makeDisplayHelpPreview = (_parent, _key, _top, _height, { x: areaX = 30, w: areaW = g_sWidth - 60, apply = true } = {}) => {
 	// ラベルが重ならずに描画できる最小の幅・高さ (速度グラフは左右の余白+凡例、それ以外は選択肢ごとのパネル)
 	// 高さは、d_background のミニ画面の太陽の半径が負になる (IndexSizeError) 72pxを下回らないようにするための下限も兼ねる
 	const optionNum = g_displayHelpDefs[_key].options?.length ?? 1;
@@ -2836,54 +2841,94 @@ const makeDisplayHelpPreview = (_parent, _key, _top, _height, { x: areaX = 30, w
 	const label = (text, x, y, color = fg) =>
 		fillCanvasTextRaw(ctx, text, x, y, { color, baseline: `middle` });
 
-	if (_key === `d_velocity`) {
-		// 速度変化のグラフ: 選択肢ごとに振れ幅がどう変わるか
-		const gx0 = 70, gx1 = w - 150, gy0 = 20, gy1 = _height - 40;
-		ctx.strokeStyle = grid;
-		ctx.strokeRect(gx0, gy0, gx1 - gx0, gy1 - gy0);
-		for (let i = 1; i < 4; i++) {
-			const yy = gy0 + (gy1 - gy0) * i / 4;
-			ctx.beginPath(); ctx.moveTo(gx0, yy); ctx.lineTo(gx1, yy); ctx.stroke();
-		}
-		// 縦軸は0.4〜2.6倍。ラベルも曲線と同じ変換で配置する
-		const toY = v => gy1 - (v - 0.4) / 2.2 * (gy1 - gy0);
-		label(`2.0x`, 10, toY(2));
-		label(`1.0x`, 10, toY(1));
-		const base = [1, 1, 1.6, 1.6, 0.7, 0.7, 1.3, 1.3, 1, 1];
-		const series = [
-			{ name: `ON`, color: g_displayHelpColors.velocity[bright ? `bright` : `dark`].ON, vals: base },
-			{ name: `OFF`, color: g_displayHelpColors.velocity[bright ? `bright` : `dark`].OFF, vals: base.map(() => 1) },
-			{ name: `Extreme`, color: g_displayHelpColors.velocity[bright ? `bright` : `dark`].Extreme, vals: base.map(v => Math.abs(v) === 1 ? v : v * (Math.abs(v) > 1 ? 1.5 : 0.75)) },
-			{ name: `Soft`, color: g_displayHelpColors.velocity[bright ? `bright` : `dark`].Soft, vals: base.map(v => 1 + (v - 1) * 0.5) },
-		];
-		// 重なる区間では Soft > ON > Extreme > OFF の順で手前に来るよう描画順を変える (凡例は定義順)
-		const drawOrder = { OFF: 0, Extreme: 1, ON: 2, Soft: 3 };
-		[...series].sort((a, b) => drawOrder[a.name] - drawOrder[b.name]).forEach(s => {
-			ctx.strokeStyle = s.color;
-			ctx.lineWidth = s.name === `ON` ? 3 : 2;
-			ctx.beginPath();
-			// 速度変化は段階的に切り替わるため、斜めではなく横→縦の階段状に描く
-			s.vals.forEach((v, i) => {
-				const x = gx0 + (gx1 - gx0) * i / (s.vals.length - 1);
-				const y = toY(v);
-				if (i === 0) {
-					ctx.moveTo(x, y);
-				} else {
-					ctx.lineTo(x, toY(s.vals[i - 1]));
-					ctx.lineTo(x, y);
-				}
+	// 設定への反映 (設定画面に対象の設定がある場合のみ)。反映する場合は、図の選択肢をボタンにして、図は選択に合わせて描き直す
+	const applyMain = apply && hasSettingDef(_key);
+	const velocityNames = [`ON`, `OFF`, `Extreme`, `Soft`];
+
+	const draw = () => {
+		ctx.clearRect(0, 0, w, _height);
+		if (_key === `d_velocity`) {
+			// 速度変化のグラフ: 選択肢ごとに振れ幅がどう変わるか
+			const gx0 = 70, gx1 = w - 150, gy0 = 20, gy1 = _height - 40;
+			ctx.strokeStyle = grid;
+			ctx.strokeRect(gx0, gy0, gx1 - gx0, gy1 - gy0);
+			for (let i = 1; i < 4; i++) {
+				const yy = gy0 + (gy1 - gy0) * i / 4;
+				ctx.beginPath(); ctx.moveTo(gx0, yy); ctx.lineTo(gx1, yy); ctx.stroke();
+			}
+			// 縦軸は0.4〜2.6倍。ラベルも曲線と同じ変換で配置する
+			const toY = v => gy1 - (v - 0.4) / 2.2 * (gy1 - gy0);
+			label(`2.0x`, 10, toY(2));
+			label(`1.0x`, 10, toY(1));
+			const base = [1, 1, 1.6, 1.6, 0.7, 0.7, 1.3, 1.3, 1, 1];
+			const series = [
+				{ name: `ON`, color: g_displayHelpColors.velocity[bright ? `bright` : `dark`].ON, vals: base },
+				{ name: `OFF`, color: g_displayHelpColors.velocity[bright ? `bright` : `dark`].OFF, vals: base.map(() => 1) },
+				{ name: `Extreme`, color: g_displayHelpColors.velocity[bright ? `bright` : `dark`].Extreme, vals: base.map(v => Math.abs(v) === 1 ? v : v * (Math.abs(v) > 1 ? 1.5 : 0.75)) },
+				{ name: `Soft`, color: g_displayHelpColors.velocity[bright ? `bright` : `dark`].Soft, vals: base.map(v => 1 + (v - 1) * 0.5) },
+			];
+			// 重なる区間では Soft > ON > Extreme > OFF の順で手前に来るよう描画順を変える (凡例は定義順)
+			const drawOrder = { OFF: 0, Extreme: 1, ON: 2, Soft: 3 };
+			[...series].sort((a, b) => drawOrder[a.name] - drawOrder[b.name]).forEach(s => {
+				ctx.strokeStyle = s.color;
+				ctx.lineWidth = s.name === `ON` ? 3 : 2;
+				ctx.beginPath();
+				// 速度変化は段階的に切り替わるため、斜めではなく横→縦の階段状に描く
+				s.vals.forEach((v, i) => {
+					const x = gx0 + (gx1 - gx0) * i / (s.vals.length - 1);
+					const y = toY(v);
+					if (i === 0) {
+						ctx.moveTo(x, y);
+					} else {
+						ctx.lineTo(x, toY(s.vals[i - 1]));
+						ctx.lineTo(x, y);
+					}
+				});
+				ctx.stroke();
 			});
-			ctx.stroke();
+			series.forEach((s, si) => {
+				ctx.strokeStyle = s.color;
+				ctx.lineWidth = s.name === `ON` ? 3 : 2;
+				const ly = gy0 + 14 + si * 28;
+				ctx.beginPath(); ctx.moveTo(gx1 + 16, ly); ctx.lineTo(gx1 + 52, ly); ctx.stroke();
+				if (!applyMain) {
+				label(s.name, gx1 + 60, ly);
+			}
+			});
+		} else {
+			drawDisplayHelpPanels(ctx, _key, w, _height, { fg, grid, bright, title: !applyMain });
+		}
+	};
+	draw();
+
+	if (applyMain) {
+		// 選択肢のボタン (図の各パネルの見出し位置、または速度グラフの凡例位置に重ねる)
+		const options = _key === `d_velocity` ? velocityNames : g_displayHelpDefs[_key].options;
+		const gap = 12, panelW = (w - gap * (options.length - 1)) / options.length;
+		const btns = options.map((opt, i) => {
+			const [bx, by, bw, bh] = _key === `d_velocity`
+				? [w - 150 + 56, 20 + 14 + i * 28 - 12, 84, 24]
+				: [i * (panelW + gap) + 8, 5, panelW - 16, 26];
+			return createCss2Button(`pvDisplayChip${i}`, getStgDetailName(opt), () => {
+				if (withHelpPaneLock(() => setSettingValue(_key, opt))) {
+					draw();
+					markBtns();
+				}
+			}, { x: bx, y: by, w: bw, h: bh, siz: 13 }, g_cssObj.button_Default);
 		});
-		series.forEach((s, si) => {
-			ctx.strokeStyle = s.color;
-			ctx.lineWidth = s.name === `ON` ? 3 : 2;
-			const ly = gy0 + 14 + si * 28;
-			ctx.beginPath(); ctx.moveTo(gx1 + 16, ly); ctx.lineTo(gx1 + 52, ly); ctx.stroke();
-			label(s.name, gx1 + 60, ly);
-		});
-	} else {
-		drawDisplayHelpPanels(ctx, _key, w, _height, { fg, grid, bright });
+		const markBtns = () => {
+			btns.forEach((btn, i) => {
+				btn.classList.remove(g_cssObj.button_Default, g_cssObj.button_Setting);
+				btn.classList.add(options[i] === g_stateObj[_key] ? g_cssObj.button_Setting : g_cssObj.button_Default);
+			});
+			g_helpSelectHook([g_stateObj[_key]]);
+		};
+		multiAppend(area, ...btns);
+		// 設定が使えない場合 (表示されない場合など) は、設定ボタンと同じく選択できない状態で表示する
+		if (isSettingDisabled(_key)) {
+			btns.forEach(btn => setButtonDisabled(btn, true));
+		}
+		markBtns();
 	}
 	return true;
 };
@@ -2895,9 +2940,9 @@ const makeDisplayHelpPreview = (_parent, _key, _top, _height, { x: areaX = 30, w
  * @param {string} _key g_displayHelpDefs のキー
  * @param {number} _w 描画領域の幅
  * @param {number} _h 描画領域の高さ
- * @param {object} _colors 描画色 { fg, grid, bright }
+ * @param {object} _colors 描画色 { fg, grid, bright } と、パネルの見出し (選択肢名) を描画するか (title)
  */
-const drawDisplayHelpPanels = (ctx, _key, _w, _h, { fg, grid, bright }) => {
+const drawDisplayHelpPanels = (ctx, _key, _w, _h, { fg, grid, bright, title = true }) => {
 	const options = g_displayHelpDefs[_key].options;
 	const current = g_stateObj[_key];
 	const gap = 12;
@@ -2945,7 +2990,9 @@ const drawDisplayHelpPanels = (ctx, _key, _w, _h, { fg, grid, bright }) => {
 			ctx.fill();
 		}
 		ctx.stroke();
-		text(opt, px + panelW / 2, 18, { bold: true, siz: 15, color: on ? accent : fg });
+		if (title) {
+			text(opt, px + panelW / 2, 18, { bold: true, siz: 15, color: on ? accent : fg });
+		}
 
 		const innerX = px + 12, innerW = panelW - 24, top = 36, innerH = _h - top - 12;
 
@@ -5553,11 +5600,10 @@ const createSettingsDisplayWindow = _sprite => {
 				{ displayName: g_currentPage, targetLabel: linkId, x: -5 });
 
 			/**
-			 * Displayボタン処理
-			 * @param {number} _scrollNum 
-			 * @param {boolean} _filterFlg 
+			 * Displayを、選択肢リスト (OFF, ON, 拡張設定...) の指定した番号にする
+			 * @param {number} _nextDisp 選択肢リストの番号
 			 */
-			const switchDisplay = (_scrollNum = 1, _filterFlg = true) => {
+			const setDisplayNum = _nextDisp => {
 				// 連動して変更される設定も検出するため、変更前の Display設定の状態を保持
 				const displayKeys = Object.keys(g_stateObj).filter(key => key.startsWith(`d_`));
 				const prevStates = displayKeys.map(key => g_stateObj[key]);
@@ -5565,7 +5611,7 @@ const createSettingsDisplayWindow = _sprite => {
 				const prevDisp = g_settings.displayNum[_name];
 				const [prevBarColor, prevBgColor] = [cssBarList[prevDisp], cssBgList[prevDisp]];
 
-				g_settings.displayNum[_name] = nextPos(prevDisp, _scrollNum, _filterFlg ? 2 : list.length);
+				g_settings.displayNum[_name] = _nextDisp;
 				const nextDisp = g_settings.displayNum[_name];
 				const [nextBarColor, nextBgColor] = [cssBarList[nextDisp], cssBgList[nextDisp]];
 
@@ -5584,6 +5630,29 @@ const createSettingsDisplayWindow = _sprite => {
 						refreshHelpPane(key);
 					}
 				});
+			};
+
+			/**
+			 * Displayボタン処理
+			 * @param {number} _scrollNum 
+			 * @param {boolean} _filterFlg 
+			 */
+			const switchDisplay = (_scrollNum = 1, _filterFlg = true) =>
+				setDisplayNum(nextPos(g_settings.displayNum[_name], _scrollNum, _filterFlg ? 2 : list.length));
+
+			// 設定の定義を登録 (stepSetting / setSettingValue から、ボタンを介さずに変更するため)
+			// level: 0 は ON/OFF以外も巡回する右側のミニボタン、1 以上は ON/OFF の切替ボタンと同じ処理
+			g_settingDefs[`d_${_name.toLowerCase()}`] = {
+				name: `d_${_name.toLowerCase()}`, page: g_currentPage, linkId, unitName: ``, skipTerms: fillArray(3, 1),
+				// 非表示 (リングのみの譜面などで無効にしている場合) は使えない
+				isAvailable: () => document.getElementById(linkId)?.style.display !== C_DIS_NONE,
+				list: () => list,
+				change: (_dir, _level) => switchDisplay(_dir, _level !== 0),
+				set: _num => {
+					if (_num !== g_settings.displayNum[_name]) {
+						setDisplayNum(_num);
+					}
+				},
 			};
 
 			// Displayボタン初期化
