@@ -186,10 +186,14 @@ export function resolveReverts(selected, edges) {
         if (inCycle.has(num)) rows.push({ pr: num, target, kind: 'cycle' });
         else if (!selected.has(target) && !excluded.has(num)) rows.push({ pr: num, target, kind: 'outside' });
         else {
+            // root は範囲内で止める (範囲外の PR を除外したように表示しない)
             let root = target;
             const seen = new Set([num]);
-            while (selected.has(root) && edges.has(root) && !seen.has(root)) { seen.add(root); root = edges.get(root); }
-            rows.push({ pr: num, target, root, kind: !selected.has(root) || excluded.has(root) ? 'excluded' : 'restored' });
+            while (selected.has(root) && edges.has(root) && selected.has(edges.get(root)) && !seen.has(root)) {
+                seen.add(root);
+                root = edges.get(root);
+            }
+            rows.push({ pr: num, target, root, kind: excluded.has(root) ? 'excluded' : 'restored' });
         }
     }
     return { excluded, rows };
