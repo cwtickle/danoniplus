@@ -124,3 +124,14 @@ export function detailItems(body) {
     }
     return items;
 }
+
+/**
+ * Revert PR の取り消し先 PR 番号。対象でなければ null。
+ * GitHub のデフォルトタイトルは `Revert "..."` (コロンなし)、本文は `Reverts owner/repo#N`。
+ * 他の接頭辞に合わせて `Revert: "..."` と付け直した場合も同じに扱う。
+ */
+export function revertOf(title, body) {
+    if (!/^Revert(?::|\s)/i.test(title ?? '')) return null;
+    const m = (body ?? '').match(/^Reverts\s+(?:[\w.-]+\/[\w.-]+)?#(\d+)\s*$/m);
+    return m ? Number(m[1]) : null;
+}
