@@ -285,20 +285,28 @@ jobs:
                 fi
                 jq -r '.body // ""' <<< "$json" | node .github/scripts/list-related-items.mjs 2>/dev/null | sed "s/^/${num}-/" >> "$RELATED_FILE" || true
                 jq -r '.body // ""' <<< "$json" | node .github/scripts/list-item-categories.mjs 2>/dev/null | sed "s/^/${num}-/" >> "$CATEGORIES_FILE" || true
-                revert=$(jq -r '.body // ""' <<< "$json" | node .github/scripts/list-revert.mjs "$title" 2>/dev/null || true)
+                revert=$(jq -r '.body // ""' <<< "$json" | REPO="$GITHUB_REPOSITORY" node .github/scripts/list-revert.mjs "$title" 2>/dev/null || true)
                 if [ -n "$revert" ]; then echo "${num} -> ${revert}" >> "$REVERTS_FILE"; fi
                 if [ "$(jq -r '.user.login // ""' <<< "$json")" = "dependabot[bot]" ]; then echo "${num}-1 chores" >> "$CATEGORIES_FILE"; fi
                 echo "| #${num} | ${items:-全項目} | ${result} |" >> "$GITHUB_STEP_SUMMARY"
               done
+              EXCLUDED_FILE=$(mktemp)
+              if [ -s "$REVERTS_FILE" ]; then
+                echo "" >> "$GITHUB_STEP_SUMMARY"
+                echo "#### Revert による除外判定" >> "$GITHUB_STEP_SUMMARY"
+                PRS="$PRS" EXCLUDED_FILE="$EXCLUDED_FILE" node .github/scripts/filter-reverts.mjs < "$REVERTS_FILE" | while read -r rel; do echo "- ${rel}" >> "$GITHUB_STEP_SUMMARY"; done
+              fi
+              # Revert で除外される PR は、関連項目の統合判定の対象からも外す (collect と同じ判定にする)
+              if [ -s "$EXCLUDED_FILE" ]; then
+                for f in "$RELATED_FILE" "$CATEGORIES_FILE"; do
+                  grep -vE "^($(paste -sd'|' "$EXCLUDED_FILE"))-" "$f" > "$f.tmp" || true
+                  mv "$f.tmp" "$f"
+                done
+              fi
               if [ -s "$RELATED_FILE" ]; then
                 echo "" >> "$GITHUB_STEP_SUMMARY"
                 echo "#### 関連項目の統合判定" >> "$GITHUB_STEP_SUMMARY"
                 PRS="$PRS" ITEM_CATEGORIES_FILE="$CATEGORIES_FILE" node .github/scripts/filter-related.mjs < "$RELATED_FILE" | while read -r rel; do echo "- ${rel}" >> "$GITHUB_STEP_SUMMARY"; done
-              fi
-              if [ -s "$REVERTS_FILE" ]; then
-                echo "" >> "$GITHUB_STEP_SUMMARY"
-                echo "#### Revert による除外判定" >> "$GITHUB_STEP_SUMMARY"
-                PRS="$PRS" node .github/scripts/filter-reverts.mjs < "$REVERTS_FILE" | while read -r rel; do echo "- ${rel}" >> "$GITHUB_STEP_SUMMARY"; done
               fi
             fi
           else
@@ -324,7 +332,7 @@ jobs:
                   body=$(jq -r '.body // ""' <<< "$json")
                   printf '%s' "$body" | node .github/scripts/list-related-items.mjs 2>/dev/null | sed "s/^/${n}-/" >> "$RELATED_FILE" || true
                   printf '%s' "$body" | node .github/scripts/list-item-categories.mjs 2>/dev/null | sed "s/^/${n}-/" >> "$CATEGORIES_FILE" || true
-                  revert=$(printf '%s' "$body" | node .github/scripts/list-revert.mjs "$(jq -r '.title // ""' <<< "$json")" 2>/dev/null || true)
+                  revert=$(printf '%s' "$body" | REPO="$GITHUB_REPOSITORY" node .github/scripts/list-revert.mjs "$(jq -r '.title // ""' <<< "$json")" 2>/dev/null || true)
                   if [ -n "$revert" ]; then echo "${n} -> ${revert}" >> "$REVERTS_FILE"; fi
                   if [ "$(jq -r '.user.login // ""' <<< "$json")" = "dependabot[bot]" ]; then echo "${n}-1 chores" >> "$CATEGORIES_FILE"; fi
                   echo "  - #${n}"
@@ -332,15 +340,22 @@ jobs:
               else
                 echo "  - (なし)"
               fi
+              EXCLUDED_FILE=$(mktemp)
+              if [ -s "$REVERTS_FILE" ]; then
+                echo ""
+                echo "#### Revert による除外判定"
+                PRS="$(paste -sd, <<< "$NUMS")" EXCLUDED_FILE="$EXCLUDED_FILE" node .github/scripts/filter-reverts.mjs < "$REVERTS_FILE" | while read -r rel; do echo "- ${rel}"; done
+              fi
+              if [ -s "$EXCLUDED_FILE" ]; then
+                for f in "$RELATED_FILE" "$CATEGORIES_FILE"; do
+                  grep -vE "^($(paste -sd'|' "$EXCLUDED_FILE"))-" "$f" > "$f.tmp" || true
+                  mv "$f.tmp" "$f"
+                done
+              fi
               if [ -s "$RELATED_FILE" ]; then
                 echo ""
                 echo "#### 関連項目の統合判定"
                 PRS="$(paste -sd, <<< "$NUMS")" ITEM_CATEGORIES_FILE="$CATEGORIES_FILE" node .github/scripts/filter-related.mjs < "$RELATED_FILE" | while read -r rel; do echo "- ${rel}"; done
-              fi
-              if [ -s "$REVERTS_FILE" ]; then
-                echo ""
-                echo "#### Revert による除外判定"
-                PRS="$(paste -sd, <<< "$NUMS")" node .github/scripts/filter-reverts.mjs < "$REVERTS_FILE" | while read -r rel; do echo "- ${rel}"; done
               fi
             } >> "$GITHUB_STEP_SUMMARY"
           fi
