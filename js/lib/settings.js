@@ -2218,7 +2218,7 @@ const notifySettingChange = _key => {
  * @param {number} [object.btnW=h] 前後ボタンの幅
  * @param {number} [object.siz=g_limitObj.btnSiz] 文字サイズ
  * @param {number} [object.level=1] 1回で動かす幅 (stepSetting の level)
- * @returns {{id: string, update: function}|null}
+ * @returns {{id: string, update: function, remove: function}|null} remove: 部品と通知登録を破棄する
  */
 const createSettingPicker = (_parent, _settingName, {
 	id = `pk${toCapitalize(_settingName)}`, x = 0, y = 0, w = 200, h = g_limitObj.btnHeight,
@@ -2233,25 +2233,30 @@ const createSettingPicker = (_parent, _settingName, {
 		update();
 	};
 	const btnOpts = { y: 0, w: btnW, h, siz, groupName: g_currentPage };
-	picker.appendChild(createCss2Button(`${id}Prev`, `<`, step(-1), { ...btnOpts, x: 0, ariaLabel: `${_settingName} prev` }, g_cssObj.button_Default));
-	picker.appendChild(createCss2Button(`${id}Next`, `>`, step(1), { ...btnOpts, x: w - btnW, ariaLabel: `${_settingName} next` }, g_cssObj.button_Default));
-	picker.appendChild(createDivCss2Label(`${id}Val`, ``, {
+	// 更新は自分が作った要素だけを対象にする (同じIDで作り直された部品を書き換えないため)
+	const btnPrev = createCss2Button(`${id}Prev`, `<`, step(-1), { ...btnOpts, x: 0, ariaLabel: `${_settingName} prev` }, g_cssObj.button_Default);
+	const btnNext = createCss2Button(`${id}Next`, `>`, step(1), { ...btnOpts, x: w - btnW, ariaLabel: `${_settingName} next` }, g_cssObj.button_Default);
+	const valEl = createDivCss2Label(`${id}Val`, ``, {
 		x: btnW, y: 0, w: w - btnW * 2, h, siz, align: C_ALIGN_CENTER,
-	}));
+	});
+	multiAppend(picker, btnPrev, btnNext, valEl);
 
 	const update = () => {
-		const valEl = document.getElementById(`${id}Val`);
-		if (valEl === null) {
+		if (!picker.isConnected) {
 			return;
 		}
 		const disabled = isSettingDisabled(_settingName);
 		valEl.textContent = getSettingText(_settingName);
 		valEl.style.opacity = disabled ? 0.4 : ``;
-		[`Prev`, `Next`].forEach(suffix => setButtonDisabled(document.getElementById(`${id}${suffix}`), disabled, { reason: `picker` }));
+		[btnPrev, btnNext].forEach(btn => setButtonDisabled(btn, disabled, { reason: `picker` }));
 	};
 	update();
-	onSettingChange([_settingName, `${_settingName}Type`], update);
-	return { id, update };
+	const unsubscribe = onSettingChange([_settingName, `${_settingName}Type`], update);
+	const remove = () => {
+		unsubscribe();
+		picker.remove();
+	};
+	return { id, update, remove };
 };
 
 /**
