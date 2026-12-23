@@ -1610,6 +1610,9 @@ const setDifficulty = (_chartChangeFlg) => {
 	resolveKeyFamily();
 	applyRingOnlyDisabled(`option`);
 
+	// 譜面切り替えで直接書き換えた設定 (autoPlay / gauge / excessive 等) も部品へ反映する
+	[`speed`, `scroll`, `reverse`, `gauge`, `autoPlay`, `excessive`].forEach(key => notifySettingChange(key));
+
 	// 設定サマリー表示の更新
 	updateSettingSummary();
 
@@ -2221,7 +2224,7 @@ const createSettingPicker = (_parent, _settingName, {
 	id = `pk${toCapitalize(_settingName)}`, x = 0, y = 0, w = 200, h = g_limitObj.btnHeight,
 	btnW = h, siz = g_limitObj.btnSiz, level = 1,
 } = {}) => {
-	if (!hasSettingDef(_settingName)) {
+	if (!hasSettingDef(_settingName) || document.getElementById(id) !== null) {
 		return null;
 	}
 	const picker = createEmptySprite(_parent, id, { x, y, w, h });
@@ -2382,6 +2385,9 @@ const setSettingDisabled = (_settingName, _disabled, { reason = `use` } = {}) =>
 		}
 	});
 	notifySettingChange(_settingName);
+	if (typeFlg && document.getElementById(`lnk${settingUpper}Type`) !== null) {
+		notifySettingChange(`${_settingName}Type`);
+	}
 };
 
 /**
