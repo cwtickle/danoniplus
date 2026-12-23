@@ -1785,7 +1785,7 @@ const createOptionWindow = _sprite => {
 				updateSettingSummary();
 			}
 			createScText(btn, `SpeedChange`, { x: -32, y: 0, targetLabel: `btnSpeedChange` });
-			refreshHelpPane(`speedChange`);
+			notifySettingChange(`speedChange`);
 		};
 		// ラベルとON/OFFボタンのみを、設定行の左端に寄せて配置する
 		const lblSpeedChange = createDivCss2Label(`lblSpeedChange`, g_lblNameObj.speedChange, {
@@ -2042,7 +2042,7 @@ const createOptionWindow = _sprite => {
 		lnkFadein.textContent = `${g_stateObj.fadein}${g_lblNameObj.percent}`;
 		updateSettingSummary();
 		drawMinimap(g_stateObj.scoreId, { _fadeinFlg: true });
-		refreshHelpPane(`fadein`);
+		notifySettingChange(`fadein`);
 	};
 
 	multiAppend(spriteList.fadein,
@@ -2062,7 +2062,7 @@ const createOptionWindow = _sprite => {
 		g_stateObj.fadein = inputSlider(fadeinSlider, lnkFadein, `fadein`);
 		updateSettingSummary();
 		drawMinimap(g_stateObj.scoreId, { _fadeinFlg: true });
-		refreshHelpPane(`fadein`);
+		notifySettingChange(`fadein`);
 	}, false);
 
 	// ---------------------------------------------------
@@ -2151,6 +2151,104 @@ const setSettingValue = (_settingName, _val) => {
 const getSettingText = _settingName => {
 	const def = g_settingDefs[_settingName];
 	return def === undefined ? `` : `${getStgDetailName(g_stateObj[_settingName])}${def.unitName}`;
+};
+
+/**
+ * 設定変更の通知先 (現在の画面でのみ有効。画面を切り替えるときに clearSettingListeners で破棄する)
+ * @type {Array<{keys: string[]|null, func: function}>}
+ */
+let g_settingListeners = [];
+
+/**
+ * 設定の変更・有効/無効の切り替えを受け取る関数を登録する
+ * @param {string|string[]|null} _keys 対象の設定キー (g_stateObj のキー)。null で全ての設定
+ * @param {function(string|undefined): void} _func 通知時に呼ぶ関数。引数は変更された設定のキー (全体の更新は undefined)
+ * @returns {function} 登録解除用の関数
+ */
+const onSettingChange = (_keys, _func) => {
+	const listener = { keys: _keys === null ? null : [_keys].flat(), func: _func };
+	g_settingListeners.push(listener);
+	return () => {
+		g_settingListeners = g_settingListeners.filter(val => val !== listener);
+	};
+};
+
+/**
+ * 設定画面に登録された通知先をすべて破棄する (画面の切り替え時)
+ */
+const clearSettingListeners = () => {
+	g_settingListeners = [];
+};
+
+/**
+ * 設定が変更されたことを通知する
+ * - 埋め込み詳細ヘルプと、onSettingChange で登録した部品の表示を更新する
+ * - 通知先の処理で例外が出ても、他の通知先には影響させない
+ * @param {string} [_key] 変更された設定のキー。省略時は全ての設定が変更されたものとして扱う
+ */
+const notifySettingChange = _key => {
+	refreshHelpPane(_key);
+	[...g_settingListeners].forEach(({ keys, func }) => {
+		if (_key === undefined || keys === null || keys.includes(_key)) {
+			try {
+				func(_key);
+			} catch (e) {
+				console.error(e);
+			}
+		}
+	});
+};
+
+/**
+ * 設定選択部品 (「 < 」 現在値 「 > 」)。設定画面のボタンとは別の場所に、同じ設定を操作する部品を置く
+ * - 値の変更は stepSetting 経由のため、設定画面のボタンと同じ処理になる
+ * - 他の操作による変更や、設定の有効/無効の切り替えも反映する (画面を切り替えると通知先は破棄される)
+ * - 配置・大きさは呼び出し側が指定する。設定がない場合 (Fadein 等) は何も作らず null を返す
+ * @param {HTMLDivElement} _parent 配置先
+ * @param {string} _settingName 設定名 (speed, motion など)
+ * @param {object} [object]
+ * @param {string} [object.id] 部品のID (既定: pk + 設定名)。子要素は ${id}Prev, ${id}Val, ${id}Next
+ * @param {number} [object.x=0] 
+ * @param {number} [object.y=0] 
+ * @param {number} [object.w=200] 全体の幅
+ * @param {number} [object.h=g_limitObj.btnHeight] 全体の高さ
+ * @param {number} [object.btnW=h] 前後ボタンの幅
+ * @param {number} [object.siz=g_limitObj.btnSiz] 文字サイズ
+ * @param {number} [object.level=1] 1回で動かす幅 (stepSetting の level)
+ * @returns {{id: string, update: function}|null}
+ */
+const createSettingPicker = (_parent, _settingName, {
+	id = `pk${toCapitalize(_settingName)}`, x = 0, y = 0, w = 200, h = g_limitObj.btnHeight,
+	btnW = h, siz = g_limitObj.btnSiz, level = 1,
+} = {}) => {
+	if (!hasSettingDef(_settingName)) {
+		return null;
+	}
+	const picker = createEmptySprite(_parent, id, { x, y, w, h });
+	const step = dir => () => {
+		stepSetting(_settingName, dir, { level });
+		update();
+	};
+	const btnOpts = { y: 0, w: btnW, h, siz, groupName: g_currentPage };
+	picker.appendChild(createCss2Button(`${id}Prev`, `<`, step(-1), { ...btnOpts, x: 0, ariaLabel: `${_settingName} prev` }, g_cssObj.button_Default));
+	picker.appendChild(createCss2Button(`${id}Next`, `>`, step(1), { ...btnOpts, x: w - btnW, ariaLabel: `${_settingName} next` }, g_cssObj.button_Default));
+	picker.appendChild(createDivCss2Label(`${id}Val`, ``, {
+		x: btnW, y: 0, w: w - btnW * 2, h, siz, align: C_ALIGN_CENTER,
+	}));
+
+	const update = () => {
+		const valEl = document.getElementById(`${id}Val`);
+		if (valEl === null) {
+			return;
+		}
+		const disabled = isSettingDisabled(_settingName);
+		valEl.textContent = getSettingText(_settingName);
+		valEl.style.opacity = disabled ? 0.4 : ``;
+		[`Prev`, `Next`].forEach(suffix => setButtonDisabled(document.getElementById(`${id}${suffix}`), disabled, { reason: `picker` }));
+	};
+	update();
+	onSettingChange([_settingName, `${_settingName}Type`], update);
+	return { id, update };
 };
 
 /**
@@ -2283,6 +2381,7 @@ const setSettingDisabled = (_settingName, _disabled, { reason = `use` } = {}) =>
 			sc.style.display = updateDisabledReasons(sc, _disabled, reason) ? C_DIS_NONE : ``;
 		}
 	});
+	notifySettingChange(_settingName);
 };
 
 /**
@@ -4574,7 +4673,7 @@ const applySettingNum = (_settingName, _settingNum, { func = () => true, unitNam
 	if (document.getElementById(`settingSumSprite`) !== null) {
 		updateSettingSummary();
 	}
-	refreshHelpPane(_settingName);
+	notifySettingChange(_settingName);
 };
 
 /**
@@ -4617,7 +4716,7 @@ const setReverse = _btn => {
 		g_stateObj.reverse = g_settings.reverses[g_settings.reverseNum];
 		setReverseView(_btn);
 		updateSettingSummary();
-		refreshHelpPane(`reverse`);
+		notifySettingChange(`reverse`);
 	}
 };
 
@@ -4777,7 +4876,7 @@ const setExcessive = (_btn, _val) => {
 	updateSettingSummary();
 	_btn.classList.replace(g_cssObj[`button_Rev${g_settings.excessives[curExcessive]}`],
 		g_cssObj[`button_Rev${g_settings.excessives[g_settings.excessiveNum]}`]);
-	refreshHelpPane(`excessive`);
+	notifySettingChange(`excessive`);
 };
 
 /**
@@ -5642,7 +5741,7 @@ const createSettingsDisplayWindow = _sprite => {
 				// 値が変更された設定 (連動して変更されたものを含む) のみ、詳細ヘルプの埋め込み表示に通知
 				displayKeys.forEach((key, i) => {
 					if (g_stateObj[key] !== prevStates[i]) {
-						refreshHelpPane(key);
+						notifySettingChange(key);
 					}
 				});
 			};
@@ -6015,7 +6114,7 @@ const exSettingInit = () => {
 			g_stateObj.d_arroweffect = boolToSwitch(g_stateObj.effect !== C_FLG_OFF || g_headerObj.arrowEffectSetFlg);
 			g_headerObj.arrowEffectUse = g_stateObj.effect === C_FLG_OFF && g_headerObj.arrowEffectUseOrg;
 			g_headerObj.arrowEffectSet = g_stateObj.d_arroweffect;
-			refreshHelpPane(`d_arroweffect`);
+			notifySettingChange(`d_arroweffect`);
 		},
 	});
 	createGeneralSettingEx(spriteList, `camoufrage`, { defaultList: [] });
