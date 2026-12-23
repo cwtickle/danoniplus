@@ -839,7 +839,12 @@ if (!version.isLatestMajor && !o.prSpec && o.releaseBody) {
     if (o.prSpec) review('prs', `--pr-spec を Release 本文から復元しました: ${o.prSpec} (PR 番号が本文に無い項目は含まれません)`);
 }
 
-if (!version.isLatestMajor && !o.prSpec) {
+const emptyReleaseBody = !version.isLatestMajor && !o.prSpec && o.releaseBody
+    && /Files changed/.test(fs.readFileSync(o.releaseBody, 'utf8'));
+if (emptyReleaseBody) {
+    review('prs', 'Release 本文に PR クレジットがありません。項目が空のリリース (Revert ペアのみ等) として、タグ範囲の PR から収集します');
+}
+if (!version.isLatestMajor && !o.prSpec && !emptyReleaseBody) {
     const msg = `${o.tag} はサポート版です。取り込む PR・項目を --pr-spec で指定してください (例: --pr-spec "2333:2+3,2340")。` +
         `--release-body の本文からも PR を復元できませんでした。Release facts の収集をスキップしました`;
     console.log(`::notice::${msg}`);
@@ -867,12 +872,15 @@ for (const r of revertRows) {
 
 const items = [];
 const fixCandidates = [];
+const excludedFixItems = [];
 const documentation = [];
 const otherComments = [];
 for (const pr of prs) {
     if (excludedPrs.has(pr.number)) {
         // 公開済み本文が項目を載せている場合 (R12) に備え、重要度・原因バージョンだけは復元できるようにする
-        fixCandidates.push(...parseItems(pr, prSpec?.get(pr.number) ?? null).fixCandidates);
+        const parsedExcluded = parseItems(pr, prSpec?.get(pr.number) ?? null);
+        fixCandidates.push(...parsedExcluded.fixCandidates);
+        excludedFixItems.push(...parsedExcluded.items.filter((i) => i.fix));
         continue;
     }
     const parsed = parseItems(pr, prSpec?.get(pr.number) ?? null);
@@ -1005,6 +1013,7 @@ const facts = {
     items,
     revertedPrs,
     fixCandidates,
+    excludedFixItems,
     otherComments,
     documentation,
     contributors,
