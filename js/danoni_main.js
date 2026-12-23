@@ -2548,6 +2548,7 @@ const clearWindow = (_customDisplayName = ``) => {
 	resetLaneTouch();
 	closeDisplayPreview();
 	closeHelpPane();
+	clearSettingListeners();
 	resetKeyControl();
 	resetTransform();
 	resetXY();

@@ -1548,6 +1548,8 @@ const g_settings = {
     environments: [`adjustment`, `volume`, `colorType`, `appearance`, `opacity`, `hitPosition`, `laneSpread`, `ringSpeed`, `ringGuide`,
         `arrowJdgX`, `arrowJdgY`, `frzJdgX`, `frzJdgY`, `shortcutX`, `shortcutY`, `speedUpX`, `speedUpY`],
     keyStorages: [`reverse`, `keyCtrl`, `keyCtrlPtn`, `shuffle`, `color`, `stepRtn`, `shortcut`],
+    // 譜面切り替え (setDifficulty) で直接書き換わるため、変更通知が必要な設定キー
+    difficultyNotifyKeys: [`speed`, `scroll`, `reverse`, `gauge`, `autoPlay`, `excessive`],
     colorStorages: [`setColor`, `setShadowColor`, `frzColor`, `frzShadowColor`],
 
     mSelectableTerms: 3,
