@@ -1933,6 +1933,8 @@ const createOptionWindow = _sprite => {
 	// リバース (Reverse) / スクロール (Scroll)
 	// 縦位置: 4
 	createGeneralSetting(spriteList.reverse, `reverse`, {
+		// Scrollの選択肢にReverseがある場合は、Reverse設定は使えない (setReverse と同じ条件)
+		isAvailable: () => !g_settings.scrolls.includes(C_FLG_REVERSE),
 		addRFunc: () => {
 			if (g_headerObj.scrollUse && g_settings.scrolls.length > 1) {
 				setReverseView(document.getElementById(`btnReverse`));
@@ -2083,7 +2085,7 @@ const createOptionWindow = _sprite => {
  * 設定の定義 (createGeneralSetting で作成した設定を、設定名をキーにして登録)
  * - スキンなどが、設定画面のボタンを介さずに、値の変更・取得を行うために使用する
  * - 値の変更・取得は、stepSetting / getSettingText / isSettingDisabled を使用すること
- * @type {Object.<string, { name: string, page: string, linkId: string, unitName: string, skipTerms: number[], change: Function, set: Function }>}
+ * @type {Object.<string, { name: string, page: string, linkId: string, unitName: string, skipTerms: number[], isAvailable: Function, change: Function, set: Function }>}
  */
 const g_settingDefs = {};
 
@@ -2096,12 +2098,14 @@ const hasSettingDef = _settingName =>
 	g_settingDefs[_settingName] !== undefined && document.getElementById(g_settingDefs[_settingName].linkId) !== null;
 
 /**
- * 設定が使えない状態かどうか (xxxUse: false、リングのみの譜面など。ボタンの無効表示と同じ状態)
+ * 設定が使えない状態かどうか (xxxUse: false、リングのみの譜面など。ボタンの無効表示と同じ状態。
+ * Scrollの選択肢にReverseがある場合のReverseのように、設定ごとの使用条件 (isAvailable) を満たさない場合も含む)
  * @param {string} _settingName 設定名
  * @returns {boolean}
  */
 const isSettingDisabled = _settingName =>
-	document.getElementById(g_settingDefs[_settingName]?.linkId)?.getAttribute(`aria-disabled`) === `true`;
+	document.getElementById(g_settingDefs[_settingName]?.linkId)?.getAttribute(`aria-disabled`) === `true`
+	|| g_settingDefs[_settingName]?.isAvailable?.() === false;
 
 /**
  * 設定の値を前後に動かす (設定画面のボタンと同じ処理で、無効な設定は動かさない)
@@ -2161,10 +2165,12 @@ const getSettingText = _settingName => {
  * @param {string} [object.scLabel=''] ショートカットキーの表示名
  * @param {number} [object.roundNum=0] 設定スキップ間隔の丸め基準数
  * @param {number} [object.adjY=0] 設定ボタンのY座標位置
+ * @param {Function} [object.isAvailable] 設定が使える状態かを返す処理 (使えない状態では、stepSetting / setSettingValue は値を変えない)
  */
 const createGeneralSetting = (_obj, _settingName, { unitName = ``,
 	skipTerms = fillArray(3, 1), hiddenBtn = false, addRFunc = () => { }, addLFunc = addRFunc,
-	settingLabel = _settingName, displayName = g_currentPage, scLabel = ``, roundNum = 0, adjY = 0 } = {}) => {
+	settingLabel = _settingName, displayName = g_currentPage, scLabel = ``, roundNum = 0, adjY = 0,
+	isAvailable = () => true } = {}) => {
 
 	const settingUpper = toCapitalize(_settingName);
 	const linkId = `lnk${settingUpper}`;
@@ -2228,7 +2234,7 @@ const createGeneralSetting = (_obj, _settingName, { unitName = ``,
 
 	// 設定の定義を登録 (スキンなどが、ボタンを介さずに値の変更・取得を行うため)
 	g_settingDefs[_settingName] = {
-		name: _settingName, page: displayName, linkId, unitName, skipTerms,
+		name: _settingName, page: displayName, linkId, unitName, skipTerms, isAvailable,
 		// 値を前後に動かす処理 (各ボタンと同じ処理)
 		change: (_dir, _level) => setSetting(skipTerms[_level] * _dir, _settingName,
 			{ func: () => (_dir > 0 ? addRFunc : addLFunc)(), unitName, roundNum }),
@@ -2411,7 +2417,8 @@ const makeHelpBody = (_body, _msg, _stateKey) => {
 		rowElms.forEach(({ nameList, row }) => {
 			const on = nameList.some(name => names.includes(name));
 			row.style.background = on ? `rgba(80,140,255,0.25)` : ``;
-			if (nameList.some(name => focusNames.includes(name))) {
+			// 隠している行は offsetTop が 0 になるため、スクロール位置の調整から除く
+			if (row.style.display !== `none` && nameList.some(name => focusNames.includes(name))) {
 				// 本文がスクロールする場合は、選択行が見える位置へ寄せる
 				const [top, bottom] = [row.offsetTop, row.offsetTop + row.offsetHeight];
 				if (top < _body.scrollTop) {
@@ -4005,7 +4012,7 @@ const makeHelpPreview = (_parent, _key, _top, _height, {
 	if (applyMain && isSettingDisabled(_key)) {
 		chips.forEach(chip => setButtonDisabled(chip, true));
 	}
-	if (applySub && isSettingDisabled(def.sub)) {
+	if ((applySub && isSettingDisabled(def.sub)) || (applyMain && !applySub)) {
 		subChips.forEach(chip => setButtonDisabled(chip, true));
 	}
 
@@ -4038,6 +4045,8 @@ const makeHelpPreview = (_parent, _key, _top, _height, {
 
 	// Typeの選択 (mustMainがtrueで本体を変更できる場合は、OFF/Default以外にする)
 	const selectSub = opt => {
+		// 本体を設定へ反映するのに、Typeは反映できない場合 (Type設定が使えないなど) は、本体だけが変わらないよう何も変えない
+		if (applyMain && !applySub) return;
 		const base = g_helpPreviewDefs[_key]?.mustMain ? optList[1] : optList[0];
 		const nextMain = selected === optList[0] && optList.includes(base) ? base : selected;
 		if (!setStateValue(def.sub, opt, applySub)) return;
