@@ -312,7 +312,7 @@ const makeDifList = (_difList, _targetKey = ``) => {
 		}
 	});
 	if (document.getElementById(`lblDifCnt`) === null) {
-		difCover.appendChild(createDivCss2Label(`lblDifCnt`, ``, {
+		document.getElementById(`difCover`).appendChild(createDivCss2Label(`lblDifCnt`, ``, {
 			x: 0, y: 27, w: g_limitObj.difCoverWidth, h: 16, siz: 12, fontWeight: `bold`,
 		}));
 	}
@@ -326,8 +326,9 @@ const makeDifList = (_difList, _targetKey = ``) => {
 /**
  * 譜面セレクター位置の変更ボタン
  * @param {number} _scrollNum 
+ * @param {{x: number, y: number}} [_btnPos] 上下ボタンの中心位置
  */
-const makeDifBtn = (_scrollNum = 1) => {
+const makeDifBtn = (_scrollNum = 1, _btnPos = { x: 430, y: 40 }) => {
 	const dir = _scrollNum === 1 ? `D` : `U`;
 	return createCss2Button(`btnDif${dir}`, g_settingBtnObj.chara[dir], () => {
 		do {
@@ -335,11 +336,35 @@ const makeDifBtn = (_scrollNum = 1) => {
 		} while (g_stateObj.filterKeys !== `` && g_stateObj.filterKeys !== g_headerObj.keyLabels[g_stateObj.scoreId]);
 		setDifficulty(true);
 		deleteChildspriteAll(`difList`);
-		makeDifList(difList, g_stateObj.filterKeys);
+		makeDifList(document.getElementById(`difList`), g_stateObj.filterKeys);
 		g_keyObj.prevKey = g_keyObj.currentKey;
 	}, {
-		x: 430 + _scrollNum * 10, y: 40, w: 20, h: 20, siz: g_limitObj.jdgCntsSiz,
+		x: _btnPos.x + _scrollNum * 10, y: _btnPos.y, w: 20, h: 20, siz: g_limitObj.jdgCntsSiz,
 	}, g_cssObj.button_Mini);
+};
+
+/**
+ * 譜面セレクターの配置先と領域 (setDifSelectorArea で指定。未指定は標準の設定画面の配置)
+ * @type {{parent: HTMLDivElement, list: object, cover: object, filter: object}|null}
+ */
+let g_difSelectorArea = null;
+
+/**
+ * 譜面セレクター (difSelector) を表示する配置先と領域を指定する (現在の画面でのみ有効)
+ * - 譜面セレクターは配置先の最前面に作成される。他の要素より前面に出したい場合は、その要素より後ろの配置先を指定する
+ * - 領域は省略すると標準の設定画面の値 (g_windowObj.difList, difCover, difFilter) を使う。
+ *   list は x, y, w, h を指定する。上下ボタンは list の右端に置く。cover (キー別フィルタ) は list の左側が目安
+ * @param {HTMLDivElement} _parent 配置先
+ * @param {object} [object]
+ * @param {object} [object.list] 譜面一覧の配置 ({x, y, w, h})
+ * @param {object} [object.cover] フィルタ領域の配置
+ * @param {object} [object.filter] フィルタボタン領域の配置 (cover の中の位置)
+ */
+const setDifSelectorArea = (_parent, { list = g_windowObj.difList, cover = g_windowObj.difCover, filter = g_windowObj.difFilter } = {}) => {
+	if (g_difSelectorArea === null) {
+		g_settingCleanups.push(() => g_difSelectorArea = null);
+	}
+	g_difSelectorArea = { parent: _parent, list, cover, filter };
 };
 
 /**
@@ -349,9 +374,14 @@ const makeDifBtn = (_scrollNum = 1) => {
 const createDifWindow = (_key = ``) => {
 	g_currentPage = `difSelector`;
 	setShortcutEvent(g_currentPage);
-	const difList = createEmptySprite(optionsprite, `difList`, g_windowObj.difList, g_cssObj.settings_DifSelector);
-	const difCover = createEmptySprite(optionsprite, `difCover`, g_windowObj.difCover, g_cssObj.settings_DifSelector);
-	const difFilter = createEmptySprite(difCover, `difFilter`, g_windowObj.difFilter, g_cssObj.settings_DifSelector)
+
+	// 配置先・領域は、setDifSelectorArea で指定されていればそれを使う (配置先が画面から外れている場合は標準の配置)
+	const area = g_difSelectorArea?.parent.isConnected ? g_difSelectorArea : null;
+	const parent = area?.parent ?? document.getElementById(`optionsprite`);
+	const listPos = area?.list ?? g_windowObj.difList;
+	const difList = createEmptySprite(parent, `difList`, listPos, g_cssObj.settings_DifSelector);
+	const difCover = createEmptySprite(parent, `difCover`, area?.cover ?? g_windowObj.difCover, g_cssObj.settings_DifSelector);
+	const difFilter = createEmptySprite(difCover, `difFilter`, area?.filter ?? g_windowObj.difFilter, g_cssObj.settings_DifSelector)
 
 	// リスト再作成
 	makeDifList(difList, _key);
@@ -388,7 +418,9 @@ const createDifWindow = (_key = ``) => {
 	});
 	difFilter.scrollTop = Math.max(pos * g_limitObj.setLblHeight - parseInt(difFilter.style.height), 0);
 
-	multiAppend(optionsprite, makeDifBtn(-1), makeDifBtn());
+	// 上下ボタンは、一覧の右端 (標準: x=430, y=40) に置く
+	const btnPos = { x: listPos.x + listPos.w - 15, y: listPos.y - 20 };
+	multiAppend(parent, makeDifBtn(-1, btnPos), makeDifBtn(1, btnPos));
 };
 
 /**
