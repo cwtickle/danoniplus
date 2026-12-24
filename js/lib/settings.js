@@ -2435,7 +2435,7 @@ const createSettingList = (_parent, _items, {
 				return;
 			}
 			row.style.top = wUnit(pos * rowH);
-			row.innerHTML = showValue ? `${label}<span style="float:right">${getSettingText(name)}</span>` : label;
+			row.innerHTML = showValue ? `${label}<span style="float:right;font-size:70%;opacity:0.75">${getSettingText(name)}</span>` : label;
 			row.classList.toggle(g_cssObj.button_RevON, name === current);
 			if (name === current) {
 				row.setAttribute(`aria-current`, `true`);
