@@ -2303,10 +2303,11 @@ const createSettingPicker = (_parent, _settingName, {
 			const cols = Math.max(1, Math.floor(width / 110));
 			const chipW = width / cols;
 			list.forEach((val, idx) => {
-				const chip = createCss2Button(`${id}Chip${idx}`,
-					`${getStgDetailName(val)}${g_settingDefs[_settingName].unitName ?? ``}`,
+				const chipText = `${getStgDetailName(val)}${g_settingDefs[_settingName].unitName ?? ``}`;
+				const chip = createCss2Button(`${id}Chip${idx}`, chipText,
 					() => { setSettingValue(_settingName, val); update(); },
-					{ x: (idx % cols) * chipW, y: Math.floor(idx / cols) * h, w: chipW, h, siz, groupName: g_currentPage },
+					{ x: (idx % cols) * chipW, y: Math.floor(idx / cols) * h, w: chipW, h,
+						siz: getFontSize2(chipText, chipW - 10, { maxSiz: siz }), groupName: g_currentPage },
 					g_cssObj.button_Default);
 				controls.push(chip);
 				picker.appendChild(chip);
