@@ -2289,7 +2289,7 @@ const createSettingPicker = (_parent, _settingName, {
 		} else if (mode === `popup`) {
 			const openPopup = () => {
 				document.getElementById(`${id}Popup`)?.remove();
-				const cols = Math.max(1, Math.floor(width / 110));
+				const cols = Math.max(1, 2);
 				const itemH = 32;
 				const rows = Math.ceil(list.length / cols);
 				const popup = createEmptySprite(picker, `${id}Popup`, {
@@ -2331,7 +2331,7 @@ const createSettingPicker = (_parent, _settingName, {
 			picker.style.height = wUnit(h);
 		} else {
 			// chips / toggle: 選択肢を直接タップで選ぶ。現在値は枠で示す
-			const cols = Math.max(1, Math.floor(width / 110));
+			const cols = Math.max(1, 2);
 			const chipW = width / cols;
 			list.forEach((val, idx) => {
 				const chipText = `${getStgDetailName(val)}${g_settingDefs[_settingName].unitName ?? ``}`;
