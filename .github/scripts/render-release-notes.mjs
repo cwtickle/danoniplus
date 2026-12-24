@@ -74,7 +74,7 @@ function buildEntries(items, overrides) {
         }
     }
 
-    // 関連項目 (mergeInto) は統合先の項目の箇条書きに含める (PR 番号を並記する。統合した項目の本文は Remarks に出さない)
+    // 関連項目 (mergeInto) は同じグループとして統合先の下に並べて表示する (見出しは残し、本文は Remarks に出さない)
     const absorbed = new Map();
     for (const item of ordered) {
         if (!item.mergeInto) continue;
@@ -110,7 +110,7 @@ function buildEntries(items, overrides) {
             text += ' <!-- 要確認: 分類(feat/improve/fix/chore)が不明です -->';
         }
         const members = withAbsorbed([item]);
-        entries[category].push({ text, prs: members.map((m) => m.pr), bodies: members.filter((m) => !m.mergeInto).map((m) => m.body), remarksTitle: item.title, items: members });
+        entries[category].push({ text, prs: members.map((m) => m.pr), bodies: members.filter((m) => !m.mergeInto).map((m) => m.body), remarksTitle: item.title, items: members, subItems: members.filter((m) => m.mergeInto) });
     }
     return entries;
 }
@@ -138,7 +138,8 @@ function bulletList(entries, includeFixIds = false) {
         const credit = includeFixIds
             ? `${ids.length || includeFixIds === 'always' ? ` <!-- fix-items: ${ids.join(', ')} -->` : ''} <!-- member-items: ${memberIds.join(', ')} -->`
             : '';
-        return `- ${e.text} ${prNote(e.prs)}${credit}`;
+        const subs = (e.subItems ?? []).map((m) => `  - ${m.title} ${prNote([m.pr])}`);
+        return [`- ${e.text} ${prNote(e.prs)}${credit}`, ...subs].join('\n');
     });
 }
 
