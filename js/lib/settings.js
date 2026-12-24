@@ -2039,8 +2039,8 @@ const createOptionWindow = _sprite => {
 		g_lblPosObj.lnkFadein, g_cssObj.settings_FadeinBar);
 	spriteList.fadein.appendChild(lnkFadein);
 
-	const setFadein = _sign => {
-		g_stateObj.fadein = nextPos(g_stateObj.fadein, _sign, 100);
+	const setFadein = (_sign, _step = 1) => {
+		g_stateObj.fadein = nextPos(g_stateObj.fadein, _sign * _step, 100);
 		fadeinSlider.value = g_stateObj.fadein;
 		lnkFadein.textContent = `${g_stateObj.fadein}${g_lblNameObj.percent}`;
 		updateSettingSummary();
@@ -2067,6 +2067,21 @@ const createOptionWindow = _sprite => {
 		drawMinimap(g_stateObj.scoreId, { _fadeinFlg: true });
 		notifySettingChange(`fadein`);
 	}, false);
+
+	// 設定の定義を登録 (スライダー設定のため、値は 0〜99 の数値。level 0 は 10 刻み)
+	g_settingDefs.fadein = {
+		name: `fadein`, page: `option`, pattern: `slider`, linkId: `lnkFadeinR`, list: () => [...Array(100).keys()], unitName: g_lblNameObj.percent, skipTerms: [10, 1, 1],
+		text: () => `${g_stateObj.fadein}${g_lblNameObj.percent}`,
+		change: (_dir, _level) => setFadein(_dir, _level === 0 ? 10 : 1),
+		set: _num => {
+			g_stateObj.fadein = Math.min(Math.max(Number(_num), 0), 99);
+			fadeinSlider.value = g_stateObj.fadein;
+			lnkFadein.textContent = `${g_stateObj.fadein}${g_lblNameObj.percent}`;
+			updateSettingSummary();
+			drawMinimap(g_stateObj.scoreId, { _fadeinFlg: true });
+			notifySettingChange(`fadein`);
+		},
+	};
 
 	// ---------------------------------------------------
 	// ボリューム (Volume) 
@@ -2153,7 +2168,7 @@ const setSettingValue = (_settingName, _val) => {
  */
 const getSettingText = _settingName => {
 	const def = g_settingDefs[_settingName];
-	return def === undefined ? `` : `${getStgDetailName(g_stateObj[_settingName])}${def.unitName}`;
+	return def === undefined ? `` : (def.text?.() ?? `${getStgDetailName(g_stateObj[_settingName])}${def.unitName}`);
 };
 
 /**
@@ -2161,6 +2176,15 @@ const getSettingText = _settingName => {
  * @type {Array<{keys: string[]|null, func: function}>}
  */
 let g_settingListeners = [];
+
+/**
+ * 画面を切り替えるときに実行する後始末 (部品が登録したショートカットの削除など)
+ * @type {function[]}
+ */
+const g_settingCleanups = [];
+
+/** 設定リストが登録したショートカット (破棄済みの先行登録を飛ばして復元するため) */
+const g_settingShortcutRegs = [];
 
 /**
  * 設定の変更・有効/無効の切り替えを受け取る関数を登録する
@@ -2181,6 +2205,8 @@ const onSettingChange = (_keys, _func) => {
  */
 const clearSettingListeners = () => {
 	g_settingListeners = [];
+	g_settingCleanups.splice(0).reverse().forEach(func => func());
+	g_settingShortcutRegs.length = 0;
 };
 
 /**
@@ -2203,60 +2229,405 @@ const notifySettingChange = _key => {
 };
 
 /**
- * 設定選択部品 (「 < 」 現在値 「 > 」)。設定画面のボタンとは別の場所に、同じ設定を操作する部品を置く
- * - 値の変更は stepSetting 経由のため、設定画面のボタンと同じ処理になる
+ * 設定値の変更部品。設定画面のボタンとは別の場所に、同じ設定を操作する部品を置く
+ * - 表示パターンは設定定義の pattern が既定で、呼び出し側の pattern で上書きできる
+ *   slider: スライダーで選ぶ / toggle: 2択ボタン / stepper: 「 < 」 現在値 「 > 」 / popup: ボタンを押すと全選択肢が出て選ぶ
+ * - 既定パターンが未定義の場合は、選択肢が2つなら toggle、12以下なら popup、それ以外は slider
+ * - 横幅は g_btnWidth(3 / 4) を上限とする
  * - 他の操作による変更や、設定の有効/無効の切り替えも反映する (画面を切り替えると通知先は破棄される)
- * - 配置・大きさは呼び出し側が指定する。設定がない場合 (Fadein 等) は何も作らず null を返す
  * @param {HTMLDivElement} _parent 配置先
  * @param {string} _settingName 設定名 (speed, motion など)
  * @param {object} [object]
- * @param {string} [object.id] 部品のID (既定: pk + 設定名)。子要素は ${id}Prev, ${id}Val, ${id}Next
- * @param {number} [object.x=0] 
- * @param {number} [object.y=0] 
- * @param {number} [object.w=200] 全体の幅
- * @param {number} [object.h=g_limitObj.btnHeight] 全体の高さ
- * @param {number} [object.btnW=h] 前後ボタンの幅
+ * @param {string} [object.id] 部品のID (既定: pk + 設定名)
+ * @param {string} [object.pattern] 表示パターン (popup / slider / toggle / stepper)
+ * @param {number} [object.x=0]
+ * @param {number} [object.y=0]
+ * @param {number} [object.w] 全体の幅 (既定・上限とも g_btnWidth(3 / 4))
+ * @param {number} [object.h=g_limitObj.btnHeight] 1行分の高さ
  * @param {number} [object.siz=g_limitObj.btnSiz] 文字サイズ
- * @param {number} [object.level=1] 1回で動かす幅 (stepSetting の level)
+ * @param {number} [object.level=1] stepper で1回に動かす幅
  * @returns {{id: string, update: function, remove: function}|null} remove: 部品と通知登録を破棄する
  */
 const createSettingPicker = (_parent, _settingName, {
-	id = `pk${toCapitalize(_settingName)}`, x = 0, y = 0, w = 200, h = g_limitObj.btnHeight,
-	btnW = h, siz = g_limitObj.btnSiz, level = 1,
+	id = `pk${toCapitalize(_settingName)}`, pattern, x = 0, y = 0,
+	w = g_btnWidth(3 / 4), h = g_limitObj.btnHeight, siz = g_limitObj.btnSiz, level = 1,
 } = {}) => {
 	if (!hasSettingDef(_settingName) || document.getElementById(id) !== null) {
 		return null;
 	}
-	const picker = createEmptySprite(_parent, id, { x, y, w, h });
-	const step = dir => () => {
-		stepSetting(_settingName, dir, { level });
+	const width = Math.min(w, g_btnWidth(3 / 4));
+	const getList = () => g_settingDefs[_settingName].list?.() ?? g_settings[`${_settingName}s`] ?? [];
+	const mode = pattern ?? g_settingDefs[_settingName].pattern ??
+		(getList().length === 2 ? `toggle` : getList().length <= 12 ? `popup` : `slider`);
+	const picker = createEmptySprite(_parent, id, { x, y, w: width, h });
+	const controls = [];
+	let renderedList = [];
+	let slider = null;
+	let valEl = null;
+
+	const rebuild = () => {
+		g_handler.removeByContainer(picker);
+		picker.textContent = ``;
+		controls.length = 0;
+		slider = null;
+		const list = getList();
+		renderedList = [...list];
+		const disabled = isSettingDisabled(_settingName);
+		if (mode === `slider` && list.length > 1) {
+			valEl = createDivCss2Label(`${id}Val`, getSettingText(_settingName),
+				{ x: 0, y: 0, w: width, h: h / 2, siz, align: C_ALIGN_CENTER });
+			const bar = createDivCss2Label(`${id}Bar`,
+				`<input id="${id}Slider" type="range" min="0" max="${list.length - 1}" step="1" style="width:100%">`,
+				{ x: 0, y: h / 2, w: width, h: h / 2, pointerEvents: C_DIS_AUTO });
+			multiAppend(picker, valEl, bar);
+			slider = bar.querySelector(`input`);
+			slider.disabled = disabled;
+			g_handler.addListener(slider, `input`, () => {
+				setSettingValue(_settingName, list[Number(slider.value)]);
+			}, false);
+			picker.style.height = wUnit(h);
+		} else if (mode === `popup`) {
+			const closePopup = () => {
+				const old = document.getElementById(`${id}Popup`);
+				if (old !== null) {
+					g_handler.removeByContainer(old);
+					old.remove();
+				}
+			};
+			const openPopup = () => {
+				closePopup();
+				const cols = Math.max(1, 2);
+				const itemH = 32;
+				const rows = Math.ceil(list.length / cols);
+				const popup = createEmptySprite(picker, `${id}Popup`, {
+					x: 0, y: h + 4, w: width, h: Math.min(rows, 10) * itemH, overflowY: rows > 10 ? C_DIS_AUTO : `hidden`, overflowX: `hidden`, pointerEvents: C_DIS_AUTO,
+				});
+				Object.assign(popup.style, {
+					zIndex: `20`, background: `rgba(30,30,30,0.97)`, border: `1px solid rgba(255,255,255,0.25)`,
+					borderRadius: `8px`, boxShadow: `0 8px 24px rgba(0,0,0,0.5)`, padding: `4px`,
+					boxSizing: `border-box`,
+				});
+				list.forEach((val, idx) => {
+					const itemText = `${getStgDetailName(val)}${g_settingDefs[_settingName].unitName ?? ``}`;
+					const item = createCss2Button(`${id}Item${idx}`, itemText,
+						() => { setSettingValue(_settingName, val); closePopup(); update(); },
+						{ x: (idx % cols) * (width / cols), y: Math.floor(idx / cols) * itemH, w: width / cols, h: itemH, siz: getFontSize2(itemText, width / cols - 10, { maxSiz: siz }),
+							groupName: g_currentPage }, g_cssObj.button_Default);
+					if (`${val}` === `${g_stateObj[_settingName]}`) {
+						item.style.background = `rgba(255,255,255,0.18)`;
+					}
+					popup.appendChild(item);
+				});
+			};
+			valEl = createCss2Button(`${id}Val`, getSettingText(_settingName), openPopup,
+				{ x: 0, y: 0, w: width, h, siz, groupName: g_currentPage }, g_cssObj.button_Default);
+			controls.push(valEl);
+			picker.appendChild(valEl);
+			picker.style.height = wUnit(h);
+		} else if (mode === `stepper`) {
+			const btnW = h;
+			const step = dir => () => { stepSetting(_settingName, dir, { level }); update(); };
+			const btnPrev = createCss2Button(`${id}Prev`, `<`, step(-1),
+				{ x: 0, y: 0, w: btnW, h, siz, groupName: g_currentPage }, g_cssObj.button_Default);
+			const btnNext = createCss2Button(`${id}Next`, `>`, step(1),
+				{ x: width - btnW, y: 0, w: btnW, h, siz, groupName: g_currentPage }, g_cssObj.button_Default);
+			valEl = createCss2Button(`${id}Val`, getSettingText(_settingName), step(1),
+				{ x: btnW, y: 0, w: width - btnW * 2, h, siz, groupName: g_currentPage, cxtFunc: step(-1) }, g_cssObj.button_Default);
+			controls.push(btnPrev, btnNext, valEl);
+			multiAppend(picker, btnPrev, btnNext, valEl);
+			picker.style.height = wUnit(h);
+		} else {
+			// toggle: 2択を直接タップで選ぶ
+			const cols = Math.max(1, 2);
+			const chipW = width / cols;
+			list.forEach((val, idx) => {
+				const chipText = `${getStgDetailName(val)}${g_settingDefs[_settingName].unitName ?? ``}`;
+				const chip = createCss2Button(`${id}Chip${idx}`, chipText,
+					() => { setSettingValue(_settingName, val); update(); },
+					{ x: (idx % cols) * chipW, y: Math.floor(idx / cols) * h, w: chipW, h,
+						siz: getFontSize2(chipText, chipW - 10, { maxSiz: siz }), groupName: g_currentPage },
+					g_cssObj.button_Default);
+				controls.push(chip);
+				picker.appendChild(chip);
+			});
+			picker.style.height = wUnit(Math.ceil(list.length / cols) * h);
+		}
 		update();
 	};
-	const btnOpts = { y: 0, w: btnW, h, siz, groupName: g_currentPage };
-	// 更新は自分が作った要素だけを対象にする (同じIDで作り直された部品を書き換えないため)
-	const btnPrev = createCss2Button(`${id}Prev`, `<`, step(-1), { ...btnOpts, x: 0, ariaLabel: `${_settingName} prev` }, g_cssObj.button_Default);
-	const btnNext = createCss2Button(`${id}Next`, `>`, step(1), { ...btnOpts, x: w - btnW, ariaLabel: `${_settingName} next` }, g_cssObj.button_Default);
-	const valEl = createDivCss2Label(`${id}Val`, ``, {
-		x: btnW, y: 0, w: w - btnW * 2, h, siz, align: C_ALIGN_CENTER,
-	});
-	multiAppend(picker, btnPrev, btnNext, valEl);
 
 	const update = () => {
 		if (!picker.isConnected) {
 			return;
 		}
 		const disabled = isSettingDisabled(_settingName);
-		valEl.textContent = getSettingText(_settingName);
-		valEl.style.opacity = disabled ? 0.4 : ``;
-		[btnPrev, btnNext].forEach(btn => setButtonDisabled(btn, disabled, { reason: `picker` }));
+		if (valEl !== null) {
+			valEl.textContent = getSettingText(_settingName);
+			valEl.style.opacity = disabled ? 0.4 : ``;
+		}
+		if (slider !== null) {
+			const idx = getList().findIndex(val => `${val}` === `${g_stateObj[_settingName]}`);
+			if (idx >= 0) {
+				slider.value = idx;
+			}
+			slider.disabled = disabled;
+		}
+		controls.forEach((btn, idx) => {
+			setButtonDisabled(btn, disabled, { reason: `picker` });
+			if (mode !== `stepper` && mode !== `popup`) {
+				const selected = `${getList()[idx]}` === `${g_stateObj[_settingName]}`;
+				btn.style.outline = selected ? `2px solid currentColor` : ``;
+				btn.style.opacity = disabled ? 0.4 : selected ? 1 : 0.75;
+			}
+		});
 	};
-	update();
-	const unsubscribe = onSettingChange([_settingName, `${_settingName}Type`], update);
+	rebuild();
+	// 選択肢自体が変わる場合 (譜面切り替えなど) に備え、全体通知では作り直す
+	const unsubscribe = onSettingChange([_settingName, `${_settingName}Type`], key => {
+		const list = getList();
+		if (key === undefined || list.length !== renderedList.length ||
+			list.some((val, idx) => `${val}` !== `${renderedList[idx]}`)) {
+			rebuild();
+		} else {
+			update();
+		}
+	});
 	const remove = () => {
 		unsubscribe();
+		g_handler.removeByContainer(picker);
 		picker.remove();
 	};
 	return { id, update, remove };
+};
+
+/**
+ * 設定リスト部品 (設定名と現在値を縦に並べ、選択中の設定を切り替える)
+ * - 使えない設定 (isSettingDisabled) は隠さず、リストから詰めて表示する。使えるようになると元の位置に戻る
+ * - 選択中の設定が使えなくなった場合は、次の設定を選択する
+ * - 表示しきれない場合は縦スクロールできる。選択が変わると選択中の行が見える位置にスクロールする
+ * - 設定ボタンの操作や、他の部品からの変更も現在値の表示に反映する
+ * @param {HTMLDivElement} _parent 配置先
+ * @param {Array<string|{name: string, label: string}>} _items 設定名 (speed, motion など) の一覧。label を指定すると表示名を変更できる
+ * @param {object} [object]
+ * @param {string} [object.id=`settingList`] 部品のID。行は ${id}Row${設定名}
+ * @param {number} [object.x=g_btnX()]
+ * @param {number} [object.y=0]
+ * @param {number} [object.w=g_btnWidth(1 / 4)]
+ * @param {number} [object.h=g_sHeight - 200]
+ * @param {number} [object.rowH=g_limitObj.btnHeight] 1行の高さ
+ * @param {number} [object.siz=g_limitObj.btnSiz] 文字サイズ
+ * @param {boolean} [object.showValue=true] 行に現在値を表示するか
+ * @param {string} [object.selected] 最初に選択する設定名 (省略時は先頭の使える設定)
+ * @param {function(string): void} [object.onSelect] 選択が変わったときの処理 (引数: 設定名)
+ * @param {string} [object.shortcutPage] ショートカットキーを登録する画面名 (g_shortcutObj のキー)。省略時は登録しない
+ * @returns {{id: string, select: function, getSelected: function, moveItem: function, stepValue: function, refresh: function, remove: function}|null} 同じIDの部品が既にある場合は null
+ */
+const createSettingList = (_parent, _items, {
+	id = `settingList`, x = g_btnX(), y = 0, w = g_btnWidth(1 / 4), h = g_sHeight - 200, rowH = g_limitObj.btnHeight,
+	siz = g_limitObj.btnSiz, showValue = true, selected, onSelect = () => { }, shortcutPage,
+} = {}) => {
+	if (document.getElementById(id) !== null) {
+		return null;
+	}
+	const items = [...new Map(_items.map(item => typeof item === `string` ? { name: item, label: g_lblNameObj[toCapitalize(item)] ?? item } : item).map(item => [item.name, item])).values()];
+	const names = items.map(item => item.name);
+	const outer = createEmptySprite(_parent, id, { x, y, w, h, overflow: C_DIS_AUTO });
+	const inner = createEmptySprite(outer, `${id}Inner`, { x: 0, y: 0, w: w, h: 0 });
+	let current = selected !== undefined && names.includes(selected) ? selected : ``;
+
+	const rowId = name => `${id}Row${name}`;
+	const isUsable = name => hasSettingDef(name) && !isSettingDisabled(name);
+	const rows = new Map();
+	items.forEach(({ name, label }) => {
+		const row = createCss2Button(rowId(name), ``, () => select(name), {
+			x: 0, y: 0, w, h: rowH, siz, align: C_ALIGN_LEFT, groupName: g_currentPage, display: C_DIS_NONE,
+			ariaLabel: label,
+		}, g_cssObj.button_Default);
+		inner.appendChild(row);
+		rows.set(name, { row, label });
+	});
+
+	// 行の表示 (使える設定だけを上から詰める)。選択中の設定が使えない場合は次の設定へ移す
+	const refresh = () => {
+		if (!outer.isConnected) {
+			return;
+		}
+		const usable = names.filter(isUsable);
+		const prevCurrent = current;
+		if (!usable.includes(current)) {
+			const idx = names.indexOf(current);
+			const next = [...names.slice(Math.max(idx, 0)), ...names.slice(0, Math.max(idx, 0))].find(isUsable) ?? ``;
+			if (next !== current) {
+				current = next;
+				if (current !== ``) {
+					onSelect(current);
+				}
+			}
+		}
+		const prevTop = rows.get(current)?.row.style.top;
+		let pos = 0;
+		names.forEach(name => {
+			const { row, label } = rows.get(name);
+			const visible = usable.includes(name);
+			row.style.display = visible ? `` : C_DIS_NONE;
+			if (!visible) {
+				return;
+			}
+			row.style.top = wUnit(pos * rowH);
+			row.innerHTML = showValue ? `${label}<span style="float:right;font-size:70%;opacity:0.75">${getSettingText(name)}</span>` : label;
+			row.classList.toggle(g_cssObj.button_RevON, name === current);
+			if (name === current) {
+				row.setAttribute(`aria-current`, `true`);
+			} else {
+				row.removeAttribute(`aria-current`);
+			}
+			pos++;
+		});
+		inner.style.height = wUnit(pos * rowH);
+		if (current !== prevCurrent || rows.get(current)?.row.style.top !== prevTop) {
+			scrollToCurrent();
+		}
+	};
+
+	const scrollToCurrent = () => {
+		const cur = rows.get(current)?.row;
+		if (cur === undefined) {
+			return;
+		}
+		const top = parseFloat(cur.style.top) || 0;
+		if (top < outer.scrollTop) {
+			outer.scrollTop = top;
+		} else if (top + rowH > outer.scrollTop + outer.clientHeight) {
+			outer.scrollTop = top + rowH - outer.clientHeight;
+		}
+	};
+
+	const select = name => {
+		if (!isUsable(name) || !names.includes(name)) {
+			return false;
+		}
+		if (name !== current) {
+			current = name;
+			refresh();
+			onSelect(name);
+		}
+		scrollToCurrent();
+		return true;
+	};
+
+	/** 使える設定の中で、選択を前後に動かす (端で止まらずに回る) */
+	const moveItem = dir => {
+		const usable = names.filter(isUsable);
+		if (usable.length === 0) {
+			return false;
+		}
+		const idx = usable.indexOf(current);
+		return select(usable[nextPos(idx < 0 ? 0 : idx, Math.sign(dir) || 1, usable.length)]);
+	};
+
+	/** 選択中の設定の値を前後に動かす (level は stepSetting と同じ) */
+	const stepValue = (dir, level = 1) => current !== `` && stepSetting(current, dir, { level });
+
+	const unsubscribe = onSettingChange(null, refresh);
+	refresh();
+	if (current === `` && names.some(isUsable)) {
+		current = names.find(isUsable);
+		refresh();
+	}
+	scrollToCurrent();
+
+	// ショートカットキー (↑↓: 設定の切り替え、←→: 値の変更、Shift+←→: 大きく変更)
+	// 既存の仕組み (g_shortcutObj のIDをクリック) に合わせ、見えないボタンを用意してそのIDを登録する
+	const scKeys = [];
+	const prevShortcuts = new Map();
+	const ownShortcuts = new Map();
+	let prevShortcutOrder = [];
+	let shortcutReg = null;
+	if (shortcutPage !== undefined) {
+		const actions = [
+			[`Prev`, () => moveItem(-1)], [`Next`, () => moveItem(1)],
+			[`Dec`, () => stepValue(-1)], [`Inc`, () => stepValue(1)],
+			[`DecL`, () => stepValue(-1, 0)], [`IncL`, () => stepValue(1, 0)],
+		];
+		actions.forEach(([suffix, func]) =>
+			outer.appendChild(createCss2Button(`${id}Sc${suffix}`, ``, func, { x: 0, y: 0, w: 0, h: 0, groupName: g_currentPage })));
+		const map = [
+			[`ShiftLeft_ArrowRight`, `IncL`], [`ShiftRight_ArrowRight`, `IncL`],
+			[`ShiftLeft_ArrowLeft`, `DecL`], [`ShiftRight_ArrowLeft`, `DecL`],
+			[`ArrowRight`, `Inc`], [`ArrowLeft`, `Dec`], [`ArrowUp`, `Prev`], [`ArrowDown`, `Next`],
+		];
+		// 既存の判定順 (Alt+矢印など) を保ちつつ、Shift 付きだけ通常の矢印より前に置く
+		g_shortcutObj[shortcutPage] ??= {};
+		const existing = g_shortcutObj[shortcutPage];
+		prevShortcutOrder = Object.keys(existing);
+		map.forEach(([key]) => prevShortcuts.set(key, existing[key]));
+		map.forEach(([key, suffix]) => ownShortcuts.set(key, { id: `${id}Sc${suffix}` }));
+		const rebuilt = {};
+		const shiftMap = map.filter(([key]) => key.startsWith(`Shift`));
+		let shiftInserted = false;
+		Object.entries(existing).forEach(([key, val]) => {
+			if (!shiftInserted && (key === `ArrowRight` || key === `ArrowLeft`)) {
+				shiftMap.forEach(([sKey]) => { rebuilt[sKey] = ownShortcuts.get(sKey); });
+				shiftInserted = true;
+			}
+			const own = map.find(([mKey]) => mKey === key);
+			rebuilt[key] = own ? ownShortcuts.get(key) : val;
+		});
+		map.forEach(([key]) => { rebuilt[key] ??= ownShortcuts.get(key); });
+		g_shortcutObj[shortcutPage] = rebuilt;
+		scKeys.push(...map.map(([key]) => key));
+		shortcutReg = { page: shortcutPage, own: ownShortcuts, prev: prevShortcuts, removed: false };
+		g_settingShortcutRegs.push(shortcutReg);
+	}
+
+	const remove = () => {
+		unsubscribe();
+		if (shortcutReg !== null) {
+			shortcutReg.removed = true;
+		}
+		if (scKeys.length > 0 && g_shortcutObj[shortcutPage] !== undefined) {
+			const currentMap = g_shortcutObj[shortcutPage];
+			const restored = {};
+			// 復元先が破棄済みの先行登録なら、その先まで飛ばす
+			const resolvePrev = (key, val) => {
+				let cur = val;
+				const seen = new Set();
+				while (cur !== undefined && !seen.has(cur)) {
+					seen.add(cur);
+					const owner = g_settingShortcutRegs.find(reg => reg.page === shortcutPage && reg.own.get(key) === cur);
+					if (owner === undefined || !owner.removed) {
+						break;
+					}
+					cur = owner.prev.get(key);
+				}
+				return cur;
+			};
+			// 後続の登録が生きている場合は現在の判定順を保ち、最後の登録を外すときだけ元の順に戻す
+			const hasSurvivor = Object.values(currentMap).some(val =>
+				g_settingShortcutRegs.some(reg => reg !== shortcutReg && !reg.removed &&
+					reg.page === shortcutPage && [...reg.own.values()].includes(val)));
+			const order = hasSurvivor ? Object.keys(currentMap) : prevShortcutOrder;
+			order.forEach(key => {
+				const val = currentMap[key] === ownShortcuts.get(key) ? resolvePrev(key, prevShortcuts.get(key)) : currentMap[key];
+				if (val !== undefined) {
+					restored[key] = val;
+				}
+			});
+			Object.entries(currentMap).forEach(([key, val]) => {
+				if (!(key in restored) && val !== ownShortcuts.get(key)) {
+					restored[key] = val;
+				}
+			});
+			g_shortcutObj[shortcutPage] = restored;
+		}
+		g_handler.removeByContainer(outer);
+		outer.remove();
+		const cleanupIdx = g_settingCleanups.indexOf(remove);
+		if (cleanupIdx !== -1) {
+			g_settingCleanups.splice(cleanupIdx, 1);
+		}
+	};
+	g_settingCleanups.push(remove);
+	return { id, select, getSelected: () => current, moveItem, stepValue, refresh, remove };
 };
 
 /**
@@ -2550,9 +2921,13 @@ const makeHelpBody = (_body, _msg, _stateKey) => {
 	markCurrentRows();
 	markHelpRows(currentVals);
 
-	// 選択肢に一致する説明行だけを隠す (角括弧付きの概要も残す)
-	const hideOptionRows = () => {
+	// summary: true は概要のみ (説明行を全て隠す)、false は選択肢にある説明だけを表示する
+	const hideOptionRows = (_summaryOnly = true) => {
 		const names = new Set([...optNames.values()].flat().map(String));
+		// ラベル置換が無効でも、ヘルプ本文の表示名 (360° など) を選択肢として認識する
+		[...optNames.keys()].forEach(val => {
+			if (g_lblNameObj[`u_${val}`] !== undefined) names.add(g_lblNameObj[`u_${val}`]);
+		});
 		// Display設定のON/OFFはg_settingsの拡張リストには含まれない
 		if (g_displayHelpDefs[_stateKey] !== undefined) {
 			[C_FLG_ON, C_FLG_OFF].forEach(val => {
@@ -2561,7 +2936,7 @@ const makeHelpBody = (_body, _msg, _stateKey) => {
 			});
 		}
 		rowElms.forEach(({ nameList, row }) => {
-			if (nameList.some(name => names.has(name))) row.style.display = `none`;
+			if (_summaryOnly || !nameList.some(name => names.has(name))) row.style.display = `none`;
 		});
 	};
 
@@ -2627,7 +3002,8 @@ const openHelpOverlay = (_title, _msg, _stateKey) => {
 	});
 	g_handler.addListener(body, `click`, evt => evt.stopPropagation());
 
-	const { markHelpRows, markCurrentRows } = makeHelpBody(body, _msg, _stateKey);
+	const { markHelpRows, markCurrentRows, hideOptionRows } = makeHelpBody(body, _msg, _stateKey);
+	hideOptionRows(false);
 	g_helpSelectHook = (_vals, _focus) => { markHelpRows(_vals, _focus); markCurrentRows(); };
 
 	// 現在値の取得が済んだため、画面名を切り替える
@@ -2734,8 +3110,7 @@ const withHelpPaneLock = _func => {
  * - 本文と、設定によってはプレビューを表示する。見出しや閉じるボタンは表示しない
  * - 表示済みの場合は、内容を差し替える
  * - 設定が変更されたときは、自動的に内容を作り直す (refreshHelpPane)
- * - プレビューを描画できた場合は、選択肢ごとの説明 ([名前] 説明 の行) を省略し、概要とプレビューだけを表示する
- *   (プレビューで選択肢の違いが分かるため。狭い領域での冗長さを避ける。summary: false で省略しない)
+ * - summary: true の場合は概要とプレビューだけを表示し、false の場合は選択肢にある説明だけを表示する
  * @param {HTMLElement} _parent 表示先の親要素
  * @param {string} _msg g_msgObj の文字列
  * @param {string} _stateKey g_stateObj のキー
@@ -2744,7 +3119,7 @@ const withHelpPaneLock = _func => {
  * @param {number} _area.y 配置Y座標
  * @param {number} _area.w 幅
  * @param {number} _area.h 高さ (プレビューがある設定は、この高さの helpPreviewRate 分をプレビューに使用)
- * @param {boolean} [_area.summary=true] プレビューを描画できた場合に、選択肢ごとの説明を省略するか
+ * @param {boolean} [_area.summary=true] true: 概要のみ表示 / false: 選択肢にある説明だけを表示
  * @param {boolean} [_area.apply=true] プレビューの選択を、実際の設定 (g_stateObj) へ反映するか。
  *   反映する場合、プレビューの自動切替は行わず、設定が使えない場合 (xxxUse: false など) は選択できない。
  *   設定画面に対象の設定がない場合は、反映せず従来どおり (自動切替あり) の表示になる
@@ -2787,9 +3162,7 @@ const renderHelpPane = () => {
 		g_helpPreviewStop = () => true;
 		if (makeHelpPreviewArea(root, stateKey, h - previewH, previewH, { x: 0, w, apply: preview.apply, chips: preview.chips })) {
 			g_helpPane.stop = g_helpPreviewStop;
-			if (summary) {
-				hideOptionRows();
-			}
+			hideOptionRows(summary);
 		} else {
 			// プレビューが描画されなかった場合は、本文に領域を明け渡す
 			body.style.height = wUnit(h);
