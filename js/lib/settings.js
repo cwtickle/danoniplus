@@ -2070,7 +2070,7 @@ const createOptionWindow = _sprite => {
 
 	// 設定の定義を登録 (スライダー設定のため、値は 0〜99 の数値。level 0 は 10 刻み)
 	g_settingDefs.fadein = {
-		name: `fadein`, page: `option`, linkId: `lnkFadeinR`, list: () => [...Array(100).keys()], unitName: g_lblNameObj.percent, skipTerms: [10, 1, 1],
+		name: `fadein`, page: `option`, pattern: `slider`, linkId: `lnkFadeinR`, list: () => [...Array(100).keys()], unitName: g_lblNameObj.percent, skipTerms: [10, 1, 1],
 		text: () => `${g_stateObj.fadein}${g_lblNameObj.percent}`,
 		change: (_dir, _level) => setFadein(_dir, _level === 0 ? 10 : 1),
 		set: _num => {
@@ -2228,55 +2228,120 @@ const notifySettingChange = _key => {
 };
 
 /**
- * 設定選択部品 (「 < 」 現在値 「 > 」)。設定画面のボタンとは別の場所に、同じ設定を操作する部品を置く
- * - 値の変更は stepSetting 経由のため、設定画面のボタンと同じ処理になる
+ * 設定値の変更部品。設定画面のボタンとは別の場所に、同じ設定を操作する部品を置く
+ * - 表示パターンは設定定義の pattern が既定で、呼び出し側の pattern で上書きできる
+ *   chips: 選択肢をボタンで並べて直接選ぶ / slider: スライダーで選ぶ / toggle: 2択ボタン / stepper: 「 < 」 現在値 「 > 」
+ * - 既定パターンが未定義の場合は、選択肢が2つなら toggle、12以下なら chips、それ以外は slider
+ * - 横幅は g_btnWidth(3 / 4) を上限とする
  * - 他の操作による変更や、設定の有効/無効の切り替えも反映する (画面を切り替えると通知先は破棄される)
- * - 配置・大きさは呼び出し側が指定する。設定がない場合 (Fadein 等) は何も作らず null を返す
  * @param {HTMLDivElement} _parent 配置先
  * @param {string} _settingName 設定名 (speed, motion など)
  * @param {object} [object]
- * @param {string} [object.id] 部品のID (既定: pk + 設定名)。子要素は ${id}Prev, ${id}Val, ${id}Next
- * @param {number} [object.x=0] 
- * @param {number} [object.y=0] 
- * @param {number} [object.w=200] 全体の幅
- * @param {number} [object.h=g_limitObj.btnHeight] 全体の高さ
- * @param {number} [object.btnW=h] 前後ボタンの幅
+ * @param {string} [object.id] 部品のID (既定: pk + 設定名)
+ * @param {string} [object.pattern] 表示パターン (chips / slider / toggle / stepper)
+ * @param {number} [object.x=0]
+ * @param {number} [object.y=0]
+ * @param {number} [object.w] 全体の幅 (既定・上限とも g_btnWidth(3 / 4))
+ * @param {number} [object.h=g_limitObj.btnHeight] 1行分の高さ
  * @param {number} [object.siz=g_limitObj.btnSiz] 文字サイズ
- * @param {number} [object.level=1] 1回で動かす幅 (stepSetting の level)
+ * @param {number} [object.level=1] stepper で1回に動かす幅
  * @returns {{id: string, update: function, remove: function}|null} remove: 部品と通知登録を破棄する
  */
 const createSettingPicker = (_parent, _settingName, {
-	id = `pk${toCapitalize(_settingName)}`, x = 0, y = 0, w = 200, h = g_limitObj.btnHeight,
-	btnW = h, siz = g_limitObj.btnSiz, level = 1,
+	id = `pk${toCapitalize(_settingName)}`, pattern, x = 0, y = 0,
+	w = g_btnWidth(3 / 4), h = g_limitObj.btnHeight, siz = g_limitObj.btnSiz, level = 1,
 } = {}) => {
 	if (!hasSettingDef(_settingName) || document.getElementById(id) !== null) {
 		return null;
 	}
-	const picker = createEmptySprite(_parent, id, { x, y, w, h });
-	const step = dir => () => {
-		stepSetting(_settingName, dir, { level });
+	const width = Math.min(w, g_btnWidth(3 / 4));
+	const getList = () => g_settingDefs[_settingName].list?.() ?? g_settings[`${_settingName}s`] ?? [];
+	const mode = pattern ?? g_settingDefs[_settingName].pattern ??
+		(getList().length === 2 ? `toggle` : getList().length <= 12 ? `chips` : `slider`);
+	const picker = createEmptySprite(_parent, id, { x, y, w: width, h });
+	const controls = [];
+	let slider = null;
+	let valEl = null;
+
+	const rebuild = () => {
+		g_handler.removeByContainer(picker);
+		picker.textContent = ``;
+		controls.length = 0;
+		slider = null;
+		const list = getList();
+		const disabled = isSettingDisabled(_settingName);
+		if (mode === `slider` && list.length > 1) {
+			valEl = createDivCss2Label(`${id}Val`, getSettingText(_settingName),
+				{ x: 0, y: 0, w: width, h: h / 2, siz, align: C_ALIGN_CENTER });
+			const bar = createDivCss2Label(`${id}Bar`,
+				`<input id="${id}Slider" type="range" min="0" max="${list.length - 1}" step="1" style="width:100%">`,
+				{ x: 0, y: h / 2, w: width, h: h / 2 });
+			multiAppend(picker, valEl, bar);
+			slider = bar.querySelector(`input`);
+			slider.disabled = disabled;
+			g_handler.addListener(slider, `input`, () => {
+				setSettingValue(_settingName, list[Number(slider.value)]);
+			}, false);
+			picker.style.height = wUnit(h);
+		} else if (mode === `stepper`) {
+			const btnW = h;
+			const step = dir => () => { stepSetting(_settingName, dir, { level }); update(); };
+			const btnPrev = createCss2Button(`${id}Prev`, `<`, step(-1),
+				{ x: 0, y: 0, w: btnW, h, siz, groupName: g_currentPage }, g_cssObj.button_Default);
+			const btnNext = createCss2Button(`${id}Next`, `>`, step(1),
+				{ x: width - btnW, y: 0, w: btnW, h, siz, groupName: g_currentPage }, g_cssObj.button_Default);
+			valEl = createDivCss2Label(`${id}Val`, getSettingText(_settingName),
+				{ x: btnW, y: 0, w: width - btnW * 2, h, siz, align: C_ALIGN_CENTER });
+			controls.push(btnPrev, btnNext);
+			multiAppend(picker, btnPrev, btnNext, valEl);
+			picker.style.height = wUnit(h);
+		} else {
+			// chips / toggle: 選択肢を直接タップで選ぶ。現在値は枠で示す
+			const cols = Math.max(1, Math.floor(width / 110));
+			const chipW = width / cols;
+			list.forEach((val, idx) => {
+				const chip = createCss2Button(`${id}Chip${idx}`,
+					`${getStgDetailName(val)}${g_settingDefs[_settingName].unitName ?? ``}`,
+					() => { setSettingValue(_settingName, val); update(); },
+					{ x: (idx % cols) * chipW, y: Math.floor(idx / cols) * h, w: chipW, h, siz, groupName: g_currentPage },
+					g_cssObj.button_Default);
+				controls.push(chip);
+				picker.appendChild(chip);
+			});
+			picker.style.height = wUnit(Math.ceil(list.length / cols) * h);
+		}
 		update();
 	};
-	const btnOpts = { y: 0, w: btnW, h, siz, groupName: g_currentPage };
-	// 更新は自分が作った要素だけを対象にする (同じIDで作り直された部品を書き換えないため)
-	const btnPrev = createCss2Button(`${id}Prev`, `<`, step(-1), { ...btnOpts, x: 0, ariaLabel: `${_settingName} prev` }, g_cssObj.button_Default);
-	const btnNext = createCss2Button(`${id}Next`, `>`, step(1), { ...btnOpts, x: w - btnW, ariaLabel: `${_settingName} next` }, g_cssObj.button_Default);
-	const valEl = createDivCss2Label(`${id}Val`, ``, {
-		x: btnW, y: 0, w: w - btnW * 2, h, siz, align: C_ALIGN_CENTER,
-	});
-	multiAppend(picker, btnPrev, btnNext, valEl);
 
 	const update = () => {
 		if (!picker.isConnected) {
 			return;
 		}
 		const disabled = isSettingDisabled(_settingName);
-		valEl.textContent = getSettingText(_settingName);
-		valEl.style.opacity = disabled ? 0.4 : ``;
-		[btnPrev, btnNext].forEach(btn => setButtonDisabled(btn, disabled, { reason: `picker` }));
+		if (valEl !== null) {
+			valEl.textContent = getSettingText(_settingName);
+			valEl.style.opacity = disabled ? 0.4 : ``;
+		}
+		if (slider !== null) {
+			const idx = getList().findIndex(val => `${val}` === `${g_stateObj[_settingName]}`);
+			if (idx >= 0) {
+				slider.value = idx;
+			}
+			slider.disabled = disabled;
+		}
+		controls.forEach((btn, idx) => {
+			setButtonDisabled(btn, disabled, { reason: `picker` });
+			if (mode !== `stepper`) {
+				const selected = `${getList()[idx]}` === `${g_stateObj[_settingName]}`;
+				btn.style.outline = selected ? `2px solid currentColor` : ``;
+				btn.style.opacity = disabled ? 0.4 : selected ? 1 : 0.75;
+			}
+		});
 	};
-	update();
-	const unsubscribe = onSettingChange([_settingName, `${_settingName}Type`], update);
+	rebuild();
+	// 選択肢自体が変わる場合 (譜面切り替えなど) に備え、全体通知では作り直す
+	const unsubscribe = onSettingChange([_settingName, `${_settingName}Type`],
+		key => key === undefined ? rebuild() : update());
 	const remove = () => {
 		unsubscribe();
 		g_handler.removeByContainer(picker);
