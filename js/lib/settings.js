@@ -2183,6 +2183,9 @@ let g_settingListeners = [];
  */
 const g_settingCleanups = [];
 
+/** 設定リストが登録したショートカット (破棄済みの先行登録を飛ばして復元するため) */
+const g_settingShortcutRegs = [];
+
 /**
  * 設定の変更・有効/無効の切り替えを受け取る関数を登録する
  * @param {string|string[]|null} _keys 対象の設定キー (g_stateObj のキー)。null で全ての設定
@@ -2313,8 +2316,7 @@ const createSettingList = (_parent, _items, {
 	}
 	const items = [...new Map(_items.map(item => typeof item === `string` ? { name: item, label: g_lblNameObj[toCapitalize(item)] ?? item } : item).map(item => [item.name, item])).values()];
 	const names = items.map(item => item.name);
-	const outer = createEmptySprite(_parent, id, { x, y, w, h });
-	outer.style.overflowY = `auto`;
+	const outer = createEmptySprite(_parent, id, { x, y, w, h, overflow: C_DIS_AUTO });
 	const inner = createEmptySprite(outer, `${id}Inner`, { x: 0, y: 0, w: w, h: 0 });
 	let current = selected !== undefined && names.includes(selected) ? selected : ``;
 
@@ -2423,7 +2425,9 @@ const createSettingList = (_parent, _items, {
 	// 既存の仕組み (g_shortcutObj のIDをクリック) に合わせ、見えないボタンを用意してそのIDを登録する
 	const scKeys = [];
 	const prevShortcuts = new Map();
+	const ownShortcuts = new Map();
 	let prevShortcutOrder = [];
+	let shortcutReg = null;
 	if (shortcutPage !== undefined) {
 		const actions = [
 			[`Prev`, () => moveItem(-1)], [`Next`, () => moveItem(1)],
@@ -2442,33 +2446,56 @@ const createSettingList = (_parent, _items, {
 		const existing = g_shortcutObj[shortcutPage];
 		prevShortcutOrder = Object.keys(existing);
 		map.forEach(([key]) => prevShortcuts.set(key, existing[key]));
+		map.forEach(([key, suffix]) => ownShortcuts.set(key, { id: `${id}Sc${suffix}` }));
 		const rebuilt = {};
 		const shiftMap = map.filter(([key]) => key.startsWith(`Shift`));
 		let shiftInserted = false;
 		Object.entries(existing).forEach(([key, val]) => {
 			if (!shiftInserted && (key === `ArrowRight` || key === `ArrowLeft`)) {
-				shiftMap.forEach(([sKey, suffix]) => { rebuilt[sKey] = { id: `${id}Sc${suffix}` }; });
+				shiftMap.forEach(([sKey]) => { rebuilt[sKey] = ownShortcuts.get(sKey); });
 				shiftInserted = true;
 			}
 			const own = map.find(([mKey]) => mKey === key);
-			rebuilt[key] = own ? { id: `${id}Sc${own[1]}` } : val;
+			rebuilt[key] = own ? ownShortcuts.get(key) : val;
 		});
-		map.forEach(([key, suffix]) => { rebuilt[key] ??= { id: `${id}Sc${suffix}` }; });
+		map.forEach(([key]) => { rebuilt[key] ??= ownShortcuts.get(key); });
 		g_shortcutObj[shortcutPage] = rebuilt;
 		scKeys.push(...map.map(([key]) => key));
+		shortcutReg = { page: shortcutPage, own: ownShortcuts, prev: prevShortcuts, removed: false };
+		g_settingShortcutRegs.push(shortcutReg);
 	}
 
 	const remove = () => {
 		unsubscribe();
+		if (shortcutReg !== null) {
+			shortcutReg.removed = true;
+		}
 		if (scKeys.length > 0 && g_shortcutObj[shortcutPage] !== undefined) {
 			const currentMap = g_shortcutObj[shortcutPage];
 			const restored = {};
+			// 復元先が破棄済みの先行登録なら、その先まで飛ばす
+			const resolvePrev = (key, val) => {
+				let cur = val;
+				const seen = new Set();
+				while (cur !== undefined && !seen.has(cur)) {
+					seen.add(cur);
+					const owner = g_settingShortcutRegs.find(reg => reg.page === shortcutPage && reg.own.get(key) === cur);
+					if (owner === undefined || !owner.removed) {
+						break;
+					}
+					cur = owner.prev.get(key);
+				}
+				return cur;
+			};
 			// 元の判定順に戻す。他の部品が上書きした登録はそのまま残す
 			prevShortcutOrder.forEach(key => {
-				restored[key] = currentMap[key]?.id?.startsWith(`${id}Sc`) ? prevShortcuts.get(key) : currentMap[key];
+				const val = currentMap[key] === ownShortcuts.get(key) ? resolvePrev(key, prevShortcuts.get(key)) : currentMap[key];
+				if (val !== undefined) {
+					restored[key] = val;
+				}
 			});
 			Object.entries(currentMap).forEach(([key, val]) => {
-				if (!(key in restored) && !val?.id?.startsWith(`${id}Sc`)) {
+				if (!(key in restored) && val !== ownShortcuts.get(key)) {
 					restored[key] = val;
 				}
 			});
