@@ -2239,7 +2239,7 @@ const notifySettingChange = _key => {
  * @param {string} _settingName 設定名 (speed, motion など)
  * @param {object} [object]
  * @param {string} [object.id] 部品のID (既定: pk + 設定名)
- * @param {string} [object.pattern] 表示パターン (slider / toggle / stepper)
+ * @param {string} [object.pattern] 表示パターン (popup / slider / toggle / stepper)
  * @param {number} [object.x=0]
  * @param {number} [object.y=0]
  * @param {number} [object.w] 全体の幅 (既定・上限とも g_btnWidth(3 / 4))
@@ -2287,13 +2287,20 @@ const createSettingPicker = (_parent, _settingName, {
 			}, false);
 			picker.style.height = wUnit(h);
 		} else if (mode === `popup`) {
+			const closePopup = () => {
+				const old = document.getElementById(`${id}Popup`);
+				if (old !== null) {
+					g_handler.removeByContainer(old);
+					old.remove();
+				}
+			};
 			const openPopup = () => {
-				document.getElementById(`${id}Popup`)?.remove();
+				closePopup();
 				const cols = Math.max(1, 2);
 				const itemH = 32;
 				const rows = Math.ceil(list.length / cols);
 				const popup = createEmptySprite(picker, `${id}Popup`, {
-					x: 0, y: h + 4, w: width, h: Math.min(rows, 10) * itemH, overflowY: rows > 10 ? C_DIS_AUTO : `hidden`, overflowX: `hidden`,
+					x: 0, y: h + 4, w: width, h: Math.min(rows, 10) * itemH, overflowY: rows > 10 ? C_DIS_AUTO : `hidden`, overflowX: `hidden`, pointerEvents: C_DIS_AUTO,
 				});
 				Object.assign(popup.style, {
 					zIndex: `20`, background: `rgba(30,30,30,0.97)`, border: `1px solid rgba(255,255,255,0.25)`,
@@ -2303,7 +2310,7 @@ const createSettingPicker = (_parent, _settingName, {
 				list.forEach((val, idx) => {
 					const itemText = `${getStgDetailName(val)}${g_settingDefs[_settingName].unitName ?? ``}`;
 					const item = createCss2Button(`${id}Item${idx}`, itemText,
-						() => { setSettingValue(_settingName, val); popup.remove(); update(); },
+						() => { setSettingValue(_settingName, val); closePopup(); update(); },
 						{ x: (idx % cols) * (width / cols), y: Math.floor(idx / cols) * itemH, w: width / cols, h: itemH, siz: getFontSize2(itemText, width / cols - 10, { maxSiz: siz }),
 							groupName: g_currentPage }, g_cssObj.button_Default);
 					if (`${val}` === `${g_stateObj[_settingName]}`) {
@@ -2402,10 +2409,10 @@ const createSettingPicker = (_parent, _settingName, {
  * @param {Array<string|{name: string, label: string}>} _items 設定名 (speed, motion など) の一覧。label を指定すると表示名を変更できる
  * @param {object} [object]
  * @param {string} [object.id=`settingList`] 部品のID。行は ${id}Row${設定名}
- * @param {number} [object.x=0] 
- * @param {number} [object.y=0] 
- * @param {number} [object.w=200] 
- * @param {number} [object.h=300] 
+ * @param {number} [object.x=g_btnX()]
+ * @param {number} [object.y=0]
+ * @param {number} [object.w=g_btnWidth(1 / 4)]
+ * @param {number} [object.h=g_sHeight - 200]
  * @param {number} [object.rowH=g_limitObj.btnHeight] 1行の高さ
  * @param {number} [object.siz=g_limitObj.btnSiz] 文字サイズ
  * @param {boolean} [object.showValue=true] 行に現在値を表示するか
