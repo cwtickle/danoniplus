@@ -1724,6 +1724,7 @@ const applyIfChanged = (_path, _value, _applier) => {
  * 譜面明細表示／非表示ボタンの処理
  * @param {boolean} [_resetFlg=false] Qキーのカーソル位置を先頭へ戻す (ハードリセット)
  */
+let g_scoreDetailPrevPage = `option`;
 const setScoreDetail = (_resetFlg = false) => {
 	if (g_currentPage === `difSelector`) {
 		resetDifWindow();
@@ -1739,15 +1740,23 @@ const setScoreDetail = (_resetFlg = false) => {
 	detailObj.style.visibility = visibles[Number(g_stateObj.scoreDetailViewFlg)];
 	visibleSettingSummary(g_stateObj.scoreDetailViewFlg ? false : g_stateObj.settingSummaryVisible);
 
-	g_currentPage = g_stateObj.scoreDetailViewFlg ? `scoreDetail` : `option`;
+	if (g_stateObj.scoreDetailViewFlg) {
+		g_scoreDetailPrevPage = g_currentPage;
+		g_currentPage = `scoreDetail`;
+	} else {
+		g_currentPage = g_scoreDetailPrevPage || `option`;
+	}
 	setShortcutEvent(g_currentPage, () => true, { displayFlg: false });
 
 	// Qキーのカーソル位置は、ハードリセットまたはスコア明細を閉じるときに先頭へ戻す
 	if (_resetFlg || !g_stateObj.scoreDetailViewFlg) {
 		[`option`, `difSelector`, `scoreDetail`].forEach(page => g_shortcutObj[page].KeyQ.id = g_settings.scoreDetailCursors[0]);
 	}
-	document.getElementById(`lnkMiniMapRev`).style.display =
-		g_stateObj.scoreDetail === `MiniMap` && g_stateObj.scoreDetailViewFlg ? C_DIS_INHERIT : C_DIS_NONE;
+	const miniMapRev = document.getElementById(`lnkMiniMapRev`);
+	if (miniMapRev !== null) {
+		miniMapRev.style.display =
+			g_stateObj.scoreDetail === `MiniMap` && g_stateObj.scoreDetailViewFlg ? C_DIS_INHERIT : C_DIS_NONE;
+	}
 };
 
 /**
@@ -1781,7 +1790,7 @@ const createScoreDetailEntry = (_parent, { x = -25, y = -60, w = 30, h = 30 } = 
  */
 const createScoreDetailLayer = (_parent, _pos = g_windowObj.scoreDetail) => {
 	g_stateObj.scoreDetailViewFlg = false;
-	const scoreDetail = createEmptySprite(_parent, `scoreDetail`, _pos, g_cssObj.settings_DifSelector);
+	const scoreDetail = createEmptySprite(_parent, `scoreDetail`, { ..._pos, visibility: `hidden` }, g_cssObj.settings_DifSelector);
 
 	/**
 	 * 譜面明細の1画面 (グラフ等を載せる領域) を作成
@@ -1839,8 +1848,11 @@ const createScoreDetailLayer = (_parent, _pos = g_windowObj.scoreDetail) => {
 		$id(`detail${g_stateObj.scoreDetail}`).visibility = `visible`;
 		document.getElementById(`lnk${g_stateObj.scoreDetail}G`).classList.replace(g_cssObj.button_Default, g_cssObj.button_Setting);
 
-		document.getElementById(`lnkMiniMapRev`).style.display =
-			g_stateObj.scoreDetail === `MiniMap` && g_stateObj.scoreDetailViewFlg ? C_DIS_INHERIT : C_DIS_NONE;
+		const miniMapRev = document.getElementById(`lnkMiniMapRev`);
+		if (miniMapRev !== null) {
+			miniMapRev.style.display =
+				g_stateObj.scoreDetail === `MiniMap` && g_stateObj.scoreDetailViewFlg ? C_DIS_INHERIT : C_DIS_NONE;
+		}
 	};
 
 	multiAppend(scoreDetail,
