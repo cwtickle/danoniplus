@@ -2308,7 +2308,7 @@ const createSettingPicker = (_parent, _settingName, {
  * @returns {{id: string, select: function, getSelected: function, moveItem: function, stepValue: function, refresh: function, remove: function}|null} 同じIDの部品が既にある場合は null
  */
 const createSettingList = (_parent, _items, {
-	id = `settingList`, x = 0, y = 0, w = 200, h = 300, rowH = g_limitObj.btnHeight,
+	id = `settingList`, x = g_btnX(), y = 0, w = g_btnWidth(1 / 4), h = g_sHeight - 200, rowH = g_limitObj.btnHeight,
 	siz = g_limitObj.btnSiz, showValue = true, selected, onSelect = () => { }, shortcutPage,
 } = {}) => {
 	if (document.getElementById(id) !== null) {
