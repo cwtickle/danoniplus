@@ -2879,8 +2879,8 @@ const makeHelpBody = (_body, _msg, _stateKey) => {
 	markCurrentRows();
 	markHelpRows(currentVals);
 
-	// 選択肢に一致しない説明行を隠し、選択肢にあるものだけを表示する
-	const hideOptionRows = () => {
+	// summary: true は概要のみ (説明行を全て隠す)、false は選択肢にある説明だけを表示する
+	const hideOptionRows = (_summaryOnly = true) => {
 		const names = new Set([...optNames.values()].flat().map(String));
 		// Display設定のON/OFFはg_settingsの拡張リストには含まれない
 		if (g_displayHelpDefs[_stateKey] !== undefined) {
@@ -2890,7 +2890,7 @@ const makeHelpBody = (_body, _msg, _stateKey) => {
 			});
 		}
 		rowElms.forEach(({ nameList, row }) => {
-			if (!nameList.some(name => names.has(name))) row.style.display = `none`;
+			if (_summaryOnly || !nameList.some(name => names.has(name))) row.style.display = `none`;
 		});
 	};
 
@@ -3063,8 +3063,7 @@ const withHelpPaneLock = _func => {
  * - 本文と、設定によってはプレビューを表示する。見出しや閉じるボタンは表示しない
  * - 表示済みの場合は、内容を差し替える
  * - 設定が変更されたときは、自動的に内容を作り直す (refreshHelpPane)
- * - プレビューを描画できた場合は、選択肢ごとの説明 ([名前] 説明 の行) を省略し、概要とプレビューだけを表示する
- *   (プレビューで選択肢の違いが分かるため。狭い領域での冗長さを避ける。summary: false で省略しない)
+ * - summary: true の場合は概要とプレビューだけを表示し、false の場合は選択肢にある説明だけを表示する
  * @param {HTMLElement} _parent 表示先の親要素
  * @param {string} _msg g_msgObj の文字列
  * @param {string} _stateKey g_stateObj のキー
@@ -3073,7 +3072,7 @@ const withHelpPaneLock = _func => {
  * @param {number} _area.y 配置Y座標
  * @param {number} _area.w 幅
  * @param {number} _area.h 高さ (プレビューがある設定は、この高さの helpPreviewRate 分をプレビューに使用)
- * @param {boolean} [_area.summary=true] プレビューを描画できた場合に、選択肢ごとの説明を省略するか
+ * @param {boolean} [_area.summary=true] true: 概要のみ表示 / false: 選択肢にある説明だけを表示
  * @param {boolean} [_area.apply=true] プレビューの選択を、実際の設定 (g_stateObj) へ反映するか。
  *   反映する場合、プレビューの自動切替は行わず、設定が使えない場合 (xxxUse: false など) は選択できない。
  *   設定画面に対象の設定がない場合は、反映せず従来どおり (自動切替あり) の表示になる
@@ -3116,9 +3115,7 @@ const renderHelpPane = () => {
 		g_helpPreviewStop = () => true;
 		if (makeHelpPreviewArea(root, stateKey, h - previewH, previewH, { x: 0, w, apply: preview.apply, chips: preview.chips })) {
 			g_helpPane.stop = g_helpPreviewStop;
-			if (summary) {
-				hideOptionRows();
-			}
+			hideOptionRows(summary);
 		} else {
 			// プレビューが描画されなかった場合は、本文に領域を明け渡す
 			body.style.height = wUnit(h);
