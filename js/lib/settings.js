@@ -2231,7 +2231,7 @@ const notifySettingChange = _key => {
 /**
  * 設定値の変更部品。設定画面のボタンとは別の場所に、同じ設定を操作する部品を置く
  * - 表示パターンは設定定義の pattern が既定で、呼び出し側の pattern で上書きできる
- *   chips: 選択肢をボタンで並べて直接選ぶ / slider: スライダーで選ぶ / toggle: 2択ボタン / stepper: 「 < 」 現在値 「 > 」
+ *   chips: 選択肢をボタンで並べて直接選ぶ / slider: スライダーで選ぶ / toggle: 2択ボタン / stepper: 「 < 」 現在値 「 > 」 / popup: ボタンを押すと全選択肢が出て選ぶ
  * - 既定パターンが未定義の場合は、選択肢が2つなら toggle、12以下なら chips、それ以外は slider
  * - 横幅は g_btnWidth(3 / 4) を上限とする
  * - 他の操作による変更や、設定の有効/無効の切り替えも反映する (画面を切り替えると通知先は破棄される)
@@ -2286,6 +2286,30 @@ const createSettingPicker = (_parent, _settingName, {
 				setSettingValue(_settingName, list[Number(slider.value)]);
 			}, false);
 			picker.style.height = wUnit(h);
+		} else if (mode === `popup`) {
+			const openPopup = () => {
+				document.getElementById(`${id}Popup`)?.remove();
+				const popup = createEmptySprite(picker, `${id}Popup`, {
+					x: 0, y: h, w: width, h: Math.min(list.length, 8) * h, overflow: C_DIS_AUTO,
+				});
+				popup.style.zIndex = `20`;
+				list.forEach((val, idx) => {
+					const itemText = `${getStgDetailName(val)}${g_settingDefs[_settingName].unitName ?? ``}`;
+					const item = createCss2Button(`${id}Item${idx}`, itemText,
+						() => { setSettingValue(_settingName, val); popup.remove(); update(); },
+						{ x: 0, y: idx * h, w: width, h, siz: getFontSize2(itemText, width - 10, { maxSiz: siz }),
+							groupName: g_currentPage }, g_cssObj.button_Default);
+					if (`${val}` === `${g_stateObj[_settingName]}`) {
+						item.style.outline = `2px solid currentColor`;
+					}
+					popup.appendChild(item);
+				});
+			};
+			valEl = createCss2Button(`${id}Val`, getSettingText(_settingName), openPopup,
+				{ x: 0, y: 0, w: width, h, siz, groupName: g_currentPage }, g_cssObj.button_Default);
+			controls.push(valEl);
+			picker.appendChild(valEl);
+			picker.style.height = wUnit(h);
 		} else if (mode === `stepper`) {
 			const btnW = h;
 			const step = dir => () => { stepSetting(_settingName, dir, { level }); update(); };
@@ -2335,7 +2359,7 @@ const createSettingPicker = (_parent, _settingName, {
 		}
 		controls.forEach((btn, idx) => {
 			setButtonDisabled(btn, disabled, { reason: `picker` });
-			if (mode !== `stepper`) {
+			if (mode !== `stepper` && mode !== `popup`) {
 				const selected = `${getList()[idx]}` === `${g_stateObj[_settingName]}`;
 				btn.style.outline = selected ? `2px solid currentColor` : ``;
 				btn.style.opacity = disabled ? 0.4 : selected ? 1 : 0.75;
