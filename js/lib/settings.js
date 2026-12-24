@@ -246,11 +246,12 @@ const inputSlider = (_slider, _link, _type) => {
 /**
  * 譜面変更セレクターの削除
  */
+let g_difSelectorPrevPage = `option`;
 const resetDifWindow = () => {
 	if (document.getElementById(`difList`) !== null) {
 		deleteChildspriteAll(`difList`);
 		[`difList`, `difCover`, `btnDifU`, `btnDifD`].forEach(obj => document.getElementById(obj).remove());
-		g_currentPage = `option`;
+		g_currentPage = g_difSelectorPrevPage || `option`;
 		setShortcutEvent(g_currentPage, () => true, { displayFlg: false, dfEvtFlg: true });
 	}
 };
@@ -431,6 +432,7 @@ const changeDifficulty = (_num = 1) => {
 	if (g_headerObj.difSelectorUse) {
 		g_stateObj.filterKeys = ``;
 		if (document.getElementById(`difList`) === null) {
+			g_difSelectorPrevPage = g_currentPage;
 			g_keyObj.prevKey = g_keyObj.currentKey;
 			createDifWindow();
 		} else {
