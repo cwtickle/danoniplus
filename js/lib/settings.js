@@ -2289,15 +2289,21 @@ const createSettingPicker = (_parent, _settingName, {
 		} else if (mode === `popup`) {
 			const openPopup = () => {
 				document.getElementById(`${id}Popup`)?.remove();
+				const cols = Math.max(1, Math.floor(width / 140));
+				const rows = Math.ceil(list.length / cols);
 				const popup = createEmptySprite(picker, `${id}Popup`, {
-					x: 0, y: h, w: width, h: Math.min(list.length, 8) * h, overflow: C_DIS_AUTO,
+					x: 0, y: h + 4, w: width, h: Math.min(rows, 8) * h, overflow: C_DIS_AUTO,
 				});
-				popup.style.zIndex = `20`;
+				Object.assign(popup.style, {
+					zIndex: `20`, background: `rgba(30,30,30,0.97)`, border: `1px solid rgba(255,255,255,0.25)`,
+					borderRadius: `8px`, boxShadow: `0 8px 24px rgba(0,0,0,0.5)`, padding: `4px`,
+					boxSizing: `border-box`,
+				});
 				list.forEach((val, idx) => {
 					const itemText = `${getStgDetailName(val)}${g_settingDefs[_settingName].unitName ?? ``}`;
 					const item = createCss2Button(`${id}Item${idx}`, itemText,
 						() => { setSettingValue(_settingName, val); popup.remove(); update(); },
-						{ x: 0, y: idx * h, w: width, h, siz: getFontSize2(itemText, width - 10, { maxSiz: siz }),
+						{ x: (idx % cols) * (width / cols), y: Math.floor(idx / cols) * h, w: width / cols, h, siz: getFontSize2(itemText, width / cols - 10, { maxSiz: siz }),
 							groupName: g_currentPage }, g_cssObj.button_Default);
 					if (`${val}` === `${g_stateObj[_settingName]}`) {
 						item.style.outline = `2px solid currentColor`;
