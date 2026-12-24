@@ -36,7 +36,7 @@
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { detailItems, markdownLines, splitSections, stripComments } from './release-markdown.mjs';
+import { detailItems, markdownLines, resolveReverts, revertOf, splitSections, stripComments } from './release-markdown.mjs';
 import { changedZipGroups, SINGLE_RULES, TAG_RE } from './release-config.mjs';
 
 const DL_BASE = 'https://dl-danoniplus.qu7-52m.workers.dev/danoniplus';
@@ -839,7 +839,20 @@ if (!version.isLatestMajor && !o.prSpec && o.releaseBody) {
     if (o.prSpec) review('prs', `--pr-spec を Release 本文から復元しました: ${o.prSpec} (PR 番号が本文に無い項目は含まれません)`);
 }
 
+// R01 がサポート版のコミット本文に保存する Release-PRs トレーラーからも復元する
 if (!version.isLatestMajor && !o.prSpec) {
+    const trailer = git(['log', '-1', '--format=%B', o.tag]).match(/^Release-PRs:\s*(.+)$/m);
+    if (trailer) {
+        o.prSpec = trailer[1].trim();
+        review('prs', `--pr-spec をタグのコミット本文 (Release-PRs) から復元しました: ${o.prSpec}`);
+    }
+}
+const emptyReleaseBody = !version.isLatestMajor && !o.prSpec && o.releaseBody
+    && /Files changed/.test(fs.readFileSync(o.releaseBody, 'utf8'));
+if (emptyReleaseBody) {
+    review('prs', 'Release 本文に PR クレジットがありません。項目が空のリリース (Revert ペアのみ等) として、タグ範囲の PR から収集します');
+}
+if (!version.isLatestMajor && !o.prSpec && !emptyReleaseBody) {
     const msg = `${o.tag} はサポート版です。取り込む PR・項目を --pr-spec で指定してください (例: --pr-spec "2333:2+3,2340")。` +
         `--release-body の本文からも PR を復元できませんでした。Release facts の収集をスキップしました`;
     console.log(`::notice::${msg}`);
@@ -849,11 +862,35 @@ if (!version.isLatestMajor && !o.prSpec) {
 const prSpec = o.prSpec ? parsePrSpec(o.prSpec) : null;
 
 const { prs, releasePrs } = collectPrs(o);
+
+// Revert PR と、その取り消し先が同じリリース範囲にある場合は、両方をリリースノートから外す
+// (追加して取り消した機能が New Features 等に残らないようにする)。
+// Revert の Revert は元の PR が有効に戻るため、取り消し先を辿った深さの偶奇で判定する。
+// 取り消し先が範囲外 (公開済み) の場合は外さず、項目が無いこととして要確認に出す。
+const revertTarget = new Map(prs.map((pr) => [pr.number, revertOf(pr.title, pr.body, o.repo)]).filter(([, t]) => t !== null));
+const { excluded: excludedPrs, rows: revertRows } = resolveReverts(new Set(prs.map((pr) => pr.number)), revertTarget);
+const revertedPrs = revertRows.map((r) => ({ pr: r.pr, target: r.target, root: r.root ?? r.target, excluded: r.kind === 'excluded' }));
+for (const r of revertRows) {
+    if (r.kind === 'outside') {
+        review(`PR #${r.pr}`, `Revert の取り消し先 #${r.target} は今回のリリース範囲にありません。取り消した内容をリリースノートに載せるか確認してください`);
+    } else if (r.kind === 'cycle') {
+        review(`PR #${r.pr}`, 'Revert の参照が循環しているため、除外しません');
+    }
+}
+
 const items = [];
 const fixCandidates = [];
+const excludedFixItems = [];
 const documentation = [];
 const otherComments = [];
 for (const pr of prs) {
+    if (excludedPrs.has(pr.number)) {
+        // 公開済み本文が項目を載せている場合 (R12) に備え、重要度・原因バージョンだけは復元できるようにする
+        const parsedExcluded = parseItems(pr, prSpec?.get(pr.number) ?? null);
+        fixCandidates.push(...parsedExcluded.fixCandidates);
+        excludedFixItems.push(...parsedExcluded.items.filter((i) => i.fix));
+        continue;
+    }
     const parsed = parseItems(pr, prSpec?.get(pr.number) ?? null);
     items.push(...parsed.items);
     fixCandidates.push(...parsed.fixCandidates);
@@ -982,7 +1019,9 @@ const facts = {
     prs: prs.map(({ body, ...rest }) => rest),
     releasePrs: releasePrs.map(({ body, ...rest }) => rest),
     items,
+    revertedPrs,
     fixCandidates,
+    excludedFixItems,
     otherComments,
     documentation,
     contributors,
@@ -1012,6 +1051,12 @@ const lines = [
     `- Functions & Variables: Add ${functionsVariables.add.length} / Change ${functionsVariables.change.length} / Delete ${functionsVariables.delete.length}`,
     `- Recent Changes: ${recentChanges.versions.join(', ')}`,
 ];
+if (revertedPrs.length) {
+    lines.push('', '### Revert により除外した PR', ...revertRows.map((r) =>
+        r.kind === 'cycle' ? `- #${r.pr} の Revert の参照が循環しているため、除外しません`
+            : r.kind === 'outside' ? `- #${r.pr} が #${r.target} を取り消し、取り消し先は今回のリリース範囲にありません`
+                : `- #${r.pr} が #${r.target} を取り消し${r.kind === 'excluded' ? `、${r.root === r.pr ? `#${r.pr}` : `#${r.root} と #${r.pr}`} をリリースノートから除外` : `、#${r.root} は有効に戻るため除外しない`}`));
+}
 const mergedItems = items.filter((i) => i.mergeInto);
 if (mergedItems.length) {
     lines.push('', '### 統合される項目', ...mergedItems.map((i) => {

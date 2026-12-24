@@ -253,7 +253,8 @@ Release Notes・Changelog の自動生成は PR 本文を読み取ります。PR
    - 統合先が分類不明の場合、循環している場合も統合しない。統合先が Chores で統合される側が fix の場合、その fix は重要度・原因バージョンの確認対象外になる。
    - `feat:` / `improve:` に統合した `fix:` は、不具合修正として扱われなくなるため、要確認に出る。公開済みバージョンの不具合の修正でないか確認すること (公開済みなら、統合先を `fix:` にするか、統合しない)。
    - 統合先の分類で出力される。`feat:` の項目を `improve:` / `fix:` に統合すると New Features に載らなくなるため、要確認に出る。
-5. **項目の本文 (スクリーンショットを含む)**: `feat` / `improve` / `refactor` / `fix` の項目の本文は Release Notes の Remarks に転記される。`chore` は転記されない。
+5. **Revert PR**: タイトルが `Revert "..."` (デフォルト。`Revert: "..."` とコロンを付けても可) で本文に `Reverts owner/repo#N` がある PR は、取り消し先 #N と同じリリース範囲にある場合、両方ともリリースノートから除外される (summary の「Revert により除外した PR」に表示)。Revert の Revert は元の PR が有効に戻る。取り消し先が公開済み (範囲外) の場合は除外せず要確認に出るため、取り消した内容を載せるか手で判断すること。
+6. **項目の本文 (スクリーンショットを含む)**: `feat` / `improve` / `refactor` / `fix` の項目の本文は Release Notes の Remarks に転記される。`chore` は転記されない。
 
 ## 4. 注意
 

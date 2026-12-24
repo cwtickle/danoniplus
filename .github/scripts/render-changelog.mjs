@@ -326,9 +326,9 @@ const bullets = {
     improvements: parseBullets(sec.get('🛠️ Improvements'.replace(/️/g, '')) ?? [], 'Improvements'),
     bugfix: [],
 };
-bullets.bugfix = bindFixes(parseBullets(sec.get('🐞 Bug Fixes') ?? [], 'Bug Fixes'), facts.items, facts.fixCandidates);
+bullets.bugfix = bindFixes(parseBullets(sec.get('🐞 Bug Fixes') ?? [], 'Bug Fixes'), [...facts.items, ...(facts.excludedFixItems ?? [])], facts.fixCandidates);
 const total = bullets.new.length + bullets.improvements.length + bullets.bugfix.length + parseBullets(sec.get('📝 Chores') ?? [], 'Chores').length;
-if (!total) fail('Release 本文に New Features / Improvements / Bug Fixes の項目がありません。公開済みの Release か確認してください');
+if (!total && !(facts.revertedPrs ?? []).some((r) => r.excluded)) fail('Release 本文に New Features / Improvements / Bug Fixes の項目がありません。公開済みの Release か確認してください');
 
 // 貢献者 (Release 本文が正)
 const contributors = (sec.get('❤ Contributors') ?? [])
