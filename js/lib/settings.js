@@ -1741,7 +1741,9 @@ const setScoreDetail = (_resetFlg = false) => {
 	visibleSettingSummary(g_stateObj.scoreDetailViewFlg ? false : g_stateObj.settingSummaryVisible);
 
 	if (g_stateObj.scoreDetailViewFlg) {
-		g_scoreDetailPrevPage = g_currentPage;
+		if (g_currentPage !== `scoreDetail`) {
+			g_scoreDetailPrevPage = g_currentPage;
+		}
 		g_currentPage = `scoreDetail`;
 	} else {
 		g_currentPage = g_scoreDetailPrevPage || `option`;
@@ -1826,6 +1828,9 @@ const createScoreDetailLayer = (_parent, _pos = g_windowObj.scoreDetail) => {
 	const changeScoreDetail = (_val = 0) => {
 		if (g_currentPage === `difSelector`) {
 			resetDifWindow();
+		}
+		if (!g_stateObj.scoreDetailViewFlg && g_currentPage !== `scoreDetail`) {
+			g_scoreDetailPrevPage = g_currentPage;
 		}
 		g_currentPage = `scoreDetail`;
 		setShortcutEvent(g_currentPage, () => true, { displayFlg: false });
