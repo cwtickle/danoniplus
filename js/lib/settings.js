@@ -2293,7 +2293,7 @@ const createSettingPicker = (_parent, _settingName, {
 				const itemH = 32;
 				const rows = Math.ceil(list.length / cols);
 				const popup = createEmptySprite(picker, `${id}Popup`, {
-					x: 0, y: h + 4, w: width, h: Math.min(rows, 10) * itemH, overflowY: C_DIS_AUTO, overflowX: `hidden`,
+					x: 0, y: h + 4, w: width, h: Math.min(rows, 10) * itemH, overflowY: rows > 10 ? C_DIS_AUTO : `hidden`, overflowX: `hidden`,
 				});
 				Object.assign(popup.style, {
 					zIndex: `20`, background: `rgba(30,30,30,0.97)`, border: `1px solid rgba(255,255,255,0.25)`,
@@ -2307,7 +2307,7 @@ const createSettingPicker = (_parent, _settingName, {
 						{ x: (idx % cols) * (width / cols), y: Math.floor(idx / cols) * itemH, w: width / cols, h: itemH, siz: getFontSize2(itemText, width / cols - 10, { maxSiz: siz }),
 							groupName: g_currentPage }, g_cssObj.button_Default);
 					if (`${val}` === `${g_stateObj[_settingName]}`) {
-						item.style.outline = `2px solid currentColor`;
+						item.style.background = `rgba(255,255,255,0.18)`;
 					}
 					popup.appendChild(item);
 				});
