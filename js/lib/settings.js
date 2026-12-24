@@ -2293,9 +2293,9 @@ const createSettingPicker = (_parent, _settingName, {
 				{ x: 0, y: 0, w: btnW, h, siz, groupName: g_currentPage }, g_cssObj.button_Default);
 			const btnNext = createCss2Button(`${id}Next`, `>`, step(1),
 				{ x: width - btnW, y: 0, w: btnW, h, siz, groupName: g_currentPage }, g_cssObj.button_Default);
-			valEl = createDivCss2Label(`${id}Val`, getSettingText(_settingName),
-				{ x: btnW, y: 0, w: width - btnW * 2, h, siz, align: C_ALIGN_CENTER });
-			controls.push(btnPrev, btnNext);
+			valEl = createCss2Button(`${id}Val`, getSettingText(_settingName), step(1),
+				{ x: btnW, y: 0, w: width - btnW * 2, h, siz, groupName: g_currentPage }, g_cssObj.button_Default);
+			controls.push(btnPrev, btnNext, valEl);
 			multiAppend(picker, btnPrev, btnNext, valEl);
 			picker.style.height = wUnit(h);
 		} else {
