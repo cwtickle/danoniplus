@@ -2583,6 +2583,10 @@ const createSettingList = (_parent, _items, {
 		}
 		g_handler.removeByContainer(outer);
 		outer.remove();
+		const cleanupIdx = g_settingCleanups.indexOf(remove);
+		if (cleanupIdx !== -1) {
+			g_settingCleanups.splice(cleanupIdx, 1);
+		}
 	};
 	g_settingCleanups.push(remove);
 	return { id, select, getSelected: () => current, moveItem, stepValue, refresh, remove };
@@ -2882,6 +2886,10 @@ const makeHelpBody = (_body, _msg, _stateKey) => {
 	// summary: true は概要のみ (説明行を全て隠す)、false は選択肢にある説明だけを表示する
 	const hideOptionRows = (_summaryOnly = true) => {
 		const names = new Set([...optNames.values()].flat().map(String));
+		// ラベル置換が無効でも、ヘルプ本文の表示名 (360° など) を選択肢として認識する
+		[...optNames.keys()].forEach(val => {
+			if (g_lblNameObj[`u_${val}`] !== undefined) names.add(g_lblNameObj[`u_${val}`]);
+		});
 		// Display設定のON/OFFはg_settingsの拡張リストには含まれない
 		if (g_displayHelpDefs[_stateKey] !== undefined) {
 			[C_FLG_ON, C_FLG_OFF].forEach(val => {
