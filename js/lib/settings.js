@@ -2956,7 +2956,8 @@ const openHelpOverlay = (_title, _msg, _stateKey) => {
 	});
 	g_handler.addListener(body, `click`, evt => evt.stopPropagation());
 
-	const { markHelpRows, markCurrentRows } = makeHelpBody(body, _msg, _stateKey);
+	const { markHelpRows, markCurrentRows, hideOptionRows } = makeHelpBody(body, _msg, _stateKey);
+	hideOptionRows(false);
 	g_helpSelectHook = (_vals, _focus) => { markHelpRows(_vals, _focus); markCurrentRows(); };
 
 	// 現在値の取得が済んだため、画面名を切り替える
