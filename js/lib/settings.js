@@ -2231,15 +2231,15 @@ const notifySettingChange = _key => {
 /**
  * 設定値の変更部品。設定画面のボタンとは別の場所に、同じ設定を操作する部品を置く
  * - 表示パターンは設定定義の pattern が既定で、呼び出し側の pattern で上書きできる
- *   chips: 選択肢をボタンで並べて直接選ぶ / slider: スライダーで選ぶ / toggle: 2択ボタン / stepper: 「 < 」 現在値 「 > 」 / popup: ボタンを押すと全選択肢が出て選ぶ
- * - 既定パターンが未定義の場合は、選択肢が2つなら toggle、12以下なら chips、それ以外は slider
+ *   slider: スライダーで選ぶ / toggle: 2択ボタン / stepper: 「 < 」 現在値 「 > 」 / popup: ボタンを押すと全選択肢が出て選ぶ
+ * - 既定パターンが未定義の場合は、選択肢が2つなら toggle、12以下なら popup、それ以外は slider
  * - 横幅は g_btnWidth(3 / 4) を上限とする
  * - 他の操作による変更や、設定の有効/無効の切り替えも反映する (画面を切り替えると通知先は破棄される)
  * @param {HTMLDivElement} _parent 配置先
  * @param {string} _settingName 設定名 (speed, motion など)
  * @param {object} [object]
  * @param {string} [object.id] 部品のID (既定: pk + 設定名)
- * @param {string} [object.pattern] 表示パターン (chips / slider / toggle / stepper)
+ * @param {string} [object.pattern] 表示パターン (slider / toggle / stepper)
  * @param {number} [object.x=0]
  * @param {number} [object.y=0]
  * @param {number} [object.w] 全体の幅 (既定・上限とも g_btnWidth(3 / 4))
@@ -2258,7 +2258,7 @@ const createSettingPicker = (_parent, _settingName, {
 	const width = Math.min(w, g_btnWidth(3 / 4));
 	const getList = () => g_settingDefs[_settingName].list?.() ?? g_settings[`${_settingName}s`] ?? [];
 	const mode = pattern ?? g_settingDefs[_settingName].pattern ??
-		(getList().length === 2 ? `toggle` : getList().length <= 12 ? `chips` : `slider`);
+		(getList().length === 2 ? `toggle` : getList().length <= 12 ? `popup` : `slider`);
 	const picker = createEmptySprite(_parent, id, { x, y, w: width, h });
 	const controls = [];
 	let renderedList = [];
@@ -2330,7 +2330,7 @@ const createSettingPicker = (_parent, _settingName, {
 			multiAppend(picker, btnPrev, btnNext, valEl);
 			picker.style.height = wUnit(h);
 		} else {
-			// chips / toggle: 選択肢を直接タップで選ぶ。現在値は枠で示す
+			// toggle: 2択を直接タップで選ぶ
 			const cols = Math.max(1, 2);
 			const chipW = width / cols;
 			list.forEach((val, idx) => {
