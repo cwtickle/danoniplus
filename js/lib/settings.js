@@ -2879,7 +2879,7 @@ const makeHelpBody = (_body, _msg, _stateKey) => {
 	markCurrentRows();
 	markHelpRows(currentVals);
 
-	// 選択肢に一致する説明行だけを隠す (角括弧付きの概要も残す)
+	// 選択肢に一致しない説明行を隠し、選択肢にあるものだけを表示する
 	const hideOptionRows = () => {
 		const names = new Set([...optNames.values()].flat().map(String));
 		// Display設定のON/OFFはg_settingsの拡張リストには含まれない
@@ -2890,7 +2890,7 @@ const makeHelpBody = (_body, _msg, _stateKey) => {
 			});
 		}
 		rowElms.forEach(({ nameList, row }) => {
-			if (nameList.some(name => names.has(name))) row.style.display = `none`;
+			if (!nameList.some(name => names.has(name))) row.style.display = `none`;
 		});
 	};
 
