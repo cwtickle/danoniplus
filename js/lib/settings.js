@@ -2206,6 +2206,7 @@ const onSettingChange = (_keys, _func) => {
 const clearSettingListeners = () => {
 	g_settingListeners = [];
 	g_settingCleanups.splice(0).reverse().forEach(func => func());
+	g_settingShortcutRegs.length = 0;
 };
 
 /**
