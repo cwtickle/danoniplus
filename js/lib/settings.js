@@ -2276,6 +2276,7 @@ const createSettingPicker = (_parent, _settingName, {
 	const unsubscribe = onSettingChange([_settingName, `${_settingName}Type`], update);
 	const remove = () => {
 		unsubscribe();
+		g_handler.removeByContainer(picker);
 		picker.remove();
 	};
 	return { id, update, remove };
@@ -2307,7 +2308,7 @@ const createSettingList = (_parent, _items, {
 	id = `settingList`, x = 0, y = 0, w = 200, h = 300, rowH = g_limitObj.btnHeight,
 	siz = g_limitObj.btnSiz, showValue = true, selected, onSelect = () => { }, shortcutPage,
 } = {}) => {
-	const items = _items.map(item => typeof item === `string` ? { name: item, label: g_lblNameObj[toCapitalize(item)] ?? item } : item);
+	const items = [...new Map(_items.map(item => typeof item === `string` ? { name: item, label: g_lblNameObj[toCapitalize(item)] ?? item } : item).map(item => [item.name, item])).values()];
 	const names = items.map(item => item.name);
 	const outer = createEmptySprite(_parent, id, { x, y, w, h });
 	outer.style.overflowY = `auto`;
@@ -2332,6 +2333,7 @@ const createSettingList = (_parent, _items, {
 			return;
 		}
 		const usable = names.filter(isUsable);
+		const prevCurrent = current;
 		if (!usable.includes(current)) {
 			const idx = names.indexOf(current);
 			const next = [...names.slice(Math.max(idx, 0)), ...names.slice(0, Math.max(idx, 0))].find(isUsable) ?? ``;
@@ -2361,6 +2363,9 @@ const createSettingList = (_parent, _items, {
 			pos++;
 		});
 		inner.style.height = wUnit(pos * rowH);
+		if (current !== prevCurrent) {
+			scrollToCurrent();
+		}
 	};
 
 	const scrollToCurrent = () => {
@@ -2408,10 +2413,12 @@ const createSettingList = (_parent, _items, {
 		current = names.find(isUsable);
 		refresh();
 	}
+	scrollToCurrent();
 
 	// ショートカットキー (↑↓: 設定の切り替え、←→: 値の変更、Shift+←→: 大きく変更)
 	// 既存の仕組み (g_shortcutObj のIDをクリック) に合わせ、見えないボタンを用意してそのIDを登録する
 	const scKeys = [];
+	const prevShortcuts = new Map();
 	if (shortcutPage !== undefined) {
 		const actions = [
 			[`Prev`, () => moveItem(-1)], [`Next`, () => moveItem(1)],
@@ -2425,22 +2432,32 @@ const createSettingList = (_parent, _items, {
 			[`ShiftLeft_ArrowLeft`, `DecL`], [`ShiftRight_ArrowLeft`, `DecL`],
 			[`ArrowRight`, `Inc`], [`ArrowLeft`, `Dec`], [`ArrowUp`, `Prev`], [`ArrowDown`, `Next`],
 		];
-		// Shift 付きを先に判定させるため、この順で登録する
+		// Shift 付きを先に判定させるため、既存の登録より前に置く形で作り直す
 		g_shortcutObj[shortcutPage] ??= {};
-		map.forEach(([key, suffix]) => {
-			g_shortcutObj[shortcutPage][key] = { id: `${id}Sc${suffix}` };
-			scKeys.push(key);
-		});
+		const existing = g_shortcutObj[shortcutPage];
+		map.forEach(([key]) => prevShortcuts.set(key, existing[key]));
+		g_shortcutObj[shortcutPage] = {
+			...Object.fromEntries(map.map(([key, suffix]) => [key, { id: `${id}Sc${suffix}` }])),
+			...Object.fromEntries(Object.entries(existing).filter(([key]) => !prevShortcuts.has(key))),
+		};
+		scKeys.push(...map.map(([key]) => key));
 	}
 
 	const remove = () => {
 		unsubscribe();
-		scKeys.forEach(key => delete g_shortcutObj[shortcutPage]?.[key]);
+		scKeys.forEach(key => {
+			if (g_shortcutObj[shortcutPage]?.[key]?.id?.startsWith(`${id}Sc`)) {
+				if (prevShortcuts.get(key) === undefined) {
+					delete g_shortcutObj[shortcutPage][key];
+				} else {
+					g_shortcutObj[shortcutPage][key] = prevShortcuts.get(key);
+				}
+			}
+		});
+		g_handler.removeByContainer(outer);
 		outer.remove();
 	};
-	if (scKeys.length > 0) {
-		g_settingCleanups.push(remove);
-	}
+	g_settingCleanups.push(remove);
 	return { id, select, getSelected: () => current, moveItem, stepValue, refresh, remove };
 };
 
