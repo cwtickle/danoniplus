@@ -305,7 +305,7 @@ const makeDifList = (_difList, _targetKey = ``) => {
 			}));
 			document.getElementById(`dif${k}`).style.lineHeight = `9px`;
 			if (j === g_stateObj.scoreId) {
-				pos = k + 6.5 * (g_sHeight - 239) / 261;
+				pos = k + 6.5 * (parseInt(_difList.style.height) - 22) / 261;
 				curk = k;
 			}
 			k++;
@@ -376,12 +376,12 @@ const createDifWindow = (_key = ``) => {
 	setShortcutEvent(g_currentPage);
 
 	// 配置先・領域は、setDifSelectorArea で指定されていればそれを使う (配置先が画面から外れている場合は標準の配置)
-	const area = g_difSelectorArea?.parent.isConnected ? g_difSelectorArea : null;
+	const area = g_difSelectorArea?.parent?.isConnected ? g_difSelectorArea : null;
 	const parent = area?.parent ?? document.getElementById(`optionsprite`);
 	const listPos = area?.list ?? g_windowObj.difList;
-	const difList = createEmptySprite(parent, `difList`, listPos, g_cssObj.settings_DifSelector);
+	const difList = createEmptySprite(parent, `difList`, { ...g_windowObj.difList, ...listPos }, g_cssObj.settings_DifSelector);
 	const difCover = createEmptySprite(parent, `difCover`, area?.cover ?? g_windowObj.difCover, g_cssObj.settings_DifSelector);
-	const difFilter = createEmptySprite(difCover, `difFilter`, area?.filter ?? g_windowObj.difFilter, g_cssObj.settings_DifSelector)
+	const difFilter = createEmptySprite(difCover, `difFilter`, { ...g_windowObj.difFilter, ...(area?.filter ?? {}) }, g_cssObj.settings_DifSelector)
 
 	// リスト再作成
 	makeDifList(difList, _key);
@@ -413,7 +413,7 @@ const createDifWindow = (_key = ``) => {
 			}, { w: g_limitObj.difCoverWidth, btnStyle: (g_stateObj.filterKeys === targetKey ? `Setting` : `Default`) })
 		);
 		if (g_stateObj.filterKeys === targetKey) {
-			pos = m + 5 * (g_sHeight - 300) / 200;
+			pos = m + 5 * (parseInt(difFilter.style.height) - 70) / 200;
 		}
 	});
 	difFilter.scrollTop = Math.max(pos * g_limitObj.setLblHeight - parseInt(difFilter.style.height), 0);
@@ -792,7 +792,7 @@ const drawLine = (_context, _y, _lineType, { _fixed, _mark, _a, _b } = {}) => {
 
 	if (_lineType === `main`) {
 		const textBaseObj = document.getElementById(`lnkDifficulty`);
-		const textColor = window.getComputedStyle(textBaseObj, ``).color;
+		const textColor = textBaseObj === null ? `#ffffff` : window.getComputedStyle(textBaseObj, ``).color;
 		_context.strokeStyle = textColor;
 		fillCanvasText(_context, _y.toFixed(_fixed) + _mark, 2, lineY + 4, { siz: 12, color: textColor });
 	} else {
@@ -1556,7 +1556,8 @@ const setDifficulty = (_chartChangeFlg) => {
 	// 3. 名称の設定
 
 	// 譜面名設定 (Difficulty)
-	const difWidth = parseFloat(lnkDifficulty.style.width) - 20;
+	const difBtn = document.getElementById(`lnkDifficulty`);
+	const difWidth = difBtn === null ? 200 : parseFloat(difBtn.style.width) - 20;
 	const transKeyName = getTransKeyName();
 	const keyUnitName = getStgDetailName(getKeyUnitName(g_keyObj.currentKey));
 
@@ -1564,7 +1565,7 @@ const setDifficulty = (_chartChangeFlg) => {
 	let difLabel = `${g_headerObj.difLabels[scoreId]}`;
 
 	const [difName, difSiz] = getFontSizeMulti(difLabel, difWidth, { maxSiz: g_limitObj.setLblSiz, prefix });
-	lnkDifficulty.style.fontSize = wUnit(difSiz);
+	if (difBtn !== null) difBtn.style.fontSize = wUnit(difSiz);
 
 	const difNames = [difName];
 	if (g_headerObj.makerView) {
@@ -1574,7 +1575,7 @@ const setDifficulty = (_chartChangeFlg) => {
 			difNames[j] = `<span style="font-size:${wUnit(tmpSize)}">${difName}</span>`;
 		});
 	}
-	lnkDifficulty.innerHTML = difNames.join(``);
+	if (difBtn !== null) difBtn.innerHTML = difNames.join(``);
 
 	// 速度設定 (Speed)
 	setSetting(0, `speed`, { unitName: ` ${g_lblNameObj.multi}` });
