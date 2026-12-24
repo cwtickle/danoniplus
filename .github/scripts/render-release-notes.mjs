@@ -138,8 +138,7 @@ function bulletList(entries, includeFixIds = false) {
         const credit = includeFixIds
             ? `${ids.length || includeFixIds === 'always' ? ` <!-- fix-items: ${ids.join(', ')} -->` : ''} <!-- member-items: ${memberIds.join(', ')} -->`
             : '';
-        const subs = (e.subItems ?? []).map((m) => `  - ${m.title} ${prNote([m.pr])}`);
-        return [`- ${e.text} ${prNote(e.prs)}${credit}`, ...subs].join('\n');
+        return `- ${e.text} ${prNote(e.prs)}${credit}`;
     });
 }
 
@@ -148,7 +147,7 @@ function buildRemarks(entries) {
     for (const category of ['new', 'improvements', 'bugfix']) {
         for (const e of entries[category]) {
             const body = e.bodies.map((b) => (b ?? '').trim()).filter(Boolean).join('\n\n');
-            const subs = (e.subItems ?? []).filter((m) => (m.body ?? '').trim())
+            const subs = (e.subItems ?? []).filter((m) => m.relatedRemarks && (m.body ?? '').trim())
                 .map((m) => `#### ${m.title}\n${m.body.trim()}`).join('\n\n');
             if (!body && !subs) continue;
             blocks.push(`### ${blocks.length + 1}. ${e.remarksTitle}${body ? `\n${body}` : ''}${subs ? `\n\n${subs}` : ''}`);
