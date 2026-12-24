@@ -2293,7 +2293,7 @@ const createSettingPicker = (_parent, _settingName, {
 				const itemH = 32;
 				const rows = Math.ceil(list.length / cols);
 				const popup = createEmptySprite(picker, `${id}Popup`, {
-					x: 0, y: h + 4, w: width, h: Math.min(rows, 10) * itemH, overflow: C_DIS_AUTO,
+					x: 0, y: h + 4, w: width, h: Math.min(rows, 10) * itemH, overflowY: C_DIS_AUTO, overflowX: `hidden`,
 				});
 				Object.assign(popup.style, {
 					zIndex: `20`, background: `rgba(30,30,30,0.97)`, border: `1px solid rgba(255,255,255,0.25)`,
