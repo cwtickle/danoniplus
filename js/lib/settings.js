@@ -2260,6 +2260,7 @@ const createSettingPicker = (_parent, _settingName, {
 		(getList().length === 2 ? `toggle` : getList().length <= 12 ? `chips` : `slider`);
 	const picker = createEmptySprite(_parent, id, { x, y, w: width, h });
 	const controls = [];
+	let renderedList = [];
 	let slider = null;
 	let valEl = null;
 
@@ -2269,13 +2270,14 @@ const createSettingPicker = (_parent, _settingName, {
 		controls.length = 0;
 		slider = null;
 		const list = getList();
+		renderedList = [...list];
 		const disabled = isSettingDisabled(_settingName);
 		if (mode === `slider` && list.length > 1) {
 			valEl = createDivCss2Label(`${id}Val`, getSettingText(_settingName),
 				{ x: 0, y: 0, w: width, h: h / 2, siz, align: C_ALIGN_CENTER });
 			const bar = createDivCss2Label(`${id}Bar`,
 				`<input id="${id}Slider" type="range" min="0" max="${list.length - 1}" step="1" style="width:100%">`,
-				{ x: 0, y: h / 2, w: width, h: h / 2 });
+				{ x: 0, y: h / 2, w: width, h: h / 2, pointerEvents: C_DIS_AUTO });
 			multiAppend(picker, valEl, bar);
 			slider = bar.querySelector(`input`);
 			slider.disabled = disabled;
@@ -2340,8 +2342,15 @@ const createSettingPicker = (_parent, _settingName, {
 	};
 	rebuild();
 	// 選択肢自体が変わる場合 (譜面切り替えなど) に備え、全体通知では作り直す
-	const unsubscribe = onSettingChange([_settingName, `${_settingName}Type`],
-		key => key === undefined ? rebuild() : update());
+	const unsubscribe = onSettingChange([_settingName, `${_settingName}Type`], key => {
+		const list = getList();
+		if (key === undefined || list.length !== renderedList.length ||
+			list.some((val, idx) => `${val}` !== `${renderedList[idx]}`)) {
+			rebuild();
+		} else {
+			update();
+		}
+	});
 	const remove = () => {
 		unsubscribe();
 		g_handler.removeByContainer(picker);
@@ -2552,8 +2561,12 @@ const createSettingList = (_parent, _items, {
 				}
 				return cur;
 			};
-			// 元の判定順に戻す。他の部品が上書きした登録はそのまま残す
-			prevShortcutOrder.forEach(key => {
+			// 後続の登録が生きている場合は現在の判定順を保ち、最後の登録を外すときだけ元の順に戻す
+			const hasSurvivor = Object.values(currentMap).some(val =>
+				g_settingShortcutRegs.some(reg => reg !== shortcutReg && !reg.removed &&
+					reg.page === shortcutPage && [...reg.own.values()].includes(val)));
+			const order = hasSurvivor ? Object.keys(currentMap) : prevShortcutOrder;
+			order.forEach(key => {
 				const val = currentMap[key] === ownShortcuts.get(key) ? resolvePrev(key, prevShortcuts.get(key)) : currentMap[key];
 				if (val !== undefined) {
 					restored[key] = val;
