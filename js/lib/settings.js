@@ -376,7 +376,7 @@ const createDifWindow = (_key = ``) => {
 	setShortcutEvent(g_currentPage);
 
 	// 配置先・領域は、setDifSelectorArea で指定されていればそれを使う (配置先が画面から外れている場合は標準の配置)
-	const area = g_difSelectorArea?.parent?.isConnected ? g_difSelectorArea : null;
+	const area = g_difSelectorArea?.parent?.isConnected && document.getElementById(`divRoot`)?.contains(g_difSelectorArea.parent) ? g_difSelectorArea : null;
 	const parent = area?.parent ?? document.getElementById(`optionsprite`);
 	const listPos = area?.list ?? g_windowObj.difList;
 	const difList = createEmptySprite(parent, `difList`, { ...g_windowObj.difList, ...listPos }, g_cssObj.settings_DifSelector);
