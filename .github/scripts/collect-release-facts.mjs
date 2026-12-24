@@ -322,14 +322,16 @@ function extractFixMeta(body) {
  */
 function extractRelated(body) {
     let related = null;
+    let relatedRemarks = false;
     const lines = [...markdownLines(body)].filter(({ line, outsideFence }) => {
         if (!outsideFence) return true;
-        const m = line.match(/^\s*[-*]\s*(?:関連項目|Related)[^:：\n]*[:：]\s*#?(\d+)\s*-\s*(\d+)\s*$/i);
+        const m = line.match(/^\s*[-*]\s*(?:関連項目|Related)[^:：\n]*[:：]\s*#?(\d+)\s*-\s*(\d+)(\s*\(remarks\))?\s*$/i);
         if (!m) return true;
         related = `${Number(m[1])}-${Number(m[2])}`;
+        relatedRemarks = Boolean(m[3]);
         return false;
     });
-    return { related, body: lines.map(({ line }) => line).join('\n').trim() };
+    return { related, relatedRemarks, body: lines.map(({ line }) => line).join('\n').trim() };
 }
 
 function parseItems(pr, only = null) {
@@ -348,7 +350,7 @@ function parseItems(pr, only = null) {
         if (only && !only.has(num)) continue; // --pr-spec で対象外の項目
         const fixed = type === 'fix' ? extractFixMeta(content) : { meta: null, body: content.trim() };
         const { meta } = fixed;
-        const { related, body } = extractRelated(fixed.body);
+        const { related, relatedRemarks, body } = extractRelated(fixed.body);
         const item = {
             id,
             pr: pr.number,
@@ -360,6 +362,7 @@ function parseItems(pr, only = null) {
             body,
             fix: type === 'fix' ? meta : null,
             related,
+            relatedRemarks,
         };
         if (!type) review(`PR #${pr.number}`, `見出し「${title}」に分類の接頭辞(feat:/improve:/refactor:/fix:/chore:)がありません`);
         items.push(item);

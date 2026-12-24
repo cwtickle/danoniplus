@@ -74,7 +74,7 @@ function buildEntries(items, overrides) {
         }
     }
 
-    // 関連項目 (mergeInto) は統合先の項目の箇条書きに含める (PR 番号を並記する。統合した項目の本文は Remarks に出さない)
+    // 関連項目 (mergeInto) は同じグループとして統合先の下に並べて表示する (見出しは残し、本文は Remarks に出さない)
     const absorbed = new Map();
     for (const item of ordered) {
         if (!item.mergeInto) continue;
@@ -110,7 +110,7 @@ function buildEntries(items, overrides) {
             text += ' <!-- 要確認: 分類(feat/improve/fix/chore)が不明です -->';
         }
         const members = withAbsorbed([item]);
-        entries[category].push({ text, prs: members.map((m) => m.pr), bodies: members.filter((m) => !m.mergeInto).map((m) => m.body), remarksTitle: item.title, items: members });
+        entries[category].push({ text, prs: members.map((m) => m.pr), bodies: members.filter((m) => !m.mergeInto).map((m) => m.body), remarksTitle: item.title, items: members, subItems: members.filter((m) => m.mergeInto) });
     }
     return entries;
 }
@@ -147,8 +147,10 @@ function buildRemarks(entries) {
     for (const category of ['new', 'improvements', 'bugfix']) {
         for (const e of entries[category]) {
             const body = e.bodies.map((b) => (b ?? '').trim()).filter(Boolean).join('\n\n');
-            if (!body) continue;
-            blocks.push(`### ${blocks.length + 1}. ${e.remarksTitle}\n${body}`);
+            const subs = (e.subItems ?? []).filter((m) => m.relatedRemarks && (m.body ?? '').trim())
+                .map((m) => `#### ${m.title}\n${m.body.trim()}`).join('\n\n');
+            if (!body && !subs) continue;
+            blocks.push(`### ${blocks.length + 1}. ${e.remarksTitle}${body ? `\n${body}` : ''}${subs ? `\n\n${subs}` : ''}`);
         }
     }
     return blocks;
