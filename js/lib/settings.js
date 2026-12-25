@@ -324,7 +324,11 @@ const nextDifficulty = (_scrollNum = 1) => {
 const makeDifList = (_difList, _targetKey = ``) => {
 	let k = 0, pos = 0, curk = -1;
 	// 一覧の幅に合わせる (標準: 一覧280px - スクロールバー等の30px = 250px)
-	const entryW = Math.min(g_limitObj.difSelectorWidth, Math.max(parseFloat(_difList.style.width) - 30, 0));
+	// 一覧の幅が数値でない場合は、従来の固定幅にする
+	const listW = parseFloat(_difList.style.width);
+	const entryW = Number.isFinite(listW)
+		? Math.min(g_limitObj.difSelectorWidth, Math.max(listW - 30, 0))
+		: g_limitObj.difSelectorWidth;
 	g_headerObj.viewLists.forEach(j => {
 		const keyLabel = g_headerObj.keyLabels[j];
 		if (_targetKey === `` || keyLabel === _targetKey) {
@@ -1689,6 +1693,9 @@ const setDifficulty = (_chartChangeFlg) => {
 			setSettingDisabled(name, !hasRingNotes(), { reason: `noRing` });
 		}
 	});
+
+	// 譜面切り替えで強制・復元されたDisplay設定も、設定番号とボタンの表示を現在値に合わせる
+	g_displays.forEach(name => syncDisplaySetting(name));
 
 	// 譜面切り替えで直接書き換えた設定 (autoPlay / gauge / excessive 等) も部品へ反映する
 	g_settings.difficultyNotifyKeys.forEach(key => notifySettingChange(key));
@@ -6230,6 +6237,7 @@ const createSettingsDisplayWindow = (_sprite, { createRingSettings = hasRingNote
 
 	// 前回の画面で登録したDisplayボタンの表示切替関数を破棄
 	Object.keys(g_displayDisabledViews).forEach(key => delete g_displayDisabledViews[key]);
+	Object.keys(g_displaySyncViews).forEach(key => delete g_displaySyncViews[key]);
 
 	/**
 	 * Display表示/非表示ボタン
@@ -6252,7 +6260,12 @@ const createSettingsDisplayWindow = (_sprite, { createRingSettings = hasRingNote
 				w: 170, siz: g_limitObj.difSelectorSiz, ..._extraStyle,
 			}, g_cssObj[`button_Disabled${_flg}`]);
 
-		if (g_headerObj[`${_name}Use`]) {
+		// ArrowEffect は Effect の値で arrowEffectUse が切り替わるため、元の使用可否でボタンを作り、
+		// 使えない間は setDisplayDisabled で無効表示にする (DisplayとEx-Settingsを同時に保持する画面でも戻せるようにするため)
+		const useFlg = _name === `arrowEffect`
+			? g_headerObj.arrowEffectUseOrg ?? g_headerObj.arrowEffectUse
+			: g_headerObj[`${_name}Use`];
+		if (useFlg) {
 
 			// 設定名、CSS名(2種)、表示名
 			const list = [C_FLG_OFF, C_FLG_ON]
@@ -6283,18 +6296,11 @@ const createSettingsDisplayWindow = (_sprite, { createRingSettings = hasRingNote
 				const prevStates = displayKeys.map(key => g_stateObj[key]);
 
 				const prevDisp = g_settings.displayNum[_name];
-				const [prevBarColor, prevBgColor] = [cssBarList[prevDisp], cssBgList[prevDisp]];
+				const prevBarColor = cssBarList[prevDisp];
+				const nextBarColor = cssBarList[_nextDisp];
 
-				g_settings.displayNum[_name] = _nextDisp;
-				const nextDisp = g_settings.displayNum[_name];
-				const [nextBarColor, nextBgColor] = [cssBarList[nextDisp], cssBgList[nextDisp]];
-
-				g_stateObj[`d_${_name.toLowerCase()}`] = list[g_settings.displayNum[_name]];
-				document.getElementById(linkId).innerHTML = dispView();
-				document.getElementById(linkId).classList.replace(g_cssObj[`button_${prevBarColor}`], g_cssObj[`button_${nextBarColor}`]);
-				document.getElementById(linkId).classList.replace(g_cssObj[`button_${prevBgColor}`], g_cssObj[`button_${nextBgColor}`]);
-
-				withShortCutDesc();
+				g_stateObj[`d_${_name.toLowerCase()}`] = list[_nextDisp];
+				syncDisplaySetting(_name, { disabled: false });
 				interlockingButton(g_headerObj, _name, nextBarColor, prevBarColor, true);
 				updateSettingSummary();
 
@@ -6381,15 +6387,48 @@ const createSettingsDisplayWindow = (_sprite, { createRingSettings = hasRingNote
 					}
 				});
 			};
+
+			// 他の設定との連動で値が変わった場合も、ボタンの表示を現在値に合わせる
+			// (連動で強制されている間は、無効表示の色を保つ)
+			g_displaySyncViews[_name] = ({ disabled } = {}) => {
+				const btn = document.getElementById(linkId);
+				if (!btn?.isConnected) {
+					return;
+				}
+				const nextDisp = g_settings.displayNum[_name];
+				const state = g_stateObj[`d_${_name.toLowerCase()}`];
+				const disabledFlg = disabled ?? [g_cssObj.button_DisabledON, g_cssObj.button_DisabledOFF]
+					.some(className => btn.classList.contains(className));
+				const barColor = disabledFlg && [C_FLG_OFF, C_FLG_ON].includes(state)
+					? `Disabled${state}` : cssBarList[nextDisp];
+				btn.innerHTML = dispView();
+				btn.classList.remove(...cssBarList.map(color => g_cssObj[`button_${color}`]),
+					...cssBgList.map(color => g_cssObj[`button_${color}`]),
+					g_cssObj.button_DisabledOFF, g_cssObj.button_DisabledON);
+				btn.classList.add(g_cssObj[`button_${cssBgList[nextDisp]}`], g_cssObj[`button_${barColor}`]);
+				withShortCutDesc();
+			};
 		} else {
 			// 固定表示のラベル。リングのみの譜面などで無効にする場合は、他のボタンと同様に OFF 表示にする
 			// (通常時は、設定された状態 (xxxUse=false,ON/OFF) のまま。ファミリーが強制中の値ではなく、復元値を基準にする)
 			const baseFlg = getKeyFamilyBaseVal(`g_stateObj.d_${_name.toLowerCase()}`);
-			const staticLbl = makeDisabledDisplayLabel(linkId, g_headerObj[`${_name}Set`], baseFlg);
+			const staticLbl = makeDisabledDisplayLabel(linkId, baseFlg, baseFlg);
 			displaySprite.appendChild(staticLbl);
 			g_displayDisabledViews[_name] = (_disabled, _state = C_FLG_OFF) => {
 				// 無効でない場合は、その時点の設定値 (連動更新後の値を含む) に戻す
 				const viewFlg = _disabled ? _state : getKeyFamilyBaseVal(`g_stateObj.d_${_name.toLowerCase()}`);
+				staticLbl.textContent = `${g_lblNameObj[`d_${toCapitalize(_name)}`]}:${viewFlg}`;
+				staticLbl.classList.remove(g_cssObj.button_DisabledON, g_cssObj.button_DisabledOFF);
+				staticLbl.classList.add(g_cssObj[`button_Disabled${viewFlg}`]);
+			};
+
+			// 他の設定との連動で値が変わった場合も、固定表示を現在値に合わせる
+			// (別の理由で無効表示中は、その表示を保つ)
+			g_displaySyncViews[_name] = () => {
+				if (!staticLbl.isConnected || staticLbl.hasAttribute(`data-disabled-by`)) {
+					return;
+				}
+				const viewFlg = getKeyFamilyBaseVal(`g_stateObj.d_${_name.toLowerCase()}`);
 				staticLbl.textContent = `${g_lblNameObj[`d_${toCapitalize(_name)}`]}:${viewFlg}`;
 				staticLbl.classList.remove(g_cssObj.button_DisabledON, g_cssObj.button_DisabledOFF);
 				staticLbl.classList.add(g_cssObj[`button_Disabled${viewFlg}`]);
@@ -6485,6 +6524,9 @@ const createSettingsDisplayWindow = (_sprite, { createRingSettings = hasRingNote
 		[`ringSpeed`, `ringGuide`].forEach(name =>
 			setSettingDisabled(name, !hasRingNotes(), { reason: `noRing` }));
 	}
+	// Effect が有効な間は ArrowEffect を使えないため、無効表示にする
+	setDisplayDisabled(`arrowEffect`, !g_headerObj.arrowEffectUse,
+		{ reason: `use`, state: g_stateObj.d_arroweffect });
 	applyRingOnlyDisabled(`settingsDisplay`);
 };
 
@@ -6549,6 +6591,28 @@ const isRingOnlyScore = (_scoreId = g_stateObj.scoreId) =>
  * - createSettingsDisplayWindow で、有効なDisplayボタンごとに登録する
  */
 const g_displayDisabledViews = {};
+
+/**
+ * Displayボタンの表示を現在値に合わせる関数 (Displayボタン名 -> 関数)
+ * - createSettingsDisplayWindow で、Displayボタンごとに登録する
+ */
+const g_displaySyncViews = {};
+
+/**
+ * Display設定の設定番号とボタンの表示を、現在値に合わせる
+ * - 他の設定との連動 (Effect / ChainOFF) や譜面切り替えで、ボタンを介さずに値が変わった場合に使う
+ * @param {string} _name Displayボタン名 (stepZone, color など)
+ * @param {object} [object]
+ * @param {boolean} [object.disabled] 連動で強制されている表示にするか (省略時は現在の表示を保つ)
+ */
+const syncDisplaySetting = (_name, { disabled } = {}) => {
+	const list = [C_FLG_OFF, C_FLG_ON].concat(g_settings[`d_${_name}s`] || []);
+	const nextDisp = list.indexOf(g_stateObj[`d_${_name.toLowerCase()}`]);
+	if (nextDisp >= 0) {
+		g_settings.displayNum[_name] = nextDisp;
+	}
+	g_displaySyncViews[_name]?.({ disabled });
+};
 
 /**
  * Displayボタンの有効・無効の切替
@@ -6620,6 +6684,9 @@ const createExSettingWindow = _sprite => {
 			g_stateObj.d_arroweffect = boolToSwitch(g_stateObj.effect !== C_FLG_OFF || g_headerObj.arrowEffectSetFlg);
 			g_headerObj.arrowEffectUse = g_stateObj.effect === C_FLG_OFF && g_headerObj.arrowEffectUseOrg;
 			g_headerObj.arrowEffectSet = g_stateObj.d_arroweffect;
+			setDisplayDisabled(`arrowEffect`, !g_headerObj.arrowEffectUse,
+				{ reason: `use`, state: g_stateObj.d_arroweffect });
+			syncDisplaySetting(`arrowEffect`);
 			notifySettingChange(`d_arroweffect`);
 		},
 	});
@@ -6684,14 +6751,7 @@ const interlockingButton = (_headerObj, _name, _current, _next, _buttonFlg = fal
 					g_stateObj[`d_${defaultOption.toLowerCase()}`] = _next;
 				}
 				if (_buttonFlg && !owned) {
-					let txtDisabled = ``;
-					if (!g_headerObj[`${defaultOption}Use`]) {
-						txtDisabled = `Disabled`;
-						document.getElementById(`lnk${defaultOption}`).textContent = `${toCapitalize(defaultOption)}:${_next}`;
-					}
-					document.getElementById(`lnk${defaultOption}`).classList.replace(
-						g_cssObj[`button_${txtDisabled}${_current}`], g_cssObj[`button_Disabled${_next}`]
-					);
+					syncDisplaySetting(defaultOption, { disabled: true });
 				}
 				// さらに連動する場合は設定を反転
 				interlockingButton(_headerObj, defaultOption, _next, _current, _buttonFlg);
