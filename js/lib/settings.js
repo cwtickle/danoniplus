@@ -5785,12 +5785,7 @@ const openDisplayPreview = () => {
 			toggleDisplayPreview();
 		}, g_lblPosObj.btnDisplayPreview, g_cssObj.button_Setting),
 		createCss2Button(`btnDisplayReset`, `Reset`, _evt => {
-			if (window.confirm(g_msgObj.displayPreviewResetConfirm)) {
-				Object.assign(g_diffObj, g_diffInitObj);
-				Object.keys(g_diffInitObj).forEach(key => {
-					g_localStorage[key] = g_diffInitObj[key];
-				});
-				Object.keys(g_previewPos).forEach(key => g_previewPos[key] = { x: null, y: null });
+			if (resetDisplayPreviewPositions()) {
 				closeDisplayPreview();
 				openDisplayPreview();
 			}
@@ -5804,6 +5799,22 @@ const openDisplayPreview = () => {
 
 	// Displayプレビュー部品をオーバーレイ全体に配置する
 	g_displayPreview = createDisplayPreview(overlay, { w: g_sWidth, h: g_sHeight, rate: 0.8 });
+};
+
+/**
+ * Displayプレビューでドラッグ調整したオブジェクトの位置を初期状態に戻す
+ * @returns {boolean} リセットした場合は true (確認でキャンセルした場合は false)
+ */
+const resetDisplayPreviewPositions = () => {
+	if (!window.confirm(g_msgObj.displayPreviewResetConfirm)) {
+		return false;
+	}
+	Object.assign(g_diffObj, g_diffInitObj);
+	Object.keys(g_diffInitObj).forEach(key => {
+		g_localStorage[key] = g_diffInitObj[key];
+	});
+	Object.keys(g_previewPos).forEach(key => g_previewPos[key] = { x: null, y: null });
+	return true;
 };
 
 /**
@@ -5824,8 +5835,10 @@ const createDisplayPreview = (_parent, { x = 0, y = 0, w = g_sWidth, h = g_sHeig
 	const playH = g_headerObj.playingHeight || g_sHeight;
 	const scale = rate ?? Math.min(w / playW, h / playH);
 
+	// ペイン自体はクリックを通し、ドラッグ可能な要素だけを操作できるようにする
+	// (オーバーレイ表示で、閉じる・リセットボタンを遮らないため)
 	const root = createEmptySprite(_parent, `displayPreviewPane`, {
-		x, y, w, h, overflow: `hidden`, pointerEvents: C_DIS_AUTO,
+		x, y, w, h, overflow: `hidden`, pointerEvents: C_DIS_NONE,
 	});
 	const frame = createEmptySprite(root, `previewFrame`, {
 		x: Math.round((w - playW * scale) / 2), y: Math.round((h - playH * scale) / 2),
@@ -5858,6 +5871,7 @@ const createDisplayPreview = (_parent, { x = 0, y = 0, w = g_sWidth, h = g_sHeig
 		refresh,
 		remove: () => {
 			unsubscribe();
+			g_handler.removeByContainer(root);
 			root.remove();
 		},
 	};

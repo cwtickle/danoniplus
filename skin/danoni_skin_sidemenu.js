@@ -161,6 +161,11 @@
         const pickerArea = createEmptySprite(panel, `sidemenuPickerArea`, { x: 0, y: 36, w: panelW, h: 90 });
         const helpArea = createEmptySprite(panel, `sidemenuHelpArea`, { x: 0, y: 90, w: panelW, h: panelH - 90 });
         panel.appendChild(heading);
+        // キー操作の説明 (右側領域の下部に常時表示する分、ヘルプ・プレビューの高さを詰める)
+        const shortcutDesc = createDivCss2Label(`sidemenuShortcutDesc`, g_lblNameObj.sidemenuShortcutDesc,
+            { x: 0, y: panelH - 18, w: panelW, h: 18, siz: 11, align: C_ALIGN_LEFT });
+        Object.assign(shortcutDesc.style, { whiteSpace: `nowrap`, overflow: `hidden`, textOverflow: `ellipsis` });
+        panel.appendChild(shortcutDesc);
 
         // 譜面明細: 入口 (i ボタン) を右上へ、明細は一覧・右側より前面へ
         const btnGraph = document.getElementById(`btnGraph`);
@@ -195,8 +200,8 @@
 
         let picker = null;
         let previewCleanup = null;
-        // Displayプレビューを詳細ヘルプの代わりに表示する設定 (HitPosition, StepZone〜Score)
-        const previewItems = [`hitPosition`, `d_stepzone`, `d_judgment`, `d_lifegauge`, `d_score`];
+        // Displayプレビューを詳細ヘルプの代わりに表示する設定 (Opacity, HitPosition, StepZone〜Score)
+        const previewItems = [`opacity`, `hitPosition`, `d_stepzone`, `d_judgment`, `d_lifegauge`, `d_score`];
         const showItem = name => {
             currentItem = name;
             picker?.remove();
@@ -240,24 +245,32 @@
             helpArea.style.top = wUnit(helpY);
             const key = name;
             if (previewItems.includes(name)) {
-                // HitPosition・StepZone〜Score は、詳細ヘルプの領域にDisplayプレビューを表示する
+                // Opacity・HitPosition・StepZone〜Score は、詳細ヘルプの領域にDisplayプレビューを表示する
                 // (設定変更に合わせて再描画され、判定キャラクタなどはドラッグで位置調整できる)
                 const desc = createDivCss2Label(`sidemenuPreviewDesc`, `${g_msgObj[key] ?? ``}`.split(`\n`)[0],
-                    { x: 0, y: 0, w: panelW, h: 24, siz: 12, align: C_ALIGN_LEFT });
+                    { x: 0, y: 0, w: panelW - 84, h: 24, siz: 12, align: C_ALIGN_LEFT });
                 Object.assign(desc.style, { whiteSpace: `nowrap`, overflow: `hidden`, textOverflow: `ellipsis` });
                 helpArea.appendChild(desc);
                 const preview = createDisplayPreview(helpArea,
-                    { x: 0, y: 24, w: panelW, h: panelH - helpY - 24 });
+                    { x: 0, y: 24, w: panelW, h: panelH - helpY - 44 });
+                // ドラッグで調整した位置を初期状態に戻す (標準画面のResetボタンと同じ処理)
+                const resetBtn = createCss2Button(`sidemenuPreviewReset`, `Reset`, () => {
+                    if (resetDisplayPreviewPositions()) {
+                        preview.refresh();
+                    }
+                }, { x: panelW - 80, y: 2, w: 80, h: 20, siz: 11, groupName: PAGE }, g_cssObj.button_Reset);
+                helpArea.appendChild(resetBtn);
                 previewCleanup = () => {
                     preview.remove();
                     desc.remove();
+                    resetBtn.remove();
                 };
                 return;
             }
             // Gauge は表と Excessive の下に、Excessive の説明も含めて表示する
             const msg = gaugeFlg ? `${g_msgObj.gauge}\n\n[Excessive] ${g_msgObj.excessive}` : g_msgObj[key];
             // 説明文は概要だけをスクロール表示し、プレビュー・Canvas側を大きく見せる
-            openHelpPane(helpArea, msg, key, { x: 0, y: 0, w: panelW, h: panelH - helpY, chips: false, previewRate: 0.68 });
+            openHelpPane(helpArea, msg, key, { x: 0, y: 0, w: panelW, h: panelH - helpY - 20, chips: false, previewRate: 0.68 });
         };
 
         let list = null;
