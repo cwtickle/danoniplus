@@ -3343,7 +3343,9 @@ const renderHelpPane = () => {
 		hideOptionRows(summary);
 		// 静止プレビューは停止処理を設定しないため、他のプレビューの停止処理を保持しないよう初期化しておく
 		g_helpPreviewStop = () => true;
-		if (makeHelpPreviewArea(root, stateKey, h - previewH, previewH, { x: 0, w, apply: preview.apply, chips: preview.chips })) {
+		// 埋め込み表示は設定側のボタンと並ぶため、Displayプレビューの選択肢は設定リストの順 (OFF, ON, ...) に合わせる
+		// (オーバーレイは説明文の順 (ON, OFF, ...) のまま)
+		if (makeHelpPreviewArea(root, stateKey, h - previewH, previewH, { x: 0, w, apply: preview.apply, chips: preview.chips, optionOrder: `setting` })) {
 			g_helpPane.stop = g_helpPreviewStop;
 		} else {
 			// プレビューが描画されなかった場合は、本文に領域を明け渡す
@@ -3477,12 +3479,19 @@ const g_displayHelpColors = {
  *   (Display設定は図だけでは操作しにくいため、オーバーレイも含めて既定で反映する。
  *   設定画面に対象の設定がない場合は、apply の指定に関わらず、図のみの表示)
  * @param {boolean} [_area.chips=true] 選択肢ボタンを表示するか
+ * @param {string} [_area.optionOrder=`help`] 選択肢の並び順。`help` は説明文の順 (ON, OFF, ...)、
+ *   `setting` は設定リストの順 (OFF, ON, ...)
  * @returns {boolean} プレビューを描画したかどうか (領域が小さすぎる場合などは false)
  */
-const makeDisplayHelpPreview = (_parent, _key, _top, _height, { x: areaX = 30, w: areaW = g_sWidth - 60, apply = true, chips: chipsUse = true } = {}) => {
+const makeDisplayHelpPreview = (_parent, _key, _top, _height, { x: areaX = 30, w: areaW = g_sWidth - 60, apply = true, chips: chipsUse = true, optionOrder = `help` } = {}) => {
 	// 狭い埋め込み領域でも描画できるよう、Background の3パネルは2列に折り返す
 	// 高さは、d_background のミニ画面の太陽の半径が負になる (IndexSizeError) 72pxを下回らないようにするための下限も兼ねる
-	const optionNum = g_displayHelpDefs[_key].options?.length ?? 1;
+	const helpOptions = _key === `d_velocity` ? [`ON`, `OFF`, `Extreme`, `Soft`] : g_displayHelpDefs[_key].options;
+	const settingOptions = g_settingDefs[_key]?.list?.() ?? [C_FLG_OFF, C_FLG_ON];
+	const options = optionOrder === `setting`
+		? [...settingOptions.filter(opt => helpOptions.includes(opt)), ...helpOptions.filter(opt => !settingOptions.includes(opt))]
+		: helpOptions;
+	const optionNum = options.length;
 	const panelCols = optionNum === 3 && areaW < 414 ? 2 : optionNum;
 	const panelRows = Math.ceil(optionNum / panelCols);
 	const panelGap = 12;
@@ -3517,7 +3526,6 @@ const makeDisplayHelpPreview = (_parent, _key, _top, _height, { x: areaX = 30, w
 
 	// 設定への反映 (設定画面に対象の設定がある場合のみ)。反映する場合は、図の選択肢をボタンにして、図は選択に合わせて描き直す
 	const applyMain = apply && hasSettingDef(_key);
-	const velocityNames = [`ON`, `OFF`, `Extreme`, `Soft`];
 	const legendW = w < 300 ? 110 : 150;
 	const velocityLayout = { legendW, gx0: w < 300 ? 44 : 70, gx1: w - legendW };
 
@@ -3544,7 +3552,7 @@ const makeDisplayHelpPreview = (_parent, _key, _top, _height, { x: areaX = 30, w
 				{ name: `Extreme`, color: g_displayHelpColors.velocity[bright ? `bright` : `dark`].Extreme, vals: base.map(v => Math.abs(v) === 1 ? v : v * (Math.abs(v) > 1 ? 1.5 : 0.75)) },
 				{ name: `Soft`, color: g_displayHelpColors.velocity[bright ? `bright` : `dark`].Soft, vals: base.map(v => 1 + (v - 1) * 0.5) },
 			];
-			// 重なる区間では Soft > ON > Extreme > OFF の順で手前に来るよう描画順を変える (凡例は定義順)
+			// 重なる区間では Soft > ON > Extreme > OFF の順で手前に来るよう描画順を変える (凡例は選択肢の並び順)
 			const drawOrder = { OFF: 0, Extreme: 1, ON: 2, Soft: 3 };
 			[...series].sort((a, b) => drawOrder[a.name] - drawOrder[b.name]).forEach(s => {
 				ctx.strokeStyle = s.color;
@@ -3563,7 +3571,7 @@ const makeDisplayHelpPreview = (_parent, _key, _top, _height, { x: areaX = 30, w
 				});
 				ctx.stroke();
 			});
-			series.forEach((s, si) => {
+			[...series].sort((a, b) => options.indexOf(a.name) - options.indexOf(b.name)).forEach((s, si) => {
 				ctx.strokeStyle = s.color;
 				ctx.lineWidth = s.name === `ON` ? 3 : 2;
 				const ly = gy0 + 14 + si * 28;
@@ -3574,14 +3582,13 @@ const makeDisplayHelpPreview = (_parent, _key, _top, _height, { x: areaX = 30, w
 				}
 			});
 		} else {
-			drawDisplayHelpPanels(ctx, _key, w, _height, { fg, grid, bright, title: !applyMain || !chipsUse, layout: panelLayout });
+			drawDisplayHelpPanels(ctx, _key, w, _height, { fg, grid, bright, title: !applyMain || !chipsUse, layout: panelLayout, options });
 		}
 	};
 	draw();
 
 	if (applyMain) {
 		// 選択肢のボタン (図の各パネルの見出し位置、または速度グラフの凡例位置に重ねる)
-		const options = _key === `d_velocity` ? velocityNames : g_displayHelpDefs[_key].options;
 		const { cols, rows, gap, panelW, panelH } = panelLayout;
 		const btns = !chipsUse ? [] : options.map((opt, i) => {
 			const col = i % cols, row = Math.floor(i / cols);
@@ -3634,10 +3641,9 @@ const makeDisplayHelpPreview = (_parent, _key, _top, _height, { x: areaX = 30, w
  * @param {string} _key g_displayHelpDefs のキー
  * @param {number} _w 描画領域の幅
  * @param {number} _h 描画領域の高さ
- * @param {object} _colors 描画色 { fg, grid, bright }、パネルの見出し (選択肢名) を描画するか (title)、パネル配置 (layout)
+ * @param {object} _colors 描画色 { fg, grid, bright }、パネルの見出し (選択肢名) を描画するか (title)、パネル配置 (layout)、選択肢の並び順 (options)
  */
-const drawDisplayHelpPanels = (ctx, _key, _w, _h, { fg, grid, bright, title = true, layout }) => {
-	const options = g_displayHelpDefs[_key].options;
+const drawDisplayHelpPanels = (ctx, _key, _w, _h, { fg, grid, bright, title = true, layout, options = g_displayHelpDefs[_key].options }) => {
 	const current = g_stateObj[_key];
 	const gap = layout?.gap ?? 12;
 	const cols = layout?.cols ?? options.length;
