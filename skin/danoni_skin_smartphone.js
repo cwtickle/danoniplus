@@ -27,7 +27,7 @@
         { name: `exSetting`, label: () => `EX`, page: `exSetting` },
     ];
     /** スライダーではなく、< > ボタンで値を変える設定 */
-    const stepperItems = [`speed`, `adjustment`];
+    const stepperItems = [];
     let currentGroup = groups[0];
     let currentItem = ``;
 
@@ -118,7 +118,7 @@
         // 右側の領域
         const heading = createDivCss2Label(`smartHeading`, ``, { x: 0, y: 0, w: panelW - 40, h: 30, siz: 18, align: C_ALIGN_LEFT });
         const pickerArea = createEmptySprite(panel, `smartPickerArea`, { x: 0, y: 36, w: panelW, h: 90 });
-        const helpArea = createEmptySprite(panel, `smartHelpArea`, { x: 0, y: 130, w: panelW, h: g_sHeight - 140 - 130 });
+        const helpArea = createEmptySprite(panel, `smartHelpArea`, { x: 0, y: 90, w: panelW, h: g_sHeight - 140 - 90 });
         panel.appendChild(heading);
 
         // 譜面明細: 入口 (i ボタン) を右上へ、明細は一覧・右側より前面へ
@@ -156,7 +156,7 @@
             gaugeParts.forEach(el => el.style.visibility = gaugeFlg ? `visible` : `hidden`);
             if (!gaugeFlg) {
                 const key = name;
-                openHelpPane(helpArea, g_msgObj[key], key, { x: 0, y: 0, w: panelW, h: g_sHeight - 140 - 130 });
+                openHelpPane(helpArea, g_msgObj[key], key, { x: 0, y: 0, w: panelW, h: g_sHeight - 140 - 90 });
             }
         };
 
