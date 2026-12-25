@@ -2047,6 +2047,59 @@ const createExcessiveSetting = (_parent, { lblPos = g_lblPosObj.lblExcessive, bt
 };
 
 /**
+ * 判定範囲詳細 (判定ごとの許容範囲の表) を作成
+ * - JudgRange の変更に追従して表を作り直す。表の幅は配置先の幅に合わせる
+ * @param {HTMLDivElement} _parent 配置先
+ * @param {object} [_pos] 配置・大きさ
+ * @returns {HTMLDivElement}
+ */
+const createJudgRangeDetail = (_parent, _pos = { x: 0, y: 0, w: 300, h: 64, siz: 12 }) => {
+	const root = createDivCss2Label(`lblJudgRangeView`, ``, _pos);
+	_parent.appendChild(root);
+	const render = () => {
+		if (!root.isConnected) {
+			return;
+		}
+		const [arrowJ, frzJ] = g_judgRanges[g_stateObj.judgRange] ?? [g_judgObj.arrowJ, g_judgObj.frzJ];
+		const tables = [
+			[
+				[g_lblNameObj.j_ii, `common_ii`, `±${arrowJ[0]} f`],
+				[g_lblNameObj.j_shakin, `common_shakin`, `±${arrowJ[1]} f`],
+				[g_lblNameObj.j_matari, `common_matari`, `±${arrowJ[2]} f`],
+				[g_lblNameObj.j_shobon, `common_shobon`, `±${arrowJ[3]} f`],
+				[g_lblNameObj.j_uwan, `common_uwan`, `> ±${arrowJ[3]} f`],
+			],
+			[
+				[g_lblNameObj.j_kita, `common_kita`, `±${frzJ[1]} f`],
+				[g_lblNameObj.j_iknai, `common_iknai`, `> ±${frzJ[1]} f`],
+			],
+		];
+		root.textContent = ``;
+		tables.forEach(cells => {
+			const table = document.createElement(`div`);
+			table.className = `settings_judgRangeTable`;
+			cells.forEach(([name, className, value]) => {
+				const cell = document.createElement(`div`);
+				cell.className = `settings_judgRangeCell`;
+				cell.style.width = `${100 / cells.length}%`;
+				const nameElm = document.createElement(`span`);
+				nameElm.className = `settings_judgRangeName ${className}`;
+				nameElm.textContent = name;
+				const valueElm = document.createElement(`span`);
+				valueElm.className = `settings_judgRangeValue`;
+				valueElm.textContent = value;
+				cell.append(nameElm, valueElm);
+				table.appendChild(cell);
+			});
+			root.appendChild(table);
+		});
+	};
+	render();
+	onSettingChange(`judgRange`, render);
+	return root;
+};
+
+/**
  * 設定・オプション画面のラベル・ボタン処理の描画
  * @param {Object} _sprite 基準とするスプライト(ここで指定する座標は、そのスプライトからの相対位置)
  */
@@ -6765,28 +6818,16 @@ const createExSettingWindow = _sprite => {
 	createGeneralSetting(spriteList.judgRange, `judgRange`, {
 		addRFunc: () => {
 			[g_judgObj.arrowJ, g_judgObj.frzJ] = g_judgRanges[g_stateObj.judgRange];
-			lblJudgRangeView.innerHTML = getJudgRangeView();
 		}
 	});
 	createGeneralSetting(spriteList.autoRetry, `autoRetry`);
 	applyRingOnlyDisabled(`exSetting`);
 
-	// 判定範囲の設定を表示
-	const getJudgRangeView = () => `| ` +
-		`<span class="common_ii">${g_lblNameObj.j_ii}</span>: ≦ <b>±${g_judgObj.arrowJ[0]} f</b> | ` +
-		`<span class="common_shakin">${g_lblNameObj.j_shakin}</span>: ≦ <b>±${g_judgObj.arrowJ[1]} f</b> | ` +
-		`<span class="common_matari">${g_lblNameObj.j_matari}</span>: ≦ <b>±${g_judgObj.arrowJ[2]} f</b> | <br>| ` +
-		`<span class="common_shobon">${g_lblNameObj.j_shobon}</span>: ≦ <b>±${g_judgObj.arrowJ[3]} f</b> | ` +
-		`<span class="common_uwan">${g_lblNameObj.j_uwan}</span>: > <b>±${g_judgObj.arrowJ[3]} f</b> | <br>| ` +
-		`<span class="common_kita">${g_lblNameObj.j_kita}</span>: ≦ <b>±${g_judgObj.frzJ[1]} f</b> | ` +
-		`<span class="common_iknai">${g_lblNameObj.j_iknai}</span>: > <b>±${g_judgObj.frzJ[1]} f</b> |`;
-
-	multiAppend(judgRangeSprite,
-		createDivCss2Label(`lblJudgRangeView`, getJudgRangeView(), {
-			x: parseFloat($id(`lblJudgRange`).left) + 10, y: parseFloat($id(`lblJudgRange`).top) + 25,
-			w: 300, h: 30, siz: 13, align: C_ALIGN_LEFT,
-		}),
-	);
+	// 判定範囲の設定を表で表示
+	createJudgRangeDetail(judgRangeSprite, {
+		x: parseFloat($id(`lblJudgRange`).left) + 10, y: parseFloat($id(`lblJudgRange`).top) + 25,
+		w: 300, h: 64, siz: 12, align: C_ALIGN_LEFT,
+	});
 };
 
 /**

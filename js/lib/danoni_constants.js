@@ -487,7 +487,7 @@ const updateWindowSiz = () => {
         },
         lblGauge2: {
             x: g_limitObj.setLblLeft - 55, y: g_limitObj.setLblHeight,
-            w: g_limitObj.setLblWidth + 60, h: g_limitObj.setLblHeight * 2, siz: 11,
+            w: 305, h: g_limitObj.setLblHeight * 2, siz: 11,
         },
         lnkFadein: {
             x: g_limitObj.setLblLeft, y: 0,
@@ -5669,7 +5669,7 @@ const g_lang_msgObj = {
             `[OuterSwap] InnerSwapの逆側（外側）をグループ単位で入れ替えます。\n` +
             `[Mirror] ステップゾーンの位置をグループ単位で入れ替えます。\n` +
             `[Mirror+] ステップゾーンの位置をグループに関係なく全体的に反転します。`,
-        judgRange: `判定の許容範囲を設定します。\n[Normal] 通常、[Narrow/Hard] 辛判定、[ExHard] 激辛判定`,
+        judgRange: `判定の許容範囲を設定します。\n[Normal] 通常\n[Narrow] 辛判定\n[Hard] 辛判定\n[ExHard] 激辛判定`,
         autoRetry: `自動リトライの条件を設定します。\n[Miss] ミス時、[Matari] マターリ時、[Shakin] シャキン時、[FS] Fast/Slow発生時`,
 
         lnkSpeedG: `譜面の進行別の速度変化状況を表示`,
@@ -5885,7 +5885,7 @@ const g_lang_msgObj = {
             `[OuterSwap] Swaps the outer portion (inverse of InnerSwap) within each shuffle group.\n` +
             `[Mirror] Swaps the positions of step zones within each shuffle group. \n` +
             `[Mirror+] Flips the position of all step zones, regardless of shuffle groups. `,
-        judgRange: `Set the allowable range of judgment.\n[Normal] Normal judgment, [Narrow/Hard] Hard judgment, [ExHard] Very hard judgment`,
+        judgRange: `Set the allowable range of judgment.\n[Normal] Normal judgment\n[Narrow] Hard judgment\n[Hard] Hard judgment\n[ExHard] Very hard judgment`,
         autoRetry: `Set the conditions for automatic retry.\n` +
             `[Miss] When missed\n` +
             `[Matari(Good)] When good\n` +

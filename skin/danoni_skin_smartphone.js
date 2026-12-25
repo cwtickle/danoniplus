@@ -139,11 +139,16 @@
             new MutationObserver(() => { const v=sd.style.visibility!==`hidden`; side.style.opacity=v?0.4:1; side.classList.toggle(`smartLocked`, v); }).observe(sd,{attributes:true,attributeFilter:[`style`]}); sd.style.left=wUnit((g_sWidth-460)/2); divRoot.appendChild(sd);
         }
 
-        // ゲージ詳細・Excessive (Gauge を選んだときだけ表示)
+        // ゲージ詳細・Excessive (Gauge を選んだときだけ表示。表の幅は設定ボタンに合わせる)
         const gaugeParts = [`lblGauge2`, `lblExcessive`, `lnkExcessive`].map(id => document.getElementById(id));
         gaugeParts.forEach(el => panel.appendChild(el));
-        Object.assign(gaugeParts[0].style, { left: wUnit(0), top: wUnit(130) });
-        [gaugeParts[1], gaugeParts[2]].forEach(el => Object.assign(el.style, { left: wUnit(0), top: wUnit(panelH - 36) }));
+        Object.assign(gaugeParts[0].style, { left: wUnit(0), top: wUnit(90), width: wUnit(panelW) });
+        [gaugeParts[1], gaugeParts[2]].forEach(el => Object.assign(el.style, { left: wUnit(0), top: wUnit(150) }));
+
+        // 判定範囲詳細 (JudgRange を選んだときだけ表示)
+        const judgRangePart = document.getElementById(`lblJudgRangeView`);
+        panel.appendChild(judgRangePart);
+        Object.assign(judgRangePart.style, { left: wUnit(0), top: wUnit(90), width: wUnit(panelW) });
 
         let picker = null;
         const showItem = name => {
@@ -177,13 +182,15 @@
                 });
             });
             gaugeParts.forEach(el => el.style.visibility = gaugeFlg ? `visible` : `hidden`);
-            if (!gaugeFlg) {
-                const helpY = appearanceFlg ? 132 : 90;
-                helpArea.style.top = wUnit(helpY);
-                const key = name;
-                // 説明文は概要だけをスクロール表示し、プレビュー・Canvas側を大きく見せる
-                openHelpPane(helpArea, g_msgObj[key], key, { x: 0, y: 0, w: panelW, h: panelH - helpY, chips: false, previewRate: 0.68 });
-            }
+            const judgRangeFlg = name === `judgRange`;
+            judgRangePart.style.visibility = judgRangeFlg ? `visible` : `hidden`;
+            const helpY = appearanceFlg ? 132 : gaugeFlg ? 180 : judgRangeFlg ? 166 : 90;
+            helpArea.style.top = wUnit(helpY);
+            const key = name;
+            // Gauge は表と Excessive の下に、Excessive の説明も含めて表示する
+            const msg = gaugeFlg ? `${g_msgObj.gauge}\n\n[Excessive] ${g_msgObj.excessive}` : g_msgObj[key];
+            // 説明文は概要だけをスクロール表示し、プレビュー・Canvas側を大きく見せる
+            openHelpPane(helpArea, msg, key, { x: 0, y: 0, w: panelW, h: panelH - helpY, chips: false, previewRate: 0.68 });
         };
 
         let list = null;
