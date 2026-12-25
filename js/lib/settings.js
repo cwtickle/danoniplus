@@ -2412,7 +2412,7 @@ const notifySettingChange = _key => {
  * 設定値の変更部品。設定画面のボタンとは別の場所に、同じ設定を操作する部品を置く
  * - 表示パターンは設定定義の pattern が既定で、呼び出し側の pattern で上書きできる
  *   slider: スライダーと左右ボタンで選ぶ (左右ボタンは1目盛りずつ微調整) / toggle: 2択ボタン / stepper: 「 < 」 現在値 「 > 」 / popup: ボタンを押すと全選択肢が出て選ぶ
- * - 既定パターンが未定義の場合は、選択肢が2つなら toggle、12以下なら popup、それ以外は slider
+ * - 既定パターンが未定義の場合は、選択肢が2つなら toggle、12以下なら popup、それ以外は slider (選択肢数が変わったら決め直す)
  * - 横幅は g_btnWidth(3 / 4) を上限とする
  * - 他の操作による変更や、設定の有効/無効の切り替えも反映する (画面を切り替えると通知先は破棄される)
  * @param {HTMLDivElement} _parent 配置先
@@ -2437,8 +2437,9 @@ const createSettingPicker = (_parent, _settingName, {
 	}
 	const width = Math.min(w, g_btnWidth(3 / 4));
 	const getList = () => g_settingDefs[_settingName].list?.() ?? g_settings[`${_settingName}s`] ?? [];
-	const mode = pattern ?? g_settingDefs[_settingName].pattern ??
-		(getList().length === 2 ? `toggle` : getList().length <= 12 ? `popup` : `slider`);
+	// 表示パターンが未指定の場合は選択肢数で決める。Scroll のように譜面で選択肢数が変わる設定があるため、作り直すたびに決め直す
+	const fixedPattern = pattern ?? g_settingDefs[_settingName].pattern;
+	let mode = fixedPattern ?? `popup`;
 	const picker = createEmptySprite(_parent, id, { x, y, w: width, h });
 	const controls = [];
 	let renderedList = [];
@@ -2452,6 +2453,7 @@ const createSettingPicker = (_parent, _settingName, {
 		slider = null;
 		const list = getList();
 		renderedList = [...list];
+		mode = fixedPattern ?? (list.length === 2 ? `toggle` : list.length <= 12 ? `popup` : `slider`);
 		const disabled = isSettingDisabled(_settingName);
 		if (mode === `slider` && list.length > 1) {
 			// スライダーだけでは細かい値を選びにくいため、左右ボタンで1目盛りずつ微調整できるようにする
