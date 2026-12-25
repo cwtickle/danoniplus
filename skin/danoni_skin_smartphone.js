@@ -95,11 +95,12 @@
         const clickStd = id => () => document.getElementById(id).click();
         multiAppend(side,
             createCss2Button(`smartDifPrev`, `<`, clickStd(`lnkDifficultyL`), { x: 0, y: 44, w: 30, h: 32, siz: 16, groupName: PAGE }, g_cssObj.button_Default),
-            createCss2Button(`smartDif`, lnkDifficulty.textContent, clickStd(`lnkDifficulty`), {
+            createCss2Button(`smartDif`, ``, clickStd(`lnkDifficulty`), {
                 x: 32, y: 44, w: SIDE_W - 64, h: 32, siz: 13, groupName: PAGE, cxtFunc: clickStd(`lnkDifficultyL`),
             }, g_cssObj.button_Default),
             createCss2Button(`smartDifNext`, `>`, clickStd(`lnkDifficultyR`), { x: SIDE_W - 30, y: 44, w: 30, h: 32, siz: 16, groupName: PAGE }, g_cssObj.button_Default),
         );
+        document.getElementById(`smartDif`).textContent = lnkDifficulty.textContent;
         // 譜面名の更新を、標準のボタンの表示から追従する
         new MutationObserver(() => {
             const dif = document.getElementById(`smartDif`);
