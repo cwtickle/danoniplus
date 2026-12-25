@@ -588,7 +588,7 @@ input[type="color"] {
 	border-image: var(--settings-bc-gaugeTable, #666666) var(--settings-slice-gaugeTable-x, 1)/var(--settings-border-gaugeTable-x, 1px);
 	box-sizing: border-box;
 	width: 100%;
-	line-height: 11px;
+	line-height: 14px;
 }
 
 .settings_gaugeDivTable {
