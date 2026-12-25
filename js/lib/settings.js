@@ -252,7 +252,7 @@ const resetDifWindow = () => {
 		deleteChildspriteAll(`difList`);
 		[`difList`, `difCover`, `btnDifU`, `btnDifD`].forEach(obj => document.getElementById(obj).remove());
 		g_currentPage = g_difSelectorPrevPage || `option`;
-		setShortcutEvent(g_currentPage, () => true, { displayFlg: false, dfEvtFlg: true });
+		setShortcutEvent(g_currentPage, () => true, { displayFlg: false, dfEvtFlg: g_currentPage !== `scoreDetail` });
 	}
 };
 
