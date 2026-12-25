@@ -203,7 +203,7 @@
                     g === group ? g_cssObj.button_Setting : g_cssObj.button_Default);
             });
             list = createSettingList(side, getItems(group), {
-                id: `smartList`, x: 0, y: 86, w: SIDE_W, h: g_sHeight - 86 - 120, rowH: 30, siz: 14,
+                id: `smartList`, x: 0, y: 86, w: SIDE_W, h: g_sHeight - 86 - 110, rowH: 30, siz: 14,
                 shortcutPage: PAGE, onSelect: showItem,
             });
             const first = list.getSelected();
@@ -220,8 +220,10 @@
         // ボタン描画 (設定画面間の移動ボタンは、グループの切り替えがあるため使わない)
         commonSettingBtn();
         document.getElementById(`btnNextSetting`).style.display = C_DIS_NONE;
-        // Data Save は、グループの切り替え (左上) と重ならないよう右上へ移す (BPM表示の下に置く)
-        Object.assign(document.getElementById(`btnSave`).style, { left: wUnit(g_sWidth - 145), top: wUnit(24) });
+        // Data Save は「i」ボタンの左横に置く (BPM表示・Δv表示とは重ならない)
+        const btnSave = document.getElementById(`btnSave`);
+        const saveW = parseFloat(btnSave.style.width) || g_btnWidth(1 / 5);
+        Object.assign(btnSave.style, { left: wUnit(panelX + panelW - 38 - saveW), top: wUnit(47) });
 
         setShortcutEvent(g_currentPage, () => true, { dfEvtFlg: true });
         document.oncontextmenu = () => true;
