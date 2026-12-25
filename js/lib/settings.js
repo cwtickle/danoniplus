@@ -323,6 +323,8 @@ const nextDifficulty = (_scrollNum = 1) => {
  */
 const makeDifList = (_difList, _targetKey = ``) => {
 	let k = 0, pos = 0, curk = -1;
+	// 一覧の幅に合わせる (標準: 一覧280px - スクロールバー等の30px = 250px)
+	const entryW = Math.min(g_limitObj.difSelectorWidth, Math.max(parseFloat(_difList.style.width) - 30, 0));
 	g_headerObj.viewLists.forEach(j => {
 		const keyLabel = g_headerObj.keyLabels[j];
 		if (_targetKey === `` || keyLabel === _targetKey) {
@@ -334,12 +336,12 @@ const makeDifList = (_difList, _targetKey = ``) => {
 				text += ` (${g_headerObj.creatorNames[j]})`;
 			}
 			// キー種と譜面名に分割し、譜面名が長すぎる場合は二段に分割して表示
-			const [difText, difSiz] = getFontSizeMulti(text, g_limitObj.difSelectorWidth, {
+			const [difText, difSiz] = getFontSizeMulti(text, entryW, {
 				maxSiz: g_limitObj.difSelectorSiz, maxSizMulti: 9, prefix, len: 30,
 			})
 			_difList.appendChild(makeDifLblCssButton(`dif${k}`, difText, k, () => nextDifficulty(
 				g_headerObj.viewLists.indexOf(j) - g_headerObj.viewLists.indexOf(g_stateObj.scoreId)), {
-				btnStyle: (j === g_stateObj.scoreId ? `Setting` : `Default`), siz: difSiz,
+				btnStyle: (j === g_stateObj.scoreId ? `Setting` : `Default`), siz: difSiz, w: entryW,
 			}));
 			document.getElementById(`dif${k}`).style.lineHeight = `9px`;
 			if (j === g_stateObj.scoreId) {
@@ -1681,6 +1683,12 @@ const setDifficulty = (_chartChangeFlg) => {
 	safeExecuteCustomHooks(`g_customJsObj.difficulty`, g_customJsObj.difficulty, _chartChangeFlg, g_canLoadDifInfoFlg);
 	resolveKeyFamily();
 	[`option`, `settingsDisplay`, `exSetting`].forEach(page => applyRingOnlyDisabled(page));
+	// リング設定は、リングノートが無い譜面では使えない (作成済みの場合のみ)
+	[`ringSpeed`, `ringGuide`].forEach(name => {
+		if (hasSettingDef(name)) {
+			setSettingDisabled(name, !hasRingNotes(), { reason: `noRing` });
+		}
+	});
 
 	// 譜面切り替えで直接書き換えた設定 (autoPlay / gauge / excessive 等) も部品へ反映する
 	g_settings.difficultyNotifyKeys.forEach(key => notifySettingChange(key));
@@ -2901,7 +2909,7 @@ const createGeneralSetting = (_obj, _settingName, { unitName = ``,
  *   (すべての理由が解除されたときだけ、有効の表示に戻る)
  * @param {string} _settingName 設定名 (motion, hitPosition など)
  * @param {boolean} _disabled
- * @param {string} [object.reason=`use`] 無効にする理由。`use`: 設定自体が使えない (xxxUse: false)、`ring`: リングのみの譜面
+ * @param {string} [object.reason=`use`] 無効にする理由。`use`: 設定自体が使えない (xxxUse: false)、`ring`: リングのみの譜面、`noRing`: リングノートが無い譜面
  */
 const setSettingDisabled = (_settingName, _disabled, { reason = `use` } = {}) => {
 	const settingUpper = toCapitalize(_settingName);
@@ -5560,7 +5568,6 @@ const settingsDisplayInit = () => {
 
 	// オプションボタン用の設置
 	createSettingsDisplayWindow(divRoot);
-	applyRingOnlyDisabled(`settingsDisplay`);
 
 	// ショートカットキーメッセージ
 	multiAppend(divRoot,
@@ -6214,8 +6221,12 @@ const showToast = _msg => {
 /**
  * 設定・オプション画面のラベル・ボタン処理の描画
  * @param {Object} _sprite 基準とするスプライト(ここで指定する座標は、そのスプライトからの相対位置)
+ * @param {object} [object]
+ * @param {boolean} [object.createRingSettings] リング設定 (RingSpeed / RingGuide) を作成するか
+ *   (既定: 選択中の譜面にリングノートがある場合のみ。譜面切り替えで画面を作り直さない場合は true にし、
+ *   リングノートが無い譜面では無効化された状態で保持する)
  */
-const createSettingsDisplayWindow = _sprite => {
+const createSettingsDisplayWindow = (_sprite, { createRingSettings = hasRingNotes() } = {}) => {
 
 	// 前回の画面で登録したDisplayボタンの表示切替関数を破棄
 	Object.keys(g_displayDisabledViews).forEach(key => delete g_displayDisabledViews[key]);
@@ -6455,21 +6466,26 @@ const createSettingsDisplayWindow = _sprite => {
 		addRFunc: () => updatePreviewHitPositionLine(g_stateObj.hitPosition),
 	});
 
-	if (hasRingNotes()) {
+	if (createRingSettings) {
 		// ---------------------------------------------------
 		// リングノートの速度 (RingSpeed)
 		// 縦位置: 9.8
 		g_settings.ringSpeedNum = Math.max(g_settings.ringSpeeds.indexOf(g_stateObj.ringSpeed), 0);
 		g_stateObj.ringSpeed = g_settings.ringSpeeds[g_settings.ringSpeedNum];
-		createGeneralSetting(spriteList.ringSpeed, `ringSpeed`, { skipTerms: g_settings.ringSpeedTerms, unitName: ` ${g_lblNameObj.multi}` });
+		createGeneralSetting(spriteList.ringSpeed, `ringSpeed`, {
+			skipTerms: g_settings.ringSpeedTerms, unitName: ` ${g_lblNameObj.multi}`, isAvailable: () => hasRingNotes(),
+		});
 
 		// ---------------------------------------------------
 		// リングノートのガイド表示 (RingGuide)
 		// 縦位置: 10.8
 		g_settings.ringGuideNum = Math.max(g_settings.ringGuides.indexOf(g_stateObj.ringGuide), 0);
 		g_stateObj.ringGuide = g_settings.ringGuides[g_settings.ringGuideNum];
-		createGeneralSetting(spriteList.ringGuide, `ringGuide`);
+		createGeneralSetting(spriteList.ringGuide, `ringGuide`, { isAvailable: () => hasRingNotes() });
+		[`ringSpeed`, `ringGuide`].forEach(name =>
+			setSettingDisabled(name, !hasRingNotes(), { reason: `noRing` }));
 	}
+	applyRingOnlyDisabled(`settingsDisplay`);
 };
 
 /**

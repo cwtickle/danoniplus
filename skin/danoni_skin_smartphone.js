@@ -45,7 +45,11 @@
 
     /** 標準の設定画面の部品を、非表示の領域に作る (設定の値の保持・更新は、標準の部品が行う) */
     const buildStandardParts = host => {
-        [[createOptionWindow, `option`], [createSettingsDisplayWindow, `settingsDisplay`], [createExSettingWindow, `exSetting`]].forEach(([func, page], i) => {
+        // Display は、譜面を切り替えても作り直さないため、リング設定も先に作成しておく
+        // (リングノートが無い譜面では無効化され、一覧からも詰めて表示される)
+        [[createOptionWindow, `option`],
+            [host => createSettingsDisplayWindow(host, { createRingSettings: true }), `settingsDisplay`],
+            [createExSettingWindow, `exSetting`]].forEach(([func, page], i) => {
             // 設定の定義には作成時の画面名が記録されるため、標準の画面名にしてから作る
             g_currentPage = page;
             func(host);
@@ -75,12 +79,12 @@
         const host = createEmptySprite(divRoot, `smartHost`, { x: 0, y: 0, w: g_sWidth, h: g_sHeight });
         Object.assign(host.style, { opacity: 0, pointerEvents: C_DIS_NONE });
         buildStandardParts(host);
-        [`option`, `settingsDisplay`, `exSetting`].forEach(page => applyRingOnlyDisabled(page));
 
         const panelX = SIDE_W + 50;
         const panelW = g_sWidth - panelX - 15;
         const side = createEmptySprite(divRoot, `smartSide`, { x: 30, y: 0, w: SIDE_W, h: g_sHeight });
-        const panel = createEmptySprite(divRoot, `smartPanel`, { x: panelX, y: 40, w: panelW, h: g_sHeight - 140 });
+        const panelH = g_sHeight - 140;
+        const panel = createEmptySprite(divRoot, `smartPanel`, { x: panelX, y: 40, w: panelW, h: panelH });
 
         // 画面上部の左側: グループの切り替え
         const tabW = (SIDE_W - 4) / groups.length;
@@ -108,17 +112,19 @@
                 dif.textContent = lnkDifficulty.textContent;
             }
         }).observe(lnkDifficulty, { childList: true, characterData: true, subtree: true });
-        // 標準の配置 (フィルタ領域が左、譜面一覧が右) を、右側の領域の幅に合わせる
-        const difCoverW = g_windowObj.difCover.w;
+        // 譜面一覧は右側の領域の上部、フィルタは下部に置く
+        // (下部の左に RANDOM / ALL、右にキー別フィルタ。フィルタの高さは、キー種が多くてもスクロールできる分を確保する)
+        const difCoverH = 160;
         setDifSelectorArea(panel, {
-            cover: { ...g_windowObj.difCover, x: 0, y: g_sHeight - 190, h: 40 },
-            list: { ...g_windowObj.difList, x: 0, y: 40, w: panelW - 30, h: g_sHeight - 190 },
+            cover: { ...g_windowObj.difCover, x: 0, y: panelH - difCoverH, w: panelW, h: difCoverH },
+            list: { ...g_windowObj.difList, x: 0, y: 40, w: panelW - 30, h: panelH - 40 - difCoverH },
+            filter: { ...g_windowObj.difFilter, x: panelW - 135, y: 0, w: 135, h: difCoverH },
         });
 
         // 右側の領域
         const heading = createDivCss2Label(`smartHeading`, ``, { x: 0, y: 0, w: panelW - 40, h: 30, siz: 18, align: C_ALIGN_LEFT });
         const pickerArea = createEmptySprite(panel, `smartPickerArea`, { x: 0, y: 36, w: panelW, h: 90 });
-        const helpArea = createEmptySprite(panel, `smartHelpArea`, { x: 0, y: 90, w: panelW, h: g_sHeight - 140 - 90 });
+        const helpArea = createEmptySprite(panel, `smartHelpArea`, { x: 0, y: 90, w: panelW, h: panelH - 90 });
         panel.appendChild(heading);
 
         // 譜面明細: 入口 (i ボタン) を右上へ、明細は一覧・右側より前面へ
@@ -137,7 +143,7 @@
         const gaugeParts = [`lblGauge2`, `lblExcessive`, `lnkExcessive`].map(id => document.getElementById(id));
         gaugeParts.forEach(el => panel.appendChild(el));
         Object.assign(gaugeParts[0].style, { left: wUnit(0), top: wUnit(130) });
-        [gaugeParts[1], gaugeParts[2]].forEach(el => Object.assign(el.style, { left: wUnit(0), top: wUnit(g_sHeight - 140 - 36) }));
+        [gaugeParts[1], gaugeParts[2]].forEach(el => Object.assign(el.style, { left: wUnit(0), top: wUnit(panelH - 36) }));
 
         let picker = null;
         const showItem = name => {
@@ -150,20 +156,45 @@
             const pattern = stepperItems.includes(name) ? `stepper` : undefined;
             picker = createSettingPicker(pickerArea, name, { id: `smartPk`, x: 0, y: 0, w: panelW, h: 44, pattern });
             const gaugeFlg = name === `gauge`;
-            [`lblAppearancePos`, `lblAppearanceBar`, `lnkLockBtn`].forEach(id => {
+            // Appearance の範囲スライダーとロックボタンは、選択中だけ右側の領域へ移して表示する
+            // (範囲指定のモード以外では、標準画面と同様にスライダーとロックボタンを出さない)
+            const appearanceFlg = name === `appearance`;
+            const rangeFlg = appearanceFlg && g_appearanceRanges.includes(g_stateObj.appearance);
+            const appearanceParts = {
+                lblAppearancePos: { left: 0, top: 104, width: panelW - 50, visible: appearanceFlg },
+                lblAppearanceBar: { left: 0, top: 84, width: panelW - 50, visible: rangeFlg },
+                lnkLockBtn: { left: panelW - 44, top: 84, width: 40, visible: rangeFlg },
+            };
+            Object.entries(appearanceParts).forEach(([id, pos]) => {
                 const el = document.getElementById(id);
-                if (el !== null) { panel.appendChild(el); el.style.visibility = name === `appearance` ? `visible` : `hidden`; }
+                if (el === null) {
+                    return;
+                }
+                (appearanceFlg ? panel : host).appendChild(el);
+                Object.assign(el.style, {
+                    left: wUnit(pos.left), top: wUnit(pos.top), width: wUnit(pos.width),
+                    visibility: pos.visible ? `visible` : `hidden`,
+                });
             });
             gaugeParts.forEach(el => el.style.visibility = gaugeFlg ? `visible` : `hidden`);
             if (!gaugeFlg) {
+                const helpY = appearanceFlg ? 132 : 90;
+                helpArea.style.top = wUnit(helpY);
                 const key = name;
-                openHelpPane(helpArea, g_msgObj[key], key, { x: 0, y: 0, w: panelW, h: g_sHeight - 140 - 90, chips: false });
+                openHelpPane(helpArea, g_msgObj[key], key, { x: 0, y: 0, w: panelW, h: panelH - helpY, chips: false });
             }
         };
 
         let list = null;
         const selectGroup = group => {
             currentGroup = group;
+            // Tab / Shift+Tab で、グループを前後に切り替える
+            const groupIdx = groups.indexOf(group);
+            const nextGroup = groups[(groupIdx + 1) % groups.length];
+            const prevGroup = groups[(groupIdx + groups.length - 1) % groups.length];
+            g_shortcutObj[PAGE].Tab = { id: `smartTab${nextGroup.name}` };
+            g_shortcutObj[PAGE].ShiftLeft_Tab = { id: `smartTab${prevGroup.name}` };
+            g_shortcutObj[PAGE].ShiftRight_Tab = { id: `smartTab${prevGroup.name}` };
             list?.remove();
             groups.forEach(g => {
                 const tab = document.getElementById(`smartTab${g.name}`);
