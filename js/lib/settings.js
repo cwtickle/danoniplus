@@ -38,7 +38,7 @@ const createSettingPageNav = (_parent, {
 	const pages = g_settings.settingWindows
 		.map(initFunc => [...g_settingPages].find(([_, func]) => func === initFunc)?.[0])
 		.filter(name => name !== undefined);
-	const currentName = pages[g_settings.settingWindowNum];
+	const currentName = [...g_settingPages].find(([_, func]) => func === g_settings.settingWindows[g_settings.settingWindowNum])?.[0];
 	const btnW = vertical ? w : (w - 2 * (pages.length - 1)) / pages.length;
 
 	const nav = createEmptySprite(_parent, id, { x, y, w, h: vertical ? h * pages.length : h });

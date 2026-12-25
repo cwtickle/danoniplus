@@ -1731,10 +1731,16 @@ const g_settingWindowTitleKeys = new Map([
 /**
  * 設定画面間移動
  */
+let g_settingReturnPage = ``;
 const g_moveSettingWindow = (_changePageFlg = true, _direction = 1) => {
+    if (!_changePageFlg && g_settingReturnPage !== ``) {
+        openSettingPage(g_settingReturnPage);
+        return;
+    }
     if (_changePageFlg) {
         g_settings.settingWindowNum = nextPos(g_settings.settingWindowNum, _direction, g_settings.settingWindows.length);
     }
+    g_settingReturnPage = ``;
     g_settings.settingWindows[g_settings.settingWindowNum]();
     updateSettingSummary();
 };
@@ -1797,6 +1803,9 @@ const openSettingPage = (_name = `option`) => {
     const idx = g_settings.settingWindows.indexOf(initFunc);
     if (idx >= 0) {
         g_settings.settingWindowNum = idx;
+        g_settingReturnPage = ``;
+    } else {
+        g_settingReturnPage = _name;
     }
     initFunc();
     updateSettingSummary();
