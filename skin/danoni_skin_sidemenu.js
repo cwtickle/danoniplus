@@ -23,8 +23,9 @@
         {
             name: `settings`, label: () => g_lblNameObj.settings, page: `option`,
             items: [`speed`, `motion`, `reverse`, `scroll`, `shuffle`, `autoPlay`, `gauge`, `adjustment`, `fadein`, `volume`],
+            borders: [`adjustment`],
         },
-        { name: `display`, label: () => g_lblNameObj.display, page: `settingsDisplay` },
+        { name: `display`, label: () => g_lblNameObj.display, page: `settingsDisplay`, borders: [`d_stepzone`, `d_velocity`] },
         { name: `exSetting`, label: () => `EX`, page: `exSetting` },
     ];
     /** スライダーではなく、< > ボタンで値を変える設定 */
@@ -294,7 +295,7 @@
             });
             list = createSettingList(side, getItems(group), {
                 id: `sidemenuList`, x: 0, y: 86, w: SIDE_W, h: g_sHeight - 86 - 110, rowH: 30, siz: 14,
-                shortcutPage: PAGE, onSelect: showItem,
+                shortcutPage: PAGE, onSelect: showItem, borders: group.borders ?? [],
             });
             const first = list.getSelected();
             if (first !== ``) {
