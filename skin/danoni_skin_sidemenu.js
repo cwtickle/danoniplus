@@ -195,8 +195,8 @@
 
         let picker = null;
         let previewCleanup = null;
-        // Displayプレビューを詳細ヘルプの代わりに表示する設定 (StepZone〜Score)
-        const previewItems = [`d_stepzone`, `d_judgment`, `d_lifegauge`, `d_score`];
+        // Displayプレビューを詳細ヘルプの代わりに表示する設定 (HitPosition, StepZone〜Score)
+        const previewItems = [`hitPosition`, `d_stepzone`, `d_judgment`, `d_lifegauge`, `d_score`];
         const showItem = name => {
             currentItem = name;
             picker?.remove();
@@ -240,10 +240,11 @@
             helpArea.style.top = wUnit(helpY);
             const key = name;
             if (previewItems.includes(name)) {
-                // StepZone〜Score は、詳細ヘルプの領域にDisplayプレビューを表示する
+                // HitPosition・StepZone〜Score は、詳細ヘルプの領域にDisplayプレビューを表示する
                 // (設定変更に合わせて再描画され、判定キャラクタなどはドラッグで位置調整できる)
                 const desc = createDivCss2Label(`sidemenuPreviewDesc`, `${g_msgObj[key] ?? ``}`.split(`\n`)[0],
                     { x: 0, y: 0, w: panelW, h: 24, siz: 12, align: C_ALIGN_LEFT });
+                Object.assign(desc.style, { whiteSpace: `nowrap`, overflow: `hidden`, textOverflow: `ellipsis` });
                 helpArea.appendChild(desc);
                 const preview = createDisplayPreview(helpArea,
                     { x: 0, y: 24, w: panelW, h: panelH - helpY - 24 });
