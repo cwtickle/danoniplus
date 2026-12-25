@@ -149,6 +149,10 @@
             const pattern = stepperItems.includes(name) ? `stepper` : undefined;
             picker = createSettingPicker(pickerArea, name, { id: `smartPk`, x: 0, y: 0, w: panelW, h: 44, pattern });
             const gaugeFlg = name === `gauge`;
+            [`lblAppearancePos`, `lblAppearanceBar`, `lnkLockBtn`].forEach(id => {
+                const el = document.getElementById(id);
+                if (el !== null) { panel.appendChild(el); el.style.visibility = name === `appearance` ? `visible` : `hidden`; }
+            });
             gaugeParts.forEach(el => el.style.visibility = gaugeFlg ? `visible` : `hidden`);
             if (!gaugeFlg) {
                 const key = name;
