@@ -250,7 +250,9 @@
                 // (設定変更に合わせて再描画され、判定キャラクタなどはドラッグで位置調整できる)
                 const desc = createDivCss2Label(`sidemenuPreviewDesc`, `${g_msgObj[key] ?? ``}`.split(`\n`)[0],
                     { x: 0, y: 0, w: panelW - 84, h: 24, siz: 12, align: C_ALIGN_LEFT });
-                Object.assign(desc.style, { whiteSpace: `nowrap`, overflow: `hidden`, textOverflow: `ellipsis` });
+                Object.assign(desc.style, { whiteSpace: `nowrap`, overflow: `hidden`, textOverflow: `ellipsis`, pointerEvents: C_DIS_AUTO });
+                // 1行に収まらない説明は、マウスオーバーで全文を表示する
+                desc.title = `${g_msgObj[key] ?? ``}`;
                 helpArea.appendChild(desc);
                 const preview = createDisplayPreview(helpArea,
                     { x: 0, y: 24, w: panelW, h: panelH - helpY - 24 });
