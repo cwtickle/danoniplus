@@ -6883,10 +6883,12 @@ const createExSettingWindow = _sprite => {
 	createGeneralSetting(spriteList.autoRetry, `autoRetry`);
 	applyRingOnlyDisabled(`exSetting`);
 
-	// 判定範囲の設定を表で表示
+	// 判定範囲の設定を表で表示 (右端は「>」ボタンの右端に合わせる)
+	const judgRangeDetailX = parseFloat($id(`lblJudgRange`).left) + 10;
 	createJudgRangeDetail(judgRangeSprite, {
-		x: parseFloat($id(`lblJudgRange`).left) + 10, y: parseFloat($id(`lblJudgRange`).top) + 25,
-		w: 300, h: 64, siz: 12, align: C_ALIGN_LEFT,
+		x: judgRangeDetailX, y: parseFloat($id(`lblJudgRange`).top) + 25,
+		w: g_settingBtnObj.pos.R + g_limitObj.setMiniWidth - judgRangeDetailX,
+		h: 64, siz: 12, align: C_ALIGN_LEFT,
 	});
 };
 
