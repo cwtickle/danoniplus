@@ -69,7 +69,7 @@
 
         // ショートカット (標準の option からカーソルキー系を除いたものを引き継ぎ、一覧のキー操作を加える)
         // 標準の部品がショートカットの表示を作るため、部品を作る前に用意する
-        g_shortcutObj[PAGE] = Object.fromEntries(Object.entries(g_shortcutObj.option).filter(([key]) => !key.includes(`Arrow`)));
+        g_shortcutObj[PAGE] = { ...Object.fromEntries(Object.entries(g_shortcutObj.option).filter(([key]) => !key.includes(`Arrow`))), Tab: { id: `smartTabdisplay` }, ShiftLeft_Tab: { id: `smartTabsettings` }, ShiftRight_Tab: { id: `smartTabsettings` } };
 
         // 標準の部品 (透明にして操作不可にする)。display:none にはしない (ショートカットキーからの操作を妨げないため)
         const host = createEmptySprite(divRoot, `smartHost`, { x: 0, y: 0, w: g_sWidth, h: g_sHeight });
@@ -111,8 +111,8 @@
         // 標準の配置 (フィルタ領域が左、譜面一覧が右) を、右側の領域の幅に合わせる
         const difCoverW = g_windowObj.difCover.w;
         setDifSelectorArea(panel, {
-            cover: { ...g_windowObj.difCover, x: 0, y: 40, h: g_sHeight - 190 },
-            list: { ...g_windowObj.difList, x: difCoverW + 5, y: 40, w: panelW - difCoverW - 30, h: g_sHeight - 190 },
+            cover: { ...g_windowObj.difCover, x: 0, y: g_sHeight - 190, h: 40 },
+            list: { ...g_windowObj.difList, x: 0, y: 40, w: panelW - 30, h: g_sHeight - 190 },
         });
 
         // 右側の領域
