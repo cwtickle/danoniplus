@@ -1740,6 +1740,70 @@ const g_moveSettingWindow = (_changePageFlg = true, _direction = 1) => {
 };
 
 /**
+ * 設定画面の登録 (画面名 -> 初期化関数)。標準の設定画面は option, settingsDisplay, exSetting
+ * - 画面の移動は openSettingPage、画面の差し替え・追加は registerSettingScreen を使う
+ */
+const g_settingPages = new Map([
+    [`option`, optionInit],
+    [`settingsDisplay`, settingsDisplayInit],
+    [`exSetting`, exSettingInit],
+]);
+
+/**
+ * 設定画面の登録・差し替え (スキン・カスタムJS用)
+ * - replace に既存の画面名を指定すると、その画面を差し替える (タイトル画面からの遷移や、設定画面間の移動も新しい画面になる)
+ * - replace を省略すると新しい画面として追加する (nav が true なら、設定画面間の移動 (> ボタン) の順番に加える)
+ * - 初期化関数は、標準の設定画面と同様に clearWindow() で始め、g_currentPage を設定する
+ * @param {string} _name 画面名
+ * @param {function} _initFunc 画面の初期化関数
+ * @param {object} [object]
+ * @param {string} [object.replace=''] 差し替える画面名 (option, settingsDisplay, exSetting など)
+ * @param {boolean} [object.nav=true] 新規追加の画面を設定画面間の移動の順番に加えるか
+ */
+const registerSettingScreen = (_name, _initFunc, { replace = ``, nav = true } = {}) => {
+    const targetName = replace !== `` ? replace : _name;
+    const prevFunc = g_settingPages.get(targetName);
+
+    if (replace !== `` && prevFunc === undefined) {
+        return false;
+    }
+    if (prevFunc !== undefined) {
+        // 差し替え: 移動の順番・ボタンの説明文は元の画面を引き継ぐ
+        const idx = g_settings.settingWindows.indexOf(prevFunc);
+        if (idx >= 0) {
+            g_settings.settingWindows[idx] = _initFunc;
+        }
+        if (g_settingWindowTitleKeys.has(prevFunc)) {
+            g_settingWindowTitleKeys.set(_initFunc, g_settingWindowTitleKeys.get(prevFunc));
+        }
+    } else if (nav) {
+        g_settings.settingWindows.push(_initFunc);
+    }
+    g_settingPages.set(targetName, _initFunc);
+    return true;
+};
+
+/**
+ * 設定画面へ移動 (標準の設定画面・カスタム画面共通)
+ * - 設定画面間の移動 (> ボタン)、キーコンフィグ等から戻る画面も、この画面になる
+ * @param {string} [_name=`option`] 画面名
+ * @returns {boolean} 画面が存在し、移動した場合は true
+ */
+const openSettingPage = (_name = `option`) => {
+    const initFunc = g_settingPages.get(_name);
+    if (initFunc === undefined) {
+        return false;
+    }
+    const idx = g_settings.settingWindows.indexOf(initFunc);
+    if (idx >= 0) {
+        g_settings.settingWindowNum = idx;
+    }
+    initFunc();
+    updateSettingSummary();
+    return true;
+};
+
+/**
  * 初回ガイドのステップ定義
  * - getId: 指す設定名ラベルのid (使えない場合はそのステップを飛ばす)
  * - getMsg: 説明文

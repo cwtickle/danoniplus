@@ -1841,10 +1841,10 @@ const headerConvert = _dosObj => {
 
 	// 拡張機能の無効設定
 	if (!setBoolVal(_dosObj.displayWindowUse, true)) {
-		g_settings.settingWindows = g_settings.settingWindows.filter(option => option !== settingsDisplayInit);
+		g_settings.settingWindows = g_settings.settingWindows.filter(option => option !== g_settingPages.get(`settingsDisplay`));
 	}
 	if (!setBoolVal(_dosObj.exSettingWindowUse, true)) {
-		g_settings.settingWindows = g_settings.settingWindows.filter(option => option !== exSettingInit);
+		g_settings.settingWindows = g_settings.settingWindows.filter(option => option !== g_settingPages.get(`exSetting`));
 	}
 
 	let interlockingErrorFlg = false;
