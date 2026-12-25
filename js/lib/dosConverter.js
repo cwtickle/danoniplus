@@ -1054,13 +1054,8 @@ const preheaderConvert = _dosObj => {
 		const files = choice.split(`,`).map(file => file.trim()).filter(file => file !== ``);
 		return files.length > 0 ? files.join(`,`) : `default`;
 	});
-	g_skinTypeObj.num = g_skinTypeObj.list.indexOf(g_localStorage.skinType);
-	if (g_skinTypeObj.num < 0) {
-
-		// 保存済み候補が現在の候補一覧に無い場合は default へフォールバックする
-		// (保存自体が無い場合は先頭候補を使う)
-		g_skinTypeObj.num = hasVal(g_localStorage.skinType) ? g_skinTypeObj.list.indexOf(`default`) : 0;
-	}
+	// 保存済み候補 → 先頭候補 → default の順にフォールバックする
+	g_skinTypeObj.num = Math.max(g_skinTypeObj.list.indexOf(g_localStorage.skinType), 0);
 	g_skinTypeObj.val = g_skinTypeObj.list[g_skinTypeObj.num] ?? `default`;
 	const tmpSkinTypes = g_skinTypeObj.val.split(`,`).map(file => {
 
