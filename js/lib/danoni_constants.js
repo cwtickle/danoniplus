@@ -157,6 +157,17 @@ const g_localeObj = {
     num: 0,
 };
 
+/**
+ * スキン切り替え管理
+ * - skinType を $ で区切った各候補 (候補内はカンマ区切りで複数ファイル指定可) を list に保持する
+ * - 省略された候補は default として扱う
+ */
+const g_skinTypeObj = {
+    val: `default`,
+    list: [`default`],
+    num: 0,
+};
+
 const g_userAgent = window.navigator.userAgent.toLowerCase(); // msie, edge, chrome, safari, firefox, opera
 const g_isIos = listMatching(g_userAgent, [`iphone`, `ipad`, `ipod`]) ||
     (navigator.maxTouchPoints > 1 && /macintosh/i.test(g_userAgent));
@@ -255,6 +266,9 @@ const updateWindowSiz = () => {
         },
         btnFullscreen: {
             x: g_btnX() + 50, y: 10, w: 30, h: 30, siz: 20, title: g_msgObj.fullscreen,
+        },
+        btnSkinType: {
+            x: 10 + g_btnX(), y: 50, w: 150, h: 30, siz: 14, title: g_msgObj.skinType,
         },
         btnHelp: {
             x: g_btnX(), y: g_sHeight - 150, w: 40, h: 40, siz: 30, title: g_msgObj.howto,
@@ -5503,6 +5517,7 @@ const g_lang_msgObj = {
     Ja: {
         howto: `ゲーム画面の見方や設定の詳細についてのページへ移動します（GitHub Wiki）。`,
         fullscreen: `画面いっぱいに表示します（疑似フルスクリーン）。`,
+        skinType: `スキンを切り替えます。切り替え後は画面を再読み込みします。`,
         laneSpread: `レーン間隔をNormal / Wide / Widerの3段階で変更します。\nWide / Widerはプレイ可能な余白に合わせて自動調整されます。`,
         dataReset: `この作品で保存されているハイスコアや\nAdjustment情報等をリセットします。`,
         github: `Dancing☆Onigiri (CW Edition)のGitHubページへ移動します。`,
@@ -5724,6 +5739,7 @@ const g_lang_msgObj = {
     En: {
         howto: `Go to the page about the game screen and settings at GitHub Wiki.`,
         fullscreen: `Display the game in pseudo full screen.`,
+        skinType: `Switch the skin. The page will reload after switching.`,
         laneSpread: `Changes the lane spacing in three levels: Normal / Wide / Wider.\nWide and Wider are automatically adjusted to fit the available play area.`,
         dataReset: `Resets the high score, adjustment information, etc. saved in this game.`,
         github: `Go to the GitHub page of Dancing Onigiri "CW Edition".`,

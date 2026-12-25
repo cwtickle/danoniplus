@@ -354,6 +354,24 @@ const titleInit = (_initFlg = false) => {
 		}, g_cssObj.button_Tweet),
 	);
 
+	// スキン切替 (候補が複数ある場合のみ。言語切替と同じく保存して再読み込みする)
+	if (g_skinTypeObj.list.length > 1) {
+		const switchSkinType = _num => {
+			g_skinTypeObj.num = (g_skinTypeObj.num + _num + g_skinTypeObj.list.length) % g_skinTypeObj.list.length;
+			g_skinTypeObj.val = g_skinTypeObj.list[g_skinTypeObj.num];
+			g_langStorage.skinType = g_skinTypeObj.val;
+			localStorage.setItem(`danoni-locale`, JSON.stringify(g_langStorage));
+			location.reload();
+		};
+		const skinTypeText = `Skin: ${g_skinTypeObj.val}`;
+		divRoot.appendChild(createCss2Button(`btnSkinType`, skinTypeText, () => true, {
+			...g_lblPosObj.btnSkinType,
+			siz: getFontSize2(skinTypeText, g_lblPosObj.btnSkinType.w - 10, { maxSiz: 14, minSiz: 9 }),
+			resetFunc: () => switchSkinType(1),
+			cxtFunc: () => switchSkinType(-1),
+		}, g_cssObj.button_Start));
+	}
+
 	// コメントエリア作成
 	if (g_headerObj.commentVal !== ``) {
 

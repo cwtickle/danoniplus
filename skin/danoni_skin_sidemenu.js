@@ -12,6 +12,7 @@
  * 標準の設定画面 (settingsDisplay, exSetting) は、設定画面間の移動の順番からは外すが、openSettingPage で開くこともできる。
  *
  * 使い方: 譜面ヘッダーで |skinType=default,sidemenu| を指定する。
+ *         |skinType=$light$default,sidemenu| のように $ 区切りで指定すると、タイトル画面で切り替えられる。
  */
 (() => {
     const SIDE_W = 190;
