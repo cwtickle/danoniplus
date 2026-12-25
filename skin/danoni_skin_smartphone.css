@@ -14,3 +14,4 @@
 #smartDif { white-space: normal; overflow: hidden; }
 #scoreDetail { margin-left: auto; }
 #smartSide { transition: opacity .2s; }
+#smartSide * { pointer-events: inherit; }
