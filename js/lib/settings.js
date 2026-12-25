@@ -2109,8 +2109,8 @@ const createOptionWindow = _sprite => {
 	// リバース (Reverse) / スクロール (Scroll)
 	// 縦位置: 4
 	createGeneralSetting(spriteList.reverse, `reverse`, {
-		// Scrollの選択肢にReverseがある場合は、Reverse設定は使えない (setReverse と同じ条件)
-		isAvailable: () => !g_settings.scrolls.includes(C_FLG_REVERSE),
+		// Scrollの選択肢にReverseがある場合や、reverseUse=false の場合は、Reverse設定は使えない (setReverse と同じ条件)
+		isAvailable: () => !g_settings.scrolls.includes(C_FLG_REVERSE) && g_headerObj.reverseUse,
 		addRFunc: () => {
 			if (g_headerObj.scrollUse && g_settings.scrolls.length > 1) {
 				setReverseView(document.getElementById(`btnReverse`));
@@ -2118,7 +2118,11 @@ const createOptionWindow = _sprite => {
 		}
 	});
 	if (g_headerObj.scrollUse) {
-		createGeneralSetting(spriteList.scroll, `scroll`, { scLabel: g_lblNameObj.sc_scroll });
+		createGeneralSetting(spriteList.scroll, `scroll`, {
+			scLabel: g_lblNameObj.sc_scroll,
+			// 選択肢が '---' のみの場合は、Scroll設定は使えない
+			isAvailable: () => g_settings.scrolls.length > 1,
+		});
 		[$id(`lnkScroll`).left, $id(`lnkScroll`).width] = [
 			wUnit(parseFloat($id(`lnkScroll`).left) + 90), wUnit(parseFloat($id(`lnkScroll`).width) - 90)
 		];
@@ -6583,6 +6587,56 @@ const applyRingOnlyDisabled = _page => {
 };
 
 /**
+ * 拡張設定の各設定部品の作成
+ * @param {HTMLDivElement} _sprite 配置先
+ */
+const createExSettingWindow = _sprite => {
+	// 各ボタン用のスプライトを作成
+	createEmptySprite(_sprite, `optionsprite`, g_windowObj.optionSprite);
+	const spriteList = setSpriteList(g_settingPos.exSetting);
+
+	createGeneralSettingEx(spriteList, `playWindow`, { defaultList: [`Default`] });
+	createGeneralSetting(spriteList.stepArea, `stepArea`);
+	createGeneralSettingEx(spriteList, `frzReturn`);
+	createGeneralSetting(spriteList.shaking, `shaking`);
+	createGeneralSetting(spriteList.effect, `effect`, {
+		addRFunc: () => {
+			g_stateObj.d_arroweffect = boolToSwitch(g_stateObj.effect !== C_FLG_OFF || g_headerObj.arrowEffectSetFlg);
+			g_headerObj.arrowEffectUse = g_stateObj.effect === C_FLG_OFF && g_headerObj.arrowEffectUseOrg;
+			g_headerObj.arrowEffectSet = g_stateObj.d_arroweffect;
+			notifySettingChange(`d_arroweffect`);
+		},
+	});
+	createGeneralSettingEx(spriteList, `camoufrage`, { defaultList: [] });
+	createGeneralSetting(spriteList.swapping, `swapping`);
+	createGeneralSetting(spriteList.judgRange, `judgRange`, {
+		addRFunc: () => {
+			[g_judgObj.arrowJ, g_judgObj.frzJ] = g_judgRanges[g_stateObj.judgRange];
+			lblJudgRangeView.innerHTML = getJudgRangeView();
+		}
+	});
+	createGeneralSetting(spriteList.autoRetry, `autoRetry`);
+	applyRingOnlyDisabled(`exSetting`);
+
+	// 判定範囲の設定を表示
+	const getJudgRangeView = () => `| ` +
+		`<span class="common_ii">${g_lblNameObj.j_ii}</span>: ≦ <b>±${g_judgObj.arrowJ[0]} f</b> | ` +
+		`<span class="common_shakin">${g_lblNameObj.j_shakin}</span>: ≦ <b>±${g_judgObj.arrowJ[1]} f</b> | ` +
+		`<span class="common_matari">${g_lblNameObj.j_matari}</span>: ≦ <b>±${g_judgObj.arrowJ[2]} f</b> | <br>| ` +
+		`<span class="common_shobon">${g_lblNameObj.j_shobon}</span>: ≦ <b>±${g_judgObj.arrowJ[3]} f</b> | ` +
+		`<span class="common_uwan">${g_lblNameObj.j_uwan}</span>: > <b>±${g_judgObj.arrowJ[3]} f</b> | <br>| ` +
+		`<span class="common_kita">${g_lblNameObj.j_kita}</span>: ≦ <b>±${g_judgObj.frzJ[1]} f</b> | ` +
+		`<span class="common_iknai">${g_lblNameObj.j_iknai}</span>: > <b>±${g_judgObj.frzJ[1]} f</b> |`;
+
+	multiAppend(judgRangeSprite,
+		createDivCss2Label(`lblJudgRangeView`, getJudgRangeView(), {
+			x: parseFloat($id(`lblJudgRange`).left) + 10, y: parseFloat($id(`lblJudgRange`).top) + 25,
+			w: 300, h: 30, siz: 13, align: C_ALIGN_LEFT,
+		}),
+	);
+};
+
+/**
  * Displayボタンを切り替えたときに連動して切り替えるボタンの設定
  * @param {object} _headerObj 
  * @param {string} _name 
@@ -6646,49 +6700,8 @@ const exSettingInit = () => {
 
 	);
 
-	// 各ボタン用のスプライトを作成
-	createEmptySprite(divRoot, `optionsprite`, g_windowObj.optionSprite);
-	const spriteList = setSpriteList(g_settingPos.exSetting);
-
-	createGeneralSettingEx(spriteList, `playWindow`, { defaultList: [`Default`] });
-	createGeneralSetting(spriteList.stepArea, `stepArea`);
-	createGeneralSettingEx(spriteList, `frzReturn`);
-	createGeneralSetting(spriteList.shaking, `shaking`);
-	createGeneralSetting(spriteList.effect, `effect`, {
-		addRFunc: () => {
-			g_stateObj.d_arroweffect = boolToSwitch(g_stateObj.effect !== C_FLG_OFF || g_headerObj.arrowEffectSetFlg);
-			g_headerObj.arrowEffectUse = g_stateObj.effect === C_FLG_OFF && g_headerObj.arrowEffectUseOrg;
-			g_headerObj.arrowEffectSet = g_stateObj.d_arroweffect;
-			notifySettingChange(`d_arroweffect`);
-		},
-	});
-	createGeneralSettingEx(spriteList, `camoufrage`, { defaultList: [] });
-	createGeneralSetting(spriteList.swapping, `swapping`);
-	createGeneralSetting(spriteList.judgRange, `judgRange`, {
-		addRFunc: () => {
-			[g_judgObj.arrowJ, g_judgObj.frzJ] = g_judgRanges[g_stateObj.judgRange];
-			lblJudgRangeView.innerHTML = getJudgRangeView();
-		}
-	});
-	createGeneralSetting(spriteList.autoRetry, `autoRetry`);
-	applyRingOnlyDisabled(`exSetting`);
-
-	// 判定範囲の設定を表示
-	const getJudgRangeView = () => `| ` +
-		`<span class="common_ii">${g_lblNameObj.j_ii}</span>: ≦ <b>±${g_judgObj.arrowJ[0]} f</b> | ` +
-		`<span class="common_shakin">${g_lblNameObj.j_shakin}</span>: ≦ <b>±${g_judgObj.arrowJ[1]} f</b> | ` +
-		`<span class="common_matari">${g_lblNameObj.j_matari}</span>: ≦ <b>±${g_judgObj.arrowJ[2]} f</b> | <br>| ` +
-		`<span class="common_shobon">${g_lblNameObj.j_shobon}</span>: ≦ <b>±${g_judgObj.arrowJ[3]} f</b> | ` +
-		`<span class="common_uwan">${g_lblNameObj.j_uwan}</span>: > <b>±${g_judgObj.arrowJ[3]} f</b> | <br>| ` +
-		`<span class="common_kita">${g_lblNameObj.j_kita}</span>: ≦ <b>±${g_judgObj.frzJ[1]} f</b> | ` +
-		`<span class="common_iknai">${g_lblNameObj.j_iknai}</span>: > <b>±${g_judgObj.frzJ[1]} f</b> |`;
-
-	multiAppend(judgRangeSprite,
-		createDivCss2Label(`lblJudgRangeView`, getJudgRangeView(), {
-			x: parseFloat($id(`lblJudgRange`).left) + 10, y: parseFloat($id(`lblJudgRange`).top) + 25,
-			w: 300, h: 30, siz: 13, align: C_ALIGN_LEFT,
-		}),
-	);
+	// オプションボタン用の設置
+	createExSettingWindow(divRoot);
 
 	// ユーザカスタムイベント(初期)
 	safeExecuteCustomHooks(`g_customJsObj.exSetting`, g_customJsObj.exSetting);

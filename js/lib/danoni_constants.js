@@ -897,7 +897,7 @@ const C_MRK_CURRENT_DIRECTORY = `(..)`;
 
 // デフォルトセット（リモート取得対象）
 const g_defaultSets = {
-    skinType: [`default`, `light`, `skyblue`],
+    skinType: [`default`, `light`, `skyblue`, `smartphone`],
     imgType: [``, `classic`, `classic-thin`, `note`],
     imgList: [],
 };

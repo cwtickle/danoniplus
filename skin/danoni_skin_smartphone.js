@@ -1,0 +1,196 @@
+'use strict';
+/**
+ * Dancing☆Onigiri スキンjsファイル (smartphone)
+ *
+ * 設定画面を「左: 設定の一覧 / 右: 選択中の設定とヘルプ」の構成に組み替えるサンプルスキン。
+ * - 設定 (Settings) / 表示 (Display) / 拡張設定 (Ex-Settings) を、同じ画面のグループとして切り替える
+ * - 使えない設定 (譜面ヘッダーの xxxUse など) は、一覧から詰めて表示する
+ * - 画面上部の左側でグループを切り替える。右側は、選択中の設定の変更ボタンと、詳細ヘルプ (プレビューから直接変更可能)
+ * - キー操作: ↑↓ で設定の切り替え、←→ で値の変更、Shift+←→ で大きく変更
+ *
+ * 設定画面 (option) を差し替えるため、タイトル画面・設定画面間の移動・キーコンフィグなどから戻る画面も、この画面になる。
+ * 標準の設定画面 (settingsDisplay, exSetting) は、設定画面間の移動の順番からは外すが、openSettingPage で開くこともできる。
+ *
+ * 使い方: 譜面ヘッダーで |skinType=default,smartphone| を指定する。
+ */
+(() => {
+    const SIDE_W = 190;
+    const PAGE = `smartOption`;
+
+    /** 設定のグループ。items を省略した場合は、page に登録された設定をすべて並べる */
+    const groups = [
+        {
+            name: `settings`, label: () => g_lblNameObj.settings, page: `option`,
+            items: [`speed`, `motion`, `reverse`, `scroll`, `shuffle`, `autoPlay`, `gauge`, `adjustment`, `fadein`, `volume`],
+        },
+        { name: `display`, label: () => g_lblNameObj.display, page: `settingsDisplay` },
+        { name: `exSetting`, label: () => `EX`, page: `exSetting` },
+    ];
+    /** スライダーではなく、< > ボタンで値を変える設定 */
+    const stepperItems = [`speed`, `adjustment`];
+    let currentGroup = groups[0];
+    let currentItem = ``;
+
+    /** 設定の表示名 (大文字小文字の違いを吸収して g_lblNameObj から探す) */
+    const getLabel = name => {
+        const baseName = name.endsWith(`Type`) ? name.slice(0, -4) : name;
+        const key = Object.keys(g_lblNameObj).find(k => k.toLowerCase() === baseName.toLowerCase() || k.toLowerCase() === `d_${baseName.toLowerCase().replace(/^d_/, ``)}`);
+        const label = g_lblNameObj[key] ?? name;
+        return name.endsWith(`Type`) ? `${label} Type` : label;
+    };
+
+    const getItems = group => (group.items ?? Object.values(g_settingDefs)
+        .filter(def => def.page === group.page).map(def => def.name))
+        .map(name => ({ name, label: getLabel(name) }));
+
+    /** 標準の設定画面の部品を、非表示の領域に作る (設定の値の保持・更新は、標準の部品が行う) */
+    const buildStandardParts = host => {
+        [[createOptionWindow, `option`], [createSettingsDisplayWindow, `settingsDisplay`], [createExSettingWindow, `exSetting`]].forEach(([func, page], i) => {
+            // 設定の定義には作成時の画面名が記録されるため、標準の画面名にしてから作る
+            g_currentPage = page;
+            func(host);
+            g_currentPage = PAGE;
+            // 各画面が同じID (optionsprite) で作るため、続けて作れるように別のIDへ変更する
+            document.getElementById(`optionsprite`).id = `smartStd${i}`;
+        });
+    };
+
+    const smartOptionInit = () => {
+        clearWindow();
+        pauseBGM();
+        const divRoot = document.getElementById(`divRoot`);
+        g_currentPage = PAGE;
+        g_stateObj.filterKeys = ``;
+
+        // 楽曲データの表示 (譜面切り替え時に標準の部品が更新するため必要)
+        const musicText = getMusicInfoView();
+        divRoot.appendChild(createDivCss2Label(`lblMusicInfo`, musicText,
+            { ...g_lblPosObj.lblMusicInfo, siz: getFontSize2(musicText, g_btnWidth(3 / 4), { maxSiz: 12 }) }));
+
+        // ショートカット (標準の option からカーソルキー系を除いたものを引き継ぎ、一覧のキー操作を加える)
+        // 標準の部品がショートカットの表示を作るため、部品を作る前に用意する
+        g_shortcutObj[PAGE] = Object.fromEntries(Object.entries(g_shortcutObj.option).filter(([key]) => !key.includes(`Arrow`)));
+
+        // 標準の部品 (透明にして操作不可にする)。display:none にはしない (ショートカットキーからの操作を妨げないため)
+        const host = createEmptySprite(divRoot, `smartHost`, { x: 0, y: 0, w: g_sWidth, h: g_sHeight });
+        Object.assign(host.style, { opacity: 0, pointerEvents: C_DIS_NONE });
+        buildStandardParts(host);
+
+        const panelX = SIDE_W + 50;
+        const panelW = g_sWidth - panelX - 15;
+        const side = createEmptySprite(divRoot, `smartSide`, { x: 30, y: 0, w: SIDE_W, h: g_sHeight });
+        const panel = createEmptySprite(divRoot, `smartPanel`, { x: panelX, y: 40, w: panelW, h: g_sHeight - 140 });
+
+        // 画面上部の左側: グループの切り替え
+        const tabW = (SIDE_W - 4) / groups.length;
+        groups.forEach((group, i) => side.appendChild(
+            createCss2Button(`smartTab${group.name}`, group.label(), () => selectGroup(group), {
+                x: i * (tabW + 2), y: 10, w: tabW, h: 26, siz: 11, groupName: PAGE,
+            }, g_cssObj.button_Default)
+        ));
+
+        // 譜面選択 (標準の譜面選択ボタンを操作する。譜面数が多い場合は、譜面選択画面が右側の領域に開く)
+        const lnkDifficulty = document.getElementById(`lnkDifficulty`);
+        const clickStd = id => () => document.getElementById(id).click();
+        multiAppend(side,
+            createCss2Button(`smartDifPrev`, `<`, clickStd(`lnkDifficultyL`), { x: 0, y: 44, w: 30, h: 32, siz: 16, groupName: PAGE }, g_cssObj.button_Default),
+            createCss2Button(`smartDif`, lnkDifficulty.textContent, clickStd(`lnkDifficulty`), {
+                x: 32, y: 44, w: SIDE_W - 64, h: 32, siz: 13, groupName: PAGE, cxtFunc: clickStd(`lnkDifficultyL`),
+            }, g_cssObj.button_Default),
+            createCss2Button(`smartDifNext`, `>`, clickStd(`lnkDifficultyR`), { x: SIDE_W - 30, y: 44, w: 30, h: 32, siz: 16, groupName: PAGE }, g_cssObj.button_Default),
+        );
+        // 譜面名の更新を、標準のボタンの表示から追従する
+        new MutationObserver(() => {
+            const dif = document.getElementById(`smartDif`);
+            if (dif !== null) {
+                dif.textContent = lnkDifficulty.textContent;
+            }
+        }).observe(lnkDifficulty, { childList: true, characterData: true, subtree: true });
+        // 標準の配置 (フィルタ領域が左、譜面一覧が右) を、右側の領域の幅に合わせる
+        const difCoverW = g_windowObj.difCover.w;
+        setDifSelectorArea(panel, {
+            cover: { ...g_windowObj.difCover, x: 0, y: 40, h: g_sHeight - 190 },
+            list: { ...g_windowObj.difList, x: difCoverW + 5, y: 40, w: panelW - difCoverW - 30, h: g_sHeight - 190 },
+        });
+
+        // 右側の領域
+        const heading = createDivCss2Label(`smartHeading`, ``, { x: 0, y: 0, w: panelW - 40, h: 30, siz: 18, align: C_ALIGN_LEFT });
+        const pickerArea = createEmptySprite(panel, `smartPickerArea`, { x: 0, y: 36, w: panelW, h: 90 });
+        const helpArea = createEmptySprite(panel, `smartHelpArea`, { x: 0, y: 130, w: panelW, h: g_sHeight - 140 - 130 });
+        panel.appendChild(heading);
+
+        // 譜面明細: 入口 (i ボタン) を右上へ、明細は一覧・右側より前面へ
+        const btnGraph = document.getElementById(`btnGraph`);
+        if (btnGraph !== null) {
+            [`btnGraph`, `btnGraphB`].forEach(id => {
+                const btn = document.getElementById(id);
+                Object.assign(btn.style, { left: wUnit(panelW - 30), top: wUnit(0) });
+                panel.appendChild(btn);
+            });
+            divRoot.appendChild(document.getElementById(`scoreDetail`));
+        }
+
+        // ゲージ詳細・Excessive (Gauge を選んだときだけ表示)
+        const gaugeParts = [`lblGauge2`, `lblExcessive`, `lnkExcessive`].map(id => document.getElementById(id));
+        gaugeParts.forEach(el => panel.appendChild(el));
+        Object.assign(gaugeParts[0].style, { left: wUnit(0), top: wUnit(130) });
+        [gaugeParts[1], gaugeParts[2]].forEach(el => Object.assign(el.style, { left: wUnit(0), top: wUnit(g_sHeight - 140 - 36) }));
+
+        let picker = null;
+        const showItem = name => {
+            currentItem = name;
+            picker?.remove();
+            picker = null;
+            closeHelpPane();
+            heading.textContent = getLabel(name);
+            // 値の幅が大きい設定は、< > のボタンで変更する (スライダーは、そのままでは細かい値を選びにくいため)
+            const pattern = stepperItems.includes(name) ? `stepper` : undefined;
+            picker = createSettingPicker(pickerArea, name, { id: `smartPk`, x: 0, y: 0, w: panelW, h: 44, pattern });
+            const gaugeFlg = name === `gauge`;
+            gaugeParts.forEach(el => el.style.visibility = gaugeFlg ? `visible` : `hidden`);
+            if (!gaugeFlg) {
+                const key = name;
+                openHelpPane(helpArea, g_msgObj[key], key, { x: 0, y: 0, w: panelW, h: g_sHeight - 140 - 130 });
+            }
+        };
+
+        let list = null;
+        const selectGroup = group => {
+            currentGroup = group;
+            list?.remove();
+            groups.forEach(g => {
+                const tab = document.getElementById(`smartTab${g.name}`);
+                tab.classList.replace(g === group ? g_cssObj.button_Default : g_cssObj.button_Setting,
+                    g === group ? g_cssObj.button_Setting : g_cssObj.button_Default);
+            });
+            list = createSettingList(side, getItems(group), {
+                id: `smartList`, x: 0, y: 86, w: SIDE_W, h: g_sHeight - 86 - 120, rowH: 30, siz: 14,
+                shortcutPage: PAGE, onSelect: showItem,
+            });
+            const first = list.getSelected();
+            if (first !== ``) {
+                showItem(first);
+            }
+        };
+        selectGroup(currentGroup);
+
+        // ユーザカスタムイベント(初期)
+        safeExecuteCustomHooks(`g_customJsObj.option`, g_customJsObj.option);
+
+        // ボタン描画 (設定画面間の移動ボタンは、グループの切り替えがあるため使わない)
+        commonSettingBtn();
+        document.getElementById(`btnNextSetting`).style.display = C_DIS_NONE;
+        // Data Save は、グループの切り替え (左上) と重ならないよう右上へ移す
+        Object.assign(document.getElementById(`btnSave`).style, { left: wUnit(g_sWidth - 145), top: wUnit(8) });
+
+        setShortcutEvent(g_currentPage, () => true, { dfEvtFlg: true });
+        document.oncontextmenu = () => true;
+        g_initialFlg = true;
+    };
+
+    // 標準の設定画面 (option) を差し替える。Display, Ex-Settings はグループとして含めるため、設定画面間の移動からは外す
+    registerSettingScreen(PAGE, smartOptionInit, { replace: `option` });
+    [`settingsDisplay`, `exSetting`].forEach(name => {
+        g_settings.settingWindows = g_settings.settingWindows.filter(func => func !== g_settingPages.get(name));
+    });
+})();
