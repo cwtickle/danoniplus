@@ -5737,6 +5737,9 @@ const settingsDisplayInit = () => {
 /** プレビューウィンドウのルートdiv */
 let g_previewRoot = null;
 
+/** オーバーレイ表示中のDisplayプレビュー部品 */
+let g_displayPreview = null;
+
 /** プレビュー内の各UIオブジェクトの現在座標 */
 const g_previewPos = {
 	arrowJdg: { x: null, y: null },   // 通常判定キャラクタ・コンボ
@@ -5799,33 +5802,73 @@ const openDisplayPreview = () => {
 	}
 	createScText(btnDisplayReset, `DisplayPreviewReset`, { displayName: `displayPreview`, targetLabel: `btnDisplayReset`, x: -15 });
 
-	// ============================================================
-	// プレイ画面フレーム（白枠）
-	// ============================================================
-	const rate = 0.8;
+	// Displayプレビュー部品をオーバーレイ全体に配置する
+	g_displayPreview = createDisplayPreview(overlay, { w: g_sWidth, h: g_sHeight, rate: 0.8 });
+};
+
+/**
+ * Displayプレビュー部品を作成する (指定した領域にプレイ画面を縮小表示する)
+ * - 判定キャラクタ・ショートカット・速度変更表示はドラッグで位置を調整できる
+ * - 関係する設定が変更されたら、自動で再描画する
+ * @param {HTMLElement} _parent 配置先
+ * @param {object} [_pos] 配置・大きさ
+ * @param {number} [_pos.x=0]
+ * @param {number} [_pos.y=0]
+ * @param {number} [_pos.w=g_sWidth]
+ * @param {number} [_pos.h=g_sHeight]
+ * @param {number} [_pos.rate] 縮小率 (省略時は領域に収まる率)
+ * @returns {{root: HTMLElement, refresh: Function, remove: Function}}
+ */
+const createDisplayPreview = (_parent, { x = 0, y = 0, w = g_sWidth, h = g_sHeight, rate } = {}) => {
 	const playW = g_headerObj.playingWidth || g_sWidth;
 	const playH = g_headerObj.playingHeight || g_sHeight;
-	const frameX = Math.round((g_sWidth - playW) / 2);
-	const frameY = Math.round((g_sHeight - playH) / 2);
+	const scale = rate ?? Math.min(w / playW, h / playH);
 
-	const frame = createEmptySprite(overlay, `previewFrame`, {
-		x: frameX, y: frameY, w: playW, h: playH,
+	const root = createEmptySprite(_parent, `displayPreviewPane`, {
+		x, y, w, h, overflow: `hidden`, pointerEvents: C_DIS_AUTO,
+	});
+	const frame = createEmptySprite(root, `previewFrame`, {
+		x: Math.round((w - playW * scale) / 2), y: Math.round((h - playH * scale) / 2),
+		w: playW, h: playH,
 		background: g_headerObj.baseBrightFlg ? `#eeeeee` : `#111111`,
 		border: `1px solid #444444`,
 		boxSizing: `border-box`,
-		transform: `scale(${rate})`,
+		transform: `scale(${scale})`,
+		transformOrigin: `top left`,
 	});
 
-	// ============================================================
-	// Display設定に応じたUIを描画
-	// ============================================================
-	buildPreviewUI(frame, playW, playH);
+	const refresh = () => {
+		if (!root.isConnected) {
+			return;
+		}
+		deleteChildspriteAll(`previewFrame`);
+		buildPreviewUI(frame, playW, playH, scale);
+	};
+	refresh();
+
+	// プレビューに反映される設定が変わったら再描画する
+	// (譜面切り替え時は d_stepzone の通知で再描画される)
+	const unsubscribe = onSettingChange([
+		`d_stepzone`, `d_judgment`, `d_lifegauge`, `d_score`, `d_musicinfo`,
+		`opacity`, `hitPosition`, `frzReturn`, `speedChange`, `speed`, `ringSpeed`,
+	], refresh);
+
+	return {
+		root,
+		refresh,
+		remove: () => {
+			unsubscribe();
+			root.remove();
+		},
+	};
 };
 
 /**
  * プレビューオーバーレイを閉じる
  */
 const closeDisplayPreview = () => {
+	g_displayPreview?.remove();
+	g_displayPreview = null;
 	const overlay = document.getElementById(`displayPreviewOverlay`);
 	if (overlay) {
 		deleteChildspriteAll(`displayPreviewOverlay`);
@@ -5839,8 +5882,9 @@ const closeDisplayPreview = () => {
  * @param {HTMLElement} _frame     プレイ画面フレーム要素
  * @param {number}      _playW     プレイ幅(px)
  * @param {number}      _playH     プレイ高さ(px)
+ * @param {number}      [_scale=0.8] フレームの縮小率 (ドラッグ時の移動量の換算に使う)
  */
-const buildPreviewUI = (_frame, _playW, _playH) => {
+const buildPreviewUI = (_frame, _playW, _playH, _scale = 0.8) => {
 
 	// --- Display設定の現在値を取得 ---
 	const d = {
@@ -5991,7 +6035,7 @@ const buildPreviewUI = (_frame, _playW, _playH) => {
 			);
 
 			// ドラッグ機能を付与
-			makeElementDraggable(group, item.key, _playW, _playH, { w: groupW, h: groupH }, {
+			makeElementDraggable(group, item.key, _playW, _playH, { w: groupW, h: groupH, scale: _scale }, {
 				toastTitle: item.toast,
 				getStdPos: () => ({
 					x: stdX,
@@ -6119,7 +6163,7 @@ const buildPreviewUI = (_frame, _playW, _playH) => {
 			y: _playH - 100
 		}),
 	};
-	makeElementDraggable(scGroup, `shortcut`, _playW, _playH, { w: 80, h: 100 }, scConfig);
+	makeElementDraggable(scGroup, `shortcut`, _playW, _playH, { w: 80, h: 100, scale: _scale }, scConfig);
 
 	// ============================================================
 	// 速度の変更表示
@@ -6151,7 +6195,7 @@ const buildPreviewUI = (_frame, _playW, _playH) => {
 		labels.forEach(({ txt, x, w }, i) => speedGroup.appendChild(createDivCss2Label(`lblSpeedChange${i}`, txt, {
 			x: x - stdX, y: 0, w, h: 20, siz, align: C_ALIGN_CENTER, whiteSpace: `nowrap`,
 		})));
-		makeElementDraggable(speedGroup, `speedUp`, _playW, _playH, { w: groupW, h: 20 }, {
+		makeElementDraggable(speedGroup, `speedUp`, _playW, _playH, { w: groupW, h: 20, scale: _scale }, {
 			toastTitle: g_lblNameObj.speedUpdate,
 			getStdPos: () => ({ x: stdX, y: stdY }),
 		});

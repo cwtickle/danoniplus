@@ -194,10 +194,15 @@
         }
 
         let picker = null;
+        let previewCleanup = null;
+        // Displayプレビューを詳細ヘルプの代わりに表示する設定 (StepZone〜Score)
+        const previewItems = [`d_stepzone`, `d_judgment`, `d_lifegauge`, `d_score`];
         const showItem = name => {
             currentItem = name;
             picker?.remove();
             picker = null;
+            previewCleanup?.();
+            previewCleanup = null;
             closeHelpPane();
             heading.textContent = getLabel(name);
             // 値の幅が大きい設定は、< > のボタンで変更する (スライダーは、そのままでは細かい値を選びにくいため)
@@ -234,6 +239,20 @@
             const helpY = appearanceFlg ? 132 : gaugeFlg ? 180 : judgRangeFlg ? 166 : speedChangeFlg ? 116 : 90;
             helpArea.style.top = wUnit(helpY);
             const key = name;
+            if (previewItems.includes(name)) {
+                // StepZone〜Score は、詳細ヘルプの領域にDisplayプレビューを表示する
+                // (設定変更に合わせて再描画され、判定キャラクタなどはドラッグで位置調整できる)
+                const desc = createDivCss2Label(`sidemenuPreviewDesc`, `${g_msgObj[key] ?? ``}`.split(`\n`)[0],
+                    { x: 0, y: 0, w: panelW, h: 24, siz: 12, align: C_ALIGN_LEFT });
+                helpArea.appendChild(desc);
+                const preview = createDisplayPreview(helpArea,
+                    { x: 0, y: 24, w: panelW, h: panelH - helpY - 24 });
+                previewCleanup = () => {
+                    preview.remove();
+                    desc.remove();
+                };
+                return;
+            }
             // Gauge は表と Excessive の下に、Excessive の説明も含めて表示する
             const msg = gaugeFlg ? `${g_msgObj.gauge}\n\n[Excessive] ${g_msgObj.excessive}` : g_msgObj[key];
             // 説明文は概要だけをスクロール表示し、プレビュー・Canvas側を大きく見せる
