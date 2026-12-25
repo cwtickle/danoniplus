@@ -246,12 +246,13 @@ const inputSlider = (_slider, _link, _type) => {
 /**
  * 譜面変更セレクターの削除
  */
+let g_difSelectorPrevPage = `option`;
 const resetDifWindow = () => {
 	if (document.getElementById(`difList`) !== null) {
 		deleteChildspriteAll(`difList`);
 		[`difList`, `difCover`, `btnDifU`, `btnDifD`].forEach(obj => document.getElementById(obj).remove());
-		g_currentPage = `option`;
-		setShortcutEvent(g_currentPage, () => true, { displayFlg: false, dfEvtFlg: true });
+		g_currentPage = g_difSelectorPrevPage || `option`;
+		setShortcutEvent(g_currentPage, () => true, { displayFlg: false, dfEvtFlg: g_currentPage !== `scoreDetail` });
 	}
 };
 
@@ -305,14 +306,14 @@ const makeDifList = (_difList, _targetKey = ``) => {
 			}));
 			document.getElementById(`dif${k}`).style.lineHeight = `9px`;
 			if (j === g_stateObj.scoreId) {
-				pos = k + 6.5 * (g_sHeight - 239) / 261;
+				pos = k + 6.5 * (parseInt(_difList.style.height) - 22) / 261;
 				curk = k;
 			}
 			k++;
 		}
 	});
 	if (document.getElementById(`lblDifCnt`) === null) {
-		difCover.appendChild(createDivCss2Label(`lblDifCnt`, ``, {
+		document.getElementById(`difCover`).appendChild(createDivCss2Label(`lblDifCnt`, ``, {
 			x: 0, y: 27, w: g_limitObj.difCoverWidth, h: 16, siz: 12, fontWeight: `bold`,
 		}));
 	}
@@ -326,8 +327,9 @@ const makeDifList = (_difList, _targetKey = ``) => {
 /**
  * 譜面セレクター位置の変更ボタン
  * @param {number} _scrollNum 
+ * @param {{x: number, y: number}} [_btnPos] 上下ボタンの中心位置
  */
-const makeDifBtn = (_scrollNum = 1) => {
+const makeDifBtn = (_scrollNum = 1, _btnPos = { x: 430, y: 40 }) => {
 	const dir = _scrollNum === 1 ? `D` : `U`;
 	return createCss2Button(`btnDif${dir}`, g_settingBtnObj.chara[dir], () => {
 		do {
@@ -335,11 +337,35 @@ const makeDifBtn = (_scrollNum = 1) => {
 		} while (g_stateObj.filterKeys !== `` && g_stateObj.filterKeys !== g_headerObj.keyLabels[g_stateObj.scoreId]);
 		setDifficulty(true);
 		deleteChildspriteAll(`difList`);
-		makeDifList(difList, g_stateObj.filterKeys);
+		makeDifList(document.getElementById(`difList`), g_stateObj.filterKeys);
 		g_keyObj.prevKey = g_keyObj.currentKey;
 	}, {
-		x: 430 + _scrollNum * 10, y: 40, w: 20, h: 20, siz: g_limitObj.jdgCntsSiz,
+		x: _btnPos.x + _scrollNum * 10, y: _btnPos.y, w: 20, h: 20, siz: g_limitObj.jdgCntsSiz,
 	}, g_cssObj.button_Mini);
+};
+
+/**
+ * 譜面セレクターの配置先と領域 (setDifSelectorArea で指定。未指定は標準の設定画面の配置)
+ * @type {{parent: HTMLDivElement, list: object, cover: object, filter: object}|null}
+ */
+let g_difSelectorArea = null;
+
+/**
+ * 譜面セレクター (difSelector) を表示する配置先と領域を指定する (現在の画面でのみ有効)
+ * - 譜面セレクターは配置先の最前面に作成される。他の要素より前面に出したい場合は、その要素より後ろの配置先を指定する
+ * - 領域は省略すると標準の設定画面の値 (g_windowObj.difList, difCover, difFilter) を使う。
+ *   list は x, y, w, h を指定する。上下ボタンは list の右端に置く。cover (キー別フィルタ) は list の左側が目安
+ * @param {HTMLDivElement} _parent 配置先
+ * @param {object} [object]
+ * @param {object} [object.list] 譜面一覧の配置 ({x, y, w, h})
+ * @param {object} [object.cover] フィルタ領域の配置
+ * @param {object} [object.filter] フィルタボタン領域の配置 (cover の中の位置)
+ */
+const setDifSelectorArea = (_parent, { list = g_windowObj.difList, cover = g_windowObj.difCover, filter = g_windowObj.difFilter } = {}) => {
+	if (g_difSelectorArea === null) {
+		g_settingCleanups.push(() => g_difSelectorArea = null);
+	}
+	g_difSelectorArea = { parent: _parent, list, cover, filter };
 };
 
 /**
@@ -349,9 +375,14 @@ const makeDifBtn = (_scrollNum = 1) => {
 const createDifWindow = (_key = ``) => {
 	g_currentPage = `difSelector`;
 	setShortcutEvent(g_currentPage);
-	const difList = createEmptySprite(optionsprite, `difList`, g_windowObj.difList, g_cssObj.settings_DifSelector);
-	const difCover = createEmptySprite(optionsprite, `difCover`, g_windowObj.difCover, g_cssObj.settings_DifSelector);
-	const difFilter = createEmptySprite(difCover, `difFilter`, g_windowObj.difFilter, g_cssObj.settings_DifSelector)
+
+	// 配置先・領域は、setDifSelectorArea で指定されていればそれを使う (配置先が画面から外れている場合は標準の配置)
+	const area = g_difSelectorArea?.parent?.isConnected && document.getElementById(`divRoot`)?.contains(g_difSelectorArea.parent) ? g_difSelectorArea : null;
+	const parent = area?.parent ?? document.getElementById(`optionsprite`);
+	const listPos = area?.list ?? g_windowObj.difList;
+	const difList = createEmptySprite(parent, `difList`, { ...g_windowObj.difList, ...listPos }, g_cssObj.settings_DifSelector);
+	const difCover = createEmptySprite(parent, `difCover`, area?.cover ?? g_windowObj.difCover, g_cssObj.settings_DifSelector);
+	const difFilter = createEmptySprite(difCover, `difFilter`, { ...g_windowObj.difFilter, ...(area?.filter ?? {}) }, g_cssObj.settings_DifSelector)
 
 	// リスト再作成
 	makeDifList(difList, _key);
@@ -383,12 +414,14 @@ const createDifWindow = (_key = ``) => {
 			}, { w: g_limitObj.difCoverWidth, btnStyle: (g_stateObj.filterKeys === targetKey ? `Setting` : `Default`) })
 		);
 		if (g_stateObj.filterKeys === targetKey) {
-			pos = m + 5 * (g_sHeight - 300) / 200;
+			pos = m + 5 * (parseInt(difFilter.style.height) - 70) / 200;
 		}
 	});
 	difFilter.scrollTop = Math.max(pos * g_limitObj.setLblHeight - parseInt(difFilter.style.height), 0);
 
-	multiAppend(optionsprite, makeDifBtn(-1), makeDifBtn());
+	// 上下ボタンは、一覧の右端 (標準: x=430, y=40) に置く
+	const btnPos = { x: listPos.x + listPos.w - 15, y: listPos.y - 20 };
+	multiAppend(parent, makeDifBtn(-1, btnPos), makeDifBtn(1, btnPos));
 };
 
 /**
@@ -399,6 +432,7 @@ const changeDifficulty = (_num = 1) => {
 	if (g_headerObj.difSelectorUse) {
 		g_stateObj.filterKeys = ``;
 		if (document.getElementById(`difList`) === null) {
+			g_difSelectorPrevPage = g_currentPage;
 			g_keyObj.prevKey = g_keyObj.currentKey;
 			createDifWindow();
 		} else {
@@ -760,7 +794,7 @@ const drawLine = (_context, _y, _lineType, { _fixed, _mark, _a, _b } = {}) => {
 
 	if (_lineType === `main`) {
 		const textBaseObj = document.getElementById(`lnkDifficulty`);
-		const textColor = window.getComputedStyle(textBaseObj, ``).color;
+		const textColor = textBaseObj === null ? `#ffffff` : window.getComputedStyle(textBaseObj, ``).color;
 		_context.strokeStyle = textColor;
 		fillCanvasText(_context, _y.toFixed(_fixed) + _mark, 2, lineY + 4, { siz: 12, color: textColor });
 	} else {
@@ -1524,7 +1558,8 @@ const setDifficulty = (_chartChangeFlg) => {
 	// 3. 名称の設定
 
 	// 譜面名設定 (Difficulty)
-	const difWidth = parseFloat(lnkDifficulty.style.width) - 20;
+	const difBtn = document.getElementById(`lnkDifficulty`);
+	const difWidth = difBtn === null ? 200 : parseFloat(difBtn.style.width) - 20;
 	const transKeyName = getTransKeyName();
 	const keyUnitName = getStgDetailName(getKeyUnitName(g_keyObj.currentKey));
 
@@ -1532,7 +1567,7 @@ const setDifficulty = (_chartChangeFlg) => {
 	let difLabel = `${g_headerObj.difLabels[scoreId]}`;
 
 	const [difName, difSiz] = getFontSizeMulti(difLabel, difWidth, { maxSiz: g_limitObj.setLblSiz, prefix });
-	lnkDifficulty.style.fontSize = wUnit(difSiz);
+	if (difBtn !== null) difBtn.style.fontSize = wUnit(difSiz);
 
 	const difNames = [difName];
 	if (g_headerObj.makerView) {
@@ -1542,7 +1577,7 @@ const setDifficulty = (_chartChangeFlg) => {
 			difNames[j] = `<span style="font-size:${wUnit(tmpSize)}">${difName}</span>`;
 		});
 	}
-	lnkDifficulty.innerHTML = difNames.join(``);
+	if (difBtn !== null) difBtn.innerHTML = difNames.join(``);
 
 	// 速度設定 (Speed)
 	setSetting(0, `speed`, { unitName: ` ${g_lblNameObj.multi}` });
@@ -1721,6 +1756,245 @@ const applyIfChanged = (_path, _value, _applier) => {
 };
 
 /**
+ * 譜面明細表示／非表示ボタンの処理
+ * @param {boolean} [_resetFlg=false] Qキーのカーソル位置を先頭へ戻す (ハードリセット)
+ */
+let g_scoreDetailPrevPage = `option`;
+const setScoreDetail = (_resetFlg = false) => {
+	if (g_currentPage === `difSelector`) {
+		resetDifWindow();
+		g_stateObj.scoreDetailViewFlg = false;
+		g_shortcutObj.difSelector.KeyQ.id = g_settings.scoreDetailCursors[0];
+	}
+	const scoreDetail = document.getElementById(`scoreDetail`);
+	const detailObj = document.getElementById(`detail${g_stateObj.scoreDetail}`);
+	const visibles = [`hidden`, `visible`];
+
+	g_stateObj.scoreDetailViewFlg = !g_stateObj.scoreDetailViewFlg;
+	scoreDetail.style.visibility = visibles[Number(g_stateObj.scoreDetailViewFlg)];
+	detailObj.style.visibility = visibles[Number(g_stateObj.scoreDetailViewFlg)];
+	visibleSettingSummary(g_stateObj.scoreDetailViewFlg ? false : g_stateObj.settingSummaryVisible);
+
+	if (g_stateObj.scoreDetailViewFlg) {
+		if (g_currentPage !== `scoreDetail`) {
+			g_scoreDetailPrevPage = g_currentPage;
+		}
+		g_currentPage = `scoreDetail`;
+	} else {
+		g_currentPage = g_scoreDetailPrevPage || `option`;
+	}
+	setShortcutEvent(g_currentPage, () => true, { displayFlg: false });
+
+	// Qキーのカーソル位置は、ハードリセットまたはスコア明細を閉じるときに先頭へ戻す
+	if (_resetFlg || !g_stateObj.scoreDetailViewFlg) {
+		[`option`, `difSelector`, `scoreDetail`].forEach(page => g_shortcutObj[page].KeyQ.id = g_settings.scoreDetailCursors[0]);
+	}
+	const miniMapRev = document.getElementById(`lnkMiniMapRev`);
+	if (miniMapRev !== null) {
+		miniMapRev.style.display =
+			g_stateObj.scoreDetail === `MiniMap` && g_stateObj.scoreDetailViewFlg ? C_DIS_INHERIT : C_DIS_NONE;
+	}
+};
+
+/**
+ * 譜面明細の入口ボタン (「i」ボタンとハードリセット用の不可視ボタン) を作成
+ * - 配置先は任意。標準画面では Speed の設定行に置く (Speed 以外の設定を選んでいる画面では、別の親に置ける)
+ * @param {HTMLDivElement} _parent 配置先
+ * @param {object} [object]
+ * @param {number} [object.x=-25]
+ * @param {number} [object.y=-60]
+ * @param {number} [object.w=30]
+ * @param {number} [object.h=30]
+ */
+const createScoreDetailEntry = (_parent, { x = -25, y = -60, w = 30, h = 30 } = {}) => {
+	multiAppend(_parent,
+		createCss2Button(`btnGraphB`, ``, () => true, {
+			x, y, w: 0, h: 0, opacity: 0, resetFunc: () => setScoreDetail(true),
+		}, g_cssObj.button_Mini),
+		createCss2Button(`btnGraph`, `i`, () => true, {
+			x, y, w, h, siz: g_limitObj.jdgCharaSiz, title: g_msgObj.graph,
+			resetFunc: () => setScoreDetail(), cxtFunc: () => setScoreDetail(),
+		}, g_cssObj.button_Mini)
+	);
+};
+
+/**
+ * 譜面明細画面 (Speed, Density, ToolDif, HighScore, MiniMap の切替ボタンと各明細) を作成
+ * - 他の設定の領域より前面に置きたい場合は、配置先に選択領域より後ろの要素を指定する
+ * @param {HTMLDivElement} _parent 配置先
+ * @param {object} [_pos=g_windowObj.scoreDetail] 配置・大きさ
+ * @returns {HTMLDivElement}
+ */
+const createScoreDetailLayer = (_parent, _pos = g_windowObj.scoreDetail) => {
+	g_stateObj.scoreDetailViewFlg = false;
+	const scoreDetail = createEmptySprite(_parent, `scoreDetail`, { ..._pos, visibility: `hidden` }, g_cssObj.settings_DifSelector);
+
+	/**
+	 * 譜面明細の1画面 (グラフ等を載せる領域) を作成
+	 * @param {HTMLDivElement} _parent 譜面明細の領域 (scoreDetail)
+	 * @param {string} _name 明細名 (Speed, Density, ToolDif, HighScore, MiniMap)
+	 * @param {boolean} [_graphUseFlg=true] グラフ用のcanvasを作成するか
+	 * @param {number} [_graphNum=1] canvasの重ね枚数
+	 * @returns {HTMLDivElement}
+	 */
+	const createScoreDetailPane = (_parent, _name, _graphUseFlg = true, _graphNum = 1) => {
+		const detailObj = createEmptySprite(_parent, `detail${_name}`, g_windowObj.detailObj);
+
+		if (_graphUseFlg) {
+			// グラフの背景色は譜面選択ボタン (lnkDifficulty) に合わせる。ボタンが無い画面では既定の背景とする
+			const textBaseObj = document.getElementById(`lnkDifficulty`);
+			const bkColor = textBaseObj === null ? `#00000080` : window.getComputedStyle(textBaseObj, ``).backgroundColor;
+			for (let j = 0; j < _graphNum; j++) {
+				detailObj.appendChild(
+					createCanvas(`graph${_name}${j > 0 ? j + 1 : ``}`, {
+						x: 125, y: 0, w: g_limitObj.graphWidth, h: g_limitObj.graphHeight,
+						background: j === 0 ? bkColor : `#ffffff00`,
+					})
+				);
+			}
+		}
+		return detailObj;
+	};
+
+	/**
+	 * 譜面明細表示の切替 (明細を開いた状態で、表示する明細を変える)
+	 * @param {number} [_val=0] g_settings.scoreDetails の番号
+	 */
+	const changeScoreDetail = (_val = 0) => {
+		if (g_currentPage === `difSelector`) {
+			resetDifWindow();
+		}
+		if (!g_stateObj.scoreDetailViewFlg && g_currentPage !== `scoreDetail`) {
+			g_scoreDetailPrevPage = g_currentPage;
+		}
+		g_currentPage = `scoreDetail`;
+		setShortcutEvent(g_currentPage, () => true, { displayFlg: false });
+		g_stateObj.scoreDetailViewFlg = true;
+		document.getElementById(`scoreDetail`).style.visibility = `visible`;
+		visibleSettingSummary(false);
+
+		// 表示内容を非表示化、ボタン色をデフォルトに戻す
+		$id(`detail${g_stateObj.scoreDetail}`).visibility = `hidden`;
+		document.getElementById(`lnk${g_stateObj.scoreDetail}G`).classList.replace(g_cssObj.button_Setting, g_cssObj.button_Default);
+
+		// 選択先を表示、ボタン色を選択中に変更
+		// Qキーを押したときのリンク先を次の明細へ変更
+		g_stateObj.scoreDetail = g_settings.scoreDetails[_val];
+		[`option`, `difSelector`, `scoreDetail`].forEach(page =>
+			g_shortcutObj[page].KeyQ.id = g_settings.scoreDetailCursors[nextPos(_val, 1, g_settings.scoreDetailCursors.length)]);
+		g_shortcutObj.scoreDetail.ArrowDown.id = g_settings.scoreDetailCursorsOrg[nextPos(_val, 1, g_settings.scoreDetailCursorsOrg.length)];
+		g_shortcutObj.scoreDetail.ArrowUp.id = g_settings.scoreDetailCursorsOrg[nextPos(_val, -1, g_settings.scoreDetailCursorsOrg.length)];
+
+		$id(`detail${g_stateObj.scoreDetail}`).visibility = `visible`;
+		document.getElementById(`lnk${g_stateObj.scoreDetail}G`).classList.replace(g_cssObj.button_Default, g_cssObj.button_Setting);
+
+		const miniMapRev = document.getElementById(`lnkMiniMapRev`);
+		if (miniMapRev !== null) {
+			miniMapRev.style.display =
+				g_stateObj.scoreDetail === `MiniMap` && g_stateObj.scoreDetailViewFlg ? C_DIS_INHERIT : C_DIS_NONE;
+		}
+	};
+
+	multiAppend(scoreDetail,
+		createScoreDetailPane(scoreDetail, `Speed`, true, 2),
+		createScoreDetailPane(scoreDetail, `Density`),
+		createScoreDetailPane(scoreDetail, `ToolDif`, false),
+		createScoreDetailPane(scoreDetail, `HighScore`, false),
+		createScoreDetailPane(scoreDetail, `MiniMap`, false),
+	);
+	g_settings.scoreDetails.forEach((sd, j) => {
+		scoreDetail.appendChild(
+			makeDifLblCssButton(`lnk${sd}G`, getStgDetailName(sd), j, () => changeScoreDetail(j), {
+				w: g_limitObj.difCoverWidth, h: 20, title: g_msgObj[`s_${sd}`],
+				btnStyle: (g_stateObj.scoreDetail === sd ? `Setting` : `Default`),
+			})
+		);
+		createScText(document.getElementById(`lnk${sd}G`), `${sd}G`, { targetLabel: `lnk${sd}G`, x: -5 });
+	});
+	return scoreDetail;
+};
+
+/**
+ * 譜面選択の入口 (設定名ラベル、譜面名ボタン、右回し・左回しボタン、ショートカット表示) を作成
+ * - 譜面名ボタン (lnkDifficulty) は譜面の切替時に表示が更新されるため、譜面選択を持つ画面には必ず置く
+ * - 譜面数が多い場合 (difSelectorUse) は、譜面名ボタンから譜面選択画面 (difSelector) へ移動する
+ * @param {HTMLDivElement} _parent 配置先
+ * @param {object} [object]
+ * @param {boolean} [object.labelFlg=true] 設定名ラベルを作成するか
+ * @returns {HTMLDivElement} 譜面名ボタン
+ */
+const createDifficultyEntry = (_parent, { labelFlg = true } = {}) => {
+	if (labelFlg) {
+		_parent.appendChild(createLblSetting(`Difficulty`, -5));
+	}
+	const lnkDifficulty = makeSettingLblCssButton(`lnkDifficulty`, ``, 0, () => changeDifficulty(), {
+		y: -10, h: g_limitObj.setLblHeight + 10, cxtFunc: () => changeDifficulty(-1),
+	});
+
+	// 譜面選択ボタン（メイン、右回し、左回し）
+	multiAppend(_parent,
+		lnkDifficulty,
+		makeMiniCssButton(`lnkDifficulty`, `R`, 0, () => nextDifficulty(), { dy: -10, dh: 10 }),
+		makeMiniCssButton(`lnkDifficulty`, `L`, 0, () => nextDifficulty(-1), { dy: -10, dh: 10 }),
+	);
+	createScText(_parent, `Difficulty`);
+	if (g_headerObj.difSelectorUse) {
+		createScText(_parent, `DifficultyList`, { x: 154, y: -10, targetLabel: `lnkDifficulty` });
+	}
+	return lnkDifficulty;
+};
+
+/**
+ * キーモード別のヘルプ (「?」ボタン) を作成
+ * @param {HTMLDivElement} _parent 配置先
+ * @param {object} [_pos=g_lblPosObj.btnKeymodeHelp] 配置・大きさ
+ */
+const createKeymodeHelpButton = (_parent, _pos = g_lblPosObj.btnKeymodeHelp) => {
+	_parent.appendChild(
+		createCss2Button(`btnKeymodeHelp`, `?`, () => {
+			const keyCtrlPtn = `${g_keyObj.currentKey}_${g_keyObj.currentPtn}`;
+			const targetKeymode = hasVal(g_keyObj[`transKey${keyCtrlPtn}`])
+				? g_keyObj[`transKey${keyCtrlPtn}`] : g_keyObj.currentKey;
+			openLink(
+				g_keyObj.defaultKeyList.includes(targetKeymode)
+					? g_lblNameObj.keymodeUrl + targetKeymode
+					: g_lblNameObj[`keyHelp${targetKeymode}`]);
+		}, _pos, g_cssObj.button_Setting)
+	);
+};
+
+/**
+ * ゲージ設定詳細 (開始値・ボーダー・回復・ダメージ・達成率の表の領域) を作成
+ * - 表の中身は setGauge (ゲージ設定の変更時) が lblGauge2 に描画する
+ * @param {HTMLDivElement} _parent 配置先
+ * @param {object} [_pos=g_lblPosObj.lblGauge2] 配置・大きさ
+ */
+const createGaugeDetail = (_parent, _pos = g_lblPosObj.lblGauge2) => {
+	_parent.appendChild(createDivCss2Label(`lblGauge2`, ``, _pos));
+};
+
+/**
+ * 空押し判定設定 (Excessive) の表示とボタンを作成
+ * @param {HTMLDivElement} _parent 配置先
+ * @param {object} [object]
+ * @param {object} [object.lblPos=g_lblPosObj.lblExcessive] 設定名ラベル (使えない場合の表示) の配置
+ * @param {object} [object.btnPos=g_lblPosObj.btnExcessive] ボタンの配置
+ */
+const createExcessiveSetting = (_parent, { lblPos = g_lblPosObj.lblExcessive, btnPos = g_lblPosObj.btnExcessive } = {}) => {
+	const lnkExcessive = createCss2Button(`lnkExcessive`, g_lblNameObj.Excessive, evt => setExcessive(evt.target), {
+		...btnPos,
+		title: g_msgObj.excessive, cxtFunc: evt => setExcessive(evt.target),
+	}, g_cssObj.button_Default, g_cssObj[`button_Rev${g_stateObj.excessive}`]);
+	multiAppend(_parent,
+		createDivCss2Label(`lblExcessive`, `${g_lblNameObj.Excessive}:${C_FLG_ON}`,
+			lblPos, g_cssObj[`button_Disabled${C_FLG_ON}`]
+		),
+		lnkExcessive,
+	);
+	createScText(lnkExcessive, `Excessive`, { x: -13, targetLabel: `lnkExcessive` });
+};
+
+/**
  * 設定・オプション画面のラベル・ボタン処理の描画
  * @param {Object} _sprite 基準とするスプライト(ここで指定する座標は、そのスプライトからの相対位置)
  */
@@ -1735,33 +2009,8 @@ const createOptionWindow = _sprite => {
 	// ---------------------------------------------------
 	// 難易度 (Difficulty)
 	// 縦位置: 0 
-	spriteList.difficulty.appendChild(createLblSetting(`Difficulty`, -5));
-
-	const lnkDifficulty = makeSettingLblCssButton(`lnkDifficulty`, ``, 0, () => changeDifficulty(), {
-		y: -10, h: g_limitObj.setLblHeight + 10, cxtFunc: () => changeDifficulty(-1),
-	});
-
-	// 譜面選択ボタン（メイン、右回し、左回し）
-	multiAppend(spriteList.difficulty,
-		lnkDifficulty,
-		makeMiniCssButton(`lnkDifficulty`, `R`, 0, () => nextDifficulty(), { dy: -10, dh: 10 }),
-		makeMiniCssButton(`lnkDifficulty`, `L`, 0, () => nextDifficulty(-1), { dy: -10, dh: 10 }),
-	);
-	createScText(spriteList.difficulty, `Difficulty`);
-	if (g_headerObj.difSelectorUse) {
-		createScText(spriteList.difficulty, `DifficultyList`, { x: 154, y: -10, targetLabel: `lnkDifficulty` });
-	}
-	multiAppend(difficultySprite,
-		createCss2Button(`btnKeymodeHelp`, `?`, () => {
-			const keyCtrlPtn = `${g_keyObj.currentKey}_${g_keyObj.currentPtn}`;
-			const targetKeymode = hasVal(g_keyObj[`transKey${keyCtrlPtn}`])
-				? g_keyObj[`transKey${keyCtrlPtn}`] : g_keyObj.currentKey;
-			openLink(
-				g_keyObj.defaultKeyList.includes(targetKeymode)
-					? g_lblNameObj.keymodeUrl + targetKeymode
-					: g_lblNameObj[`keyHelp${targetKeymode}`]);
-		}, g_lblPosObj.btnKeymodeHelp, g_cssObj.button_Setting),
-	)
+	createDifficultyEntry(spriteList.difficulty);
+	createKeymodeHelpButton(difficultySprite);
 
 	// ---------------------------------------------------
 	// 速度(Speed)
@@ -1808,124 +2057,11 @@ const createOptionWindow = _sprite => {
 		);
 	}
 
-	/**
-	 * 譜面明細子画面・グラフの作成
-	 * @param {string} _name 
-	 * @param {boolean} _graphUseFlg
-	 * @returns {HTMLDivElement}
-	 */
-	const createScoreDetail = (_name, _graphUseFlg = true, _graphNum = 1) => {
-		const detailObj = createEmptySprite(scoreDetail, `detail${_name}`, g_windowObj.detailObj);
-
-		if (_graphUseFlg) {
-			for (let j = 0; j < _graphNum; j++) {
-				const textBaseObj = document.getElementById(`lnkDifficulty`);
-				const bkColor = window.getComputedStyle(textBaseObj, ``).backgroundColor;
-				detailObj.appendChild(
-					createCanvas(`graph${_name}${j > 0 ? j + 1 : ``}`, {
-						x: 125, y: 0, w: g_limitObj.graphWidth, h: g_limitObj.graphHeight,
-						background: j === 0 ? bkColor : `#ffffff00`,
-					})
-				);
-			}
-		}
-
-		return detailObj;
-	};
-
+	// 譜面明細 (入口のボタンと明細画面)
 	if (g_settings.scoreDetails.length > 0) {
-		multiAppend(spriteList.speed,
-			createCss2Button(`btnGraphB`, ``, () => true, {
-				x: -25, y: -60, w: 0, h: 0, opacity: 0, resetFunc: () => setScoreDetail(true),
-			}, g_cssObj.button_Mini),
-			createCss2Button(`btnGraph`, `i`, () => true, {
-				x: -25, y: -60, w: 30, h: 30, siz: g_limitObj.jdgCharaSiz, title: g_msgObj.graph,
-				resetFunc: () => setScoreDetail(), cxtFunc: () => setScoreDetail(),
-			}, g_cssObj.button_Mini)
-		);
-		g_stateObj.scoreDetailViewFlg = false;
-		const scoreDetail = createEmptySprite(optionsprite, `scoreDetail`, g_windowObj.scoreDetail, g_cssObj.settings_DifSelector);
-
-		/**
-		 * 譜面明細表示の切替
-		 * @param {number} _val 
-		 */
-		const changeScoreDetail = (_val = 0) => {
-			if (g_currentPage === `difSelector`) {
-				resetDifWindow();
-			}
-			g_currentPage = `scoreDetail`;
-			setShortcutEvent(g_currentPage, () => true, { displayFlg: false });
-			g_stateObj.scoreDetailViewFlg = true;
-			scoreDetail.style.visibility = `visible`;
-			visibleSettingSummary(false);
-
-			// 表示内容を非表示化、ボタン色をデフォルトに戻す
-			$id(`detail${g_stateObj.scoreDetail}`).visibility = `hidden`;
-			document.getElementById(`lnk${g_stateObj.scoreDetail}G`).classList.replace(g_cssObj.button_Setting, g_cssObj.button_Default);
-
-			// 選択先を表示、ボタン色を選択中に変更
-			// Qキーを押したときのリンク先を次の明細へ変更
-			g_stateObj.scoreDetail = g_settings.scoreDetails[_val];
-			[`option`, `difSelector`, `scoreDetail`].forEach(page =>
-				g_shortcutObj[page].KeyQ.id = g_settings.scoreDetailCursors[nextPos(_val, 1, g_settings.scoreDetailCursors.length)]);
-			g_shortcutObj.scoreDetail.ArrowDown.id = g_settings.scoreDetailCursorsOrg[nextPos(_val, 1, g_settings.scoreDetailCursorsOrg.length)];
-			g_shortcutObj.scoreDetail.ArrowUp.id = g_settings.scoreDetailCursorsOrg[nextPos(_val, -1, g_settings.scoreDetailCursorsOrg.length)];
-
-			$id(`detail${g_stateObj.scoreDetail}`).visibility = `visible`;
-			document.getElementById(`lnk${g_stateObj.scoreDetail}G`).classList.replace(g_cssObj.button_Default, g_cssObj.button_Setting);
-
-			document.getElementById(`lnkMiniMapRev`).style.display =
-				g_stateObj.scoreDetail === `MiniMap` && g_stateObj.scoreDetailViewFlg ? C_DIS_INHERIT : C_DIS_NONE;
-		};
-
-		multiAppend(scoreDetail,
-			createScoreDetail(`Speed`, true, 2),
-			createScoreDetail(`Density`),
-			createScoreDetail(`ToolDif`, false),
-			createScoreDetail(`HighScore`, false),
-			createScoreDetail(`MiniMap`, false),
-		);
-		g_settings.scoreDetails.forEach((sd, j) => {
-			scoreDetail.appendChild(
-				makeDifLblCssButton(`lnk${sd}G`, getStgDetailName(sd), j, () => changeScoreDetail(j), {
-					w: g_limitObj.difCoverWidth, h: 20, title: g_msgObj[`s_${sd}`],
-					btnStyle: (g_stateObj.scoreDetail === sd ? `Setting` : `Default`),
-				})
-			);
-			createScText(document.getElementById(`lnk${sd}G`), `${sd}G`, { targetLabel: `lnk${sd}G`, x: -5 });
-		});
+		createScoreDetailEntry(spriteList.speed);
+		createScoreDetailLayer(optionsprite);
 	}
-
-	/**
-	 * 譜面明細表示／非表示ボタンの処理
-	 * @param {boolean} _resetFlg
-	 */
-	const setScoreDetail = (_resetFlg = false) => {
-		if (g_currentPage === `difSelector`) {
-			resetDifWindow();
-			g_stateObj.scoreDetailViewFlg = false;
-			g_shortcutObj.difSelector.KeyQ.id = g_settings.scoreDetailCursors[0];
-		}
-		const scoreDetail = document.getElementById(`scoreDetail`);
-		const detailObj = document.getElementById(`detail${g_stateObj.scoreDetail}`);
-		const visibles = [`hidden`, `visible`];
-
-		g_stateObj.scoreDetailViewFlg = !g_stateObj.scoreDetailViewFlg;
-		scoreDetail.style.visibility = visibles[Number(g_stateObj.scoreDetailViewFlg)];
-		detailObj.style.visibility = visibles[Number(g_stateObj.scoreDetailViewFlg)];
-		visibleSettingSummary(g_stateObj.scoreDetailViewFlg ? false : g_stateObj.settingSummaryVisible);
-
-		g_currentPage = g_stateObj.scoreDetailViewFlg ? `scoreDetail` : `option`;
-		setShortcutEvent(g_currentPage, () => true, { displayFlg: false });
-
-		// Qキーのカーソル位置は、ハードリセットまたはスコア明細を閉じるときに先頭へ戻す
-		if (_resetFlg || !g_stateObj.scoreDetailViewFlg) {
-			[`option`, `difSelector`, `scoreDetail`].forEach(page => g_shortcutObj[page].KeyQ.id = g_settings.scoreDetailCursors[0]);
-		}
-		document.getElementById(`lnkMiniMapRev`).style.display =
-			g_stateObj.scoreDetail === `MiniMap` && g_stateObj.scoreDetailViewFlg ? C_DIS_INHERIT : C_DIS_NONE;
-	};
 
 	// ---------------------------------------------------
 	// 速度モーション (Motion)
@@ -1986,20 +2122,8 @@ const createOptionWindow = _sprite => {
 	createGeneralSetting(spriteList.gauge, `gauge`, {
 		addRFunc: () => setGauge(),
 	});
-	multiAppend(spriteList.gauge,
-		// ゲージ設定詳細 縦位置: ゲージ設定+1
-		createDivCss2Label(`lblGauge2`, ``, g_lblPosObj.lblGauge2),
-
-		// 空押し判定設定 (Excessive)
-		createDivCss2Label(`lblExcessive`, `${g_lblNameObj.Excessive}:${C_FLG_ON}`,
-			g_lblPosObj.lblExcessive, g_cssObj[`button_Disabled${C_FLG_ON}`]
-		),
-		createCss2Button(`lnkExcessive`, g_lblNameObj.Excessive, evt => setExcessive(evt.target), {
-			...g_lblPosObj.btnExcessive,
-			title: g_msgObj.excessive, cxtFunc: evt => setExcessive(evt.target),
-		}, g_cssObj.button_Default, g_cssObj[`button_Rev${g_stateObj.excessive}`]),
-	)
-	createScText(lnkExcessive, `Excessive`, { x: -13, targetLabel: `lnkExcessive` });
+	createGaugeDetail(spriteList.gauge);
+	createExcessiveSetting(spriteList.gauge);
 
 	// ---------------------------------------------------
 	// タイミング調整 (Adjustment)
