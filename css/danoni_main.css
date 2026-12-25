@@ -588,7 +588,7 @@ input[type="color"] {
 	border-image: var(--settings-bc-gaugeTable, #666666) var(--settings-slice-gaugeTable-x, 1)/var(--settings-border-gaugeTable-x, 1px);
 	box-sizing: border-box;
 	width: 100%;
-	line-height: 14px;
+	line-height: 11px;
 }
 
 .settings_gaugeDivTable {
@@ -616,17 +616,17 @@ input[type="color"] {
 	width: 100%;
 	border: 1px solid #666666;
 	border-collapse: collapse;
-	line-height: 14px;
+	line-height: 11px;
 }
 
 .settings_judgRangeTable + .settings_judgRangeTable {
-	margin-top: 4px;
+	margin-top: 2px;
 }
 
 .settings_judgRangeCell {
 	display: table-cell;
 	border: 1px solid #444444;
-	padding: 2px 4px;
+	padding: 1px 4px;
 	text-align: center;
 	vertical-align: middle;
 }
