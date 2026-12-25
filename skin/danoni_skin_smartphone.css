@@ -11,3 +11,5 @@
   https://github.com/cwtickle/danoniplus
 ------------------------------------------ */
 #smartHost, #smartHost * { pointer-events: none !important; }
+#smartDif { white-space: normal; overflow: hidden; }
+#scoreDetail { margin-left: auto; }
