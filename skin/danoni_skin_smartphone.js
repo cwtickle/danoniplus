@@ -129,7 +129,8 @@
                 Object.assign(btn.style, { left: wUnit(panelW - 30), top: wUnit(0) });
                 panel.appendChild(btn);
             });
-            const sd=document.getElementById(`scoreDetail`); sd.style.left=wUnit((g_sWidth-460)/2); divRoot.appendChild(sd);
+            const sd=document.getElementById(`scoreDetail`);
+            new MutationObserver(() => { const v=sd.style.visibility!==`hidden`; side.style.opacity=v?0.4:1; side.style.pointerEvents=v?C_DIS_NONE:C_DIS_AUTO; }).observe(sd,{attributes:true,attributeFilter:[`style`]}); sd.style.left=wUnit((g_sWidth-460)/2); divRoot.appendChild(sd);
         }
 
         // ゲージ詳細・Excessive (Gauge を選んだときだけ表示)
