@@ -108,12 +108,21 @@
         const lnkDifficulty = document.getElementById(`lnkDifficulty`);
         const clickStd = id => () => document.getElementById(id).click();
         multiAppend(side,
-            createCss2Button(`sidemenuDifPrev`, `<`, clickStd(`lnkDifficultyL`), { x: 0, y: 44, w: 30, h: 32, siz: 16, groupName: PAGE }, g_cssObj.button_Default),
+            createCss2Button(`sidemenuDifPrev`, `<`, clickStd(`lnkDifficultyL`), { x: 0, y: 44, w: 26, h: 32, siz: 16, groupName: PAGE }, g_cssObj.button_Default),
             createCss2Button(`sidemenuDif`, ``, clickStd(`lnkDifficulty`), {
-                x: 32, y: 44, w: SIDE_W - 64, h: 32, siz: 13, groupName: PAGE, cxtFunc: clickStd(`lnkDifficultyL`),
+                x: 28, y: 44, w: SIDE_W - 86, h: 32, siz: 13, groupName: PAGE, cxtFunc: clickStd(`lnkDifficultyL`),
             }, g_cssObj.button_Default),
-            createCss2Button(`sidemenuDifNext`, `>`, clickStd(`lnkDifficultyR`), { x: SIDE_W - 30, y: 44, w: 30, h: 32, siz: 16, groupName: PAGE }, g_cssObj.button_Default),
+            createCss2Button(`sidemenuDifNext`, `>`, clickStd(`lnkDifficultyR`), { x: SIDE_W - 56, y: 44, w: 26, h: 32, siz: 16, groupName: PAGE }, g_cssObj.button_Default),
         );
+        // キーモードヘルプ (「?」ボタン) は非表示の標準部品側に残るため、譜面選択の右横へ移して押せるようにする
+        // 表示・非表示は標準側 (setDifficulty) が切り替える
+        const btnKeymodeHelp = document.getElementById(`btnKeymodeHelp`);
+        if (btnKeymodeHelp !== null) {
+            Object.assign(btnKeymodeHelp.style, {
+                left: wUnit(SIDE_W - 28), top: wUnit(44), width: wUnit(28), height: wUnit(32),
+            });
+            side.appendChild(btnKeymodeHelp);
+        }
         // 譜面名は括弧の前で折り返し、幅に合わせて文字を縮小する
         const updateDif = () => {
             const dif = document.getElementById(`sidemenuDif`);
@@ -132,7 +141,7 @@
             });
             Object.assign(dif.style, {
                 whiteSpace: `normal`, lineHeight: `1.1`, overflow: `hidden`,
-                fontSize: wUnit(getFontSize2(lines.join(`<br>`), SIDE_W - 72, { maxSiz: 13, minSiz: 7 })),
+                fontSize: wUnit(getFontSize2(lines.join(`<br>`), SIDE_W - 94, { maxSiz: 13, minSiz: 7 })),
             });
         };
         updateDif();

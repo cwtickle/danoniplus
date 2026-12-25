@@ -357,15 +357,25 @@ const titleInit = (_initFlg = false) => {
 	// スキン切替 (候補が複数ある場合のみ。作品別ストレージへ保存して再読み込みする)
 	if (g_skinTypeObj.list.length > 1 && g_langStorage.safeMode === C_FLG_OFF) {
 		const switchSkinType = _num => {
-			g_skinTypeObj.num = (g_skinTypeObj.num + _num + g_skinTypeObj.list.length) % g_skinTypeObj.list.length;
-			g_skinTypeObj.val = g_skinTypeObj.list[g_skinTypeObj.num];
+			const nextNum = (g_skinTypeObj.num + _num + g_skinTypeObj.list.length) % g_skinTypeObj.list.length;
+			const nextVal = g_skinTypeObj.list[nextNum];
 
 			// 選曲モードでは楽曲別ストレージへ切り替わっている場合があるため、
 			// 初期読み込み時に参照する作品別ストレージ (musicIdなしのURL) へ保存する
-			const workStorage = g_localStorageUrl === g_localStorageUrlOrg
-				? g_localStorage : parseStorageData(g_localStorageUrlOrg);
-			workStorage.skinType = g_skinTypeObj.val;
-			localStorage.setItem(g_localStorageUrlOrg, JSON.stringify(workStorage));
+			// 別タブで保存された内容を上書きしないよう、保存前に読み直して skinType だけを変更する
+			const workStorage = parseStorageData(g_localStorageUrlOrg);
+			workStorage.skinType = nextVal;
+			try {
+				localStorage.setItem(g_localStorageUrlOrg, JSON.stringify(workStorage));
+			} catch {
+				// 保存できない場合は選択を進めず、再試行で同じ候補へ切り替えられるようにする
+				return;
+			}
+			g_skinTypeObj.num = nextNum;
+			g_skinTypeObj.val = nextVal;
+			if (g_localStorageUrl === g_localStorageUrlOrg) {
+				g_localStorage.skinType = nextVal;
+			}
 			location.reload();
 		};
 		const skinTypeText = `Skin: ${g_skinTypeObj.val}`;
