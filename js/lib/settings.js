@@ -6455,7 +6455,7 @@ const createSettingsDisplayWindow = _sprite => {
 		addRFunc: () => updatePreviewHitPositionLine(g_stateObj.hitPosition),
 	});
 
-	if (true) { // リング設定は常時作成し、リング無し譜面では無効化する
+	if (hasRingNotes()) {
 		// ---------------------------------------------------
 		// リングノートの速度 (RingSpeed)
 		// 縦位置: 9.8
