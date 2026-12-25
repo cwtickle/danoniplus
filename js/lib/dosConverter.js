@@ -1054,7 +1054,7 @@ const preheaderConvert = _dosObj => {
 		const files = choice.split(`,`).map(file => file.trim()).filter(file => file !== ``);
 		return files.length > 0 ? files.join(`,`) : `default`;
 	});
-	g_skinTypeObj.num = Math.max(g_skinTypeObj.list.indexOf(g_langStorage.skinType), 0);
+	g_skinTypeObj.num = Math.max(g_skinTypeObj.list.indexOf(g_localStorage.skinType), 0);
 	g_skinTypeObj.val = g_skinTypeObj.list[g_skinTypeObj.num];
 	const tmpSkinTypes = g_skinTypeObj.val.split(`,`).map(file => {
 

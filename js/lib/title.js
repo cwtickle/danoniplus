@@ -354,13 +354,18 @@ const titleInit = (_initFlg = false) => {
 		}, g_cssObj.button_Tweet),
 	);
 
-	// スキン切替 (候補が複数ある場合のみ。言語切替と同じく保存して再読み込みする)
-	if (g_skinTypeObj.list.length > 1) {
+	// スキン切替 (候補が複数ある場合のみ。作品別ストレージへ保存して再読み込みする)
+	if (g_skinTypeObj.list.length > 1 && g_langStorage.safeMode === C_FLG_OFF) {
 		const switchSkinType = _num => {
 			g_skinTypeObj.num = (g_skinTypeObj.num + _num + g_skinTypeObj.list.length) % g_skinTypeObj.list.length;
 			g_skinTypeObj.val = g_skinTypeObj.list[g_skinTypeObj.num];
-			g_langStorage.skinType = g_skinTypeObj.val;
-			localStorage.setItem(`danoni-locale`, JSON.stringify(g_langStorage));
+
+			// 選曲モードでは楽曲別ストレージへ切り替わっている場合があるため、
+			// 初期読み込み時に参照する作品別ストレージ (musicIdなしのURL) へ保存する
+			const workStorage = g_localStorageUrl === g_localStorageUrlOrg
+				? g_localStorage : parseStorageData(g_localStorageUrlOrg);
+			workStorage.skinType = g_skinTypeObj.val;
+			localStorage.setItem(g_localStorageUrlOrg, JSON.stringify(workStorage));
 			location.reload();
 		};
 		const skinTypeText = `Skin: ${g_skinTypeObj.val}`;
