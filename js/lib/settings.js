@@ -2478,12 +2478,13 @@ const notifySettingChange = _key => {
  * @param {number} [object.w] 全体の幅 (既定・上限とも g_btnWidth(3 / 4))
  * @param {number} [object.h=g_limitObj.btnHeight] 1行分の高さ
  * @param {number} [object.siz=g_limitObj.btnSiz] 文字サイズ
- * @param {number} [object.level=1] stepper で1回に動かす幅
+ * @param {number} [object.level=1] stepper で1回に動かす幅 (skipTerms の番号)
+ * @param {number} [object.stepNum=1] slider の左右ボタンで1回に動かす目盛り数
  * @returns {{id: string, update: function, remove: function}|null} remove: 部品と通知登録を破棄する
  */
 const createSettingPicker = (_parent, _settingName, {
 	id = `pk${toCapitalize(_settingName)}`, pattern, x = 0, y = 0,
-	w = g_btnWidth(3 / 4), h = g_limitObj.btnHeight, siz = g_limitObj.btnSiz, level = 1,
+	w = g_btnWidth(3 / 4), h = g_limitObj.btnHeight, siz = g_limitObj.btnSiz, level = 1, stepNum = 1,
 } = {}) => {
 	if (!hasSettingDef(_settingName) || document.getElementById(id) !== null) {
 		return null;
@@ -2509,7 +2510,7 @@ const createSettingPicker = (_parent, _settingName, {
 		mode = fixedPattern ?? (list.length === 2 ? `toggle` : list.length <= 12 ? `popup` : `slider`);
 		const disabled = isSettingDisabled(_settingName);
 		if (mode === `slider` && list.length > 1) {
-			// スライダーだけでは細かい値を選びにくいため、左右ボタンで1目盛りずつ微調整できるようにする
+			// スライダーだけでは細かい値を選びにくいため、左右ボタンで stepNum 目盛りずつ調整できるようにする
 			const btnW = Math.min(h, width / 4);
 			const step = dir => () => {
 				const currentList = getList();
@@ -2518,7 +2519,9 @@ const createSettingPicker = (_parent, _settingName, {
 					idx = currentList.reduce((best, val, i) =>
 						Math.abs(Number(val) - Number(g_stateObj[_settingName])) < Math.abs(Number(currentList[best]) - Number(g_stateObj[_settingName])) ? i : best, 0);
 				}
-				const nextIdx = Math.min(Math.max(idx + dir, 0), currentList.length - 1);
+				const nextIdx = dir > 0
+					? Math.min((Math.floor(idx / stepNum) + 1) * stepNum, currentList.length - 1)
+					: Math.max((Math.ceil(idx / stepNum) - 1) * stepNum, 0);
 				if (idx >= 0 && nextIdx !== idx) {
 					setSettingValue(_settingName, currentList[nextIdx]);
 				}

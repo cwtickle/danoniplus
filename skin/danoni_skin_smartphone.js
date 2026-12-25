@@ -39,9 +39,18 @@
         return name.endsWith(`Type`) ? `${label} Type` : label;
     };
 
-    const getItems = group => (group.items ?? Object.values(g_settingDefs)
-        .filter(def => def.page === group.page).map(def => def.name))
-        .map(name => ({ name, label: getLabel(name) }));
+    const getItems = group => {
+        let names = group.items ?? Object.values(g_settingDefs)
+            .filter(def => def.page === group.page).map(def => def.name);
+        // Display は Appearance から始め、表示・非表示の設定 (StepZone など) を後ろに回す
+        if (group.name === `display`) {
+            const idx = names.indexOf(`appearance`);
+            if (idx > 0) {
+                names = [...names.slice(idx), ...names.slice(0, idx)];
+            }
+        }
+        return names.map(name => ({ name, label: getLabel(name) }));
+    };
 
     /** 標準の設定画面の部品を、非表示の領域に作る (設定の値の保持・更新は、標準の部品が行う) */
     const buildStandardParts = host => {
@@ -183,7 +192,9 @@
             heading.textContent = getLabel(name);
             // 値の幅が大きい設定は、< > のボタンで変更する (スライダーは、そのままでは細かい値を選びにくいため)
             const pattern = stepperItems.includes(name) ? `stepper` : undefined;
-            picker = createSettingPicker(pickerArea, name, { id: `smartPk`, x: 0, y: 0, w: panelW, h: 44, pattern });
+            // Speed / RingSpeed は、左右ボタンで0.25倍ずつ動かす (1目盛り = 0.05倍)
+            const stepNum = [`speed`, `ringSpeed`].includes(name) ? 5 : 1;
+            picker = createSettingPicker(pickerArea, name, { id: `smartPk`, x: 0, y: 0, w: panelW, h: 44, pattern, stepNum });
             const gaugeFlg = name === `gauge`;
             // Appearance の範囲スライダーとロックボタンは、選択中だけ右側の領域へ移して表示する
             // (範囲指定のモード以外では、標準画面と同様にスライダーとロックボタンを出さない)
