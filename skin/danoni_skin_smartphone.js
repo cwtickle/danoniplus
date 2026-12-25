@@ -181,7 +181,8 @@
                 const helpY = appearanceFlg ? 132 : 90;
                 helpArea.style.top = wUnit(helpY);
                 const key = name;
-                openHelpPane(helpArea, g_msgObj[key], key, { x: 0, y: 0, w: panelW, h: panelH - helpY, chips: false });
+                // 説明文は概要だけをスクロール表示し、プレビュー・Canvas側を大きく見せる
+                openHelpPane(helpArea, g_msgObj[key], key, { x: 0, y: 0, w: panelW, h: panelH - helpY, chips: false, previewRate: 0.68 });
             }
         };
 

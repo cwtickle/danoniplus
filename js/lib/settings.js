@@ -3303,7 +3303,7 @@ const withHelpPaneLock = _func => {
  * @param {boolean} [_area.apply=true] プレビューの選択を、実際の設定 (g_stateObj) へ反映するか。
  *   反映する場合、プレビューの自動切替は行わず、設定が使えない場合 (xxxUse: false など) は選択できない。
  *   設定画面に対象の設定がない場合は、反映せず従来どおり (自動切替あり) の表示になる
- * @param {boolean} [_area.chips=true] プレビューの選択肢ボタンを表示するか (Speed・リング設定を除く。
+ * @param {boolean} [_area.chips=true] プレビューの選択肢ボタンを表示するか (Speedの加減速・リング設定・Display設定を含む。
  *   設定側にボタンがある場合に、プレビューを大きく表示したいときは false)
  * @param {number} [_area.previewRate=g_limitObj.helpPreviewRate] 領域の高さのうち、プレビューに使う割合
  */
@@ -3338,11 +3338,13 @@ const renderHelpPane = () => {
 	g_helpPane.rendered = true;
 
 	if (previewH > 0) {
+		// プレビューを描画できない場合も、summary の指定どおりに説明行を絞る
+		// (領域不足でプレビューが出ないときに、説明文だけが全て表示される形にしないため)
+		hideOptionRows(summary);
 		// 静止プレビューは停止処理を設定しないため、他のプレビューの停止処理を保持しないよう初期化しておく
 		g_helpPreviewStop = () => true;
 		if (makeHelpPreviewArea(root, stateKey, h - previewH, previewH, { x: 0, w, apply: preview.apply, chips: preview.chips })) {
 			g_helpPane.stop = g_helpPreviewStop;
-			hideOptionRows(summary);
 		} else {
 			// プレビューが描画されなかった場合は、本文に領域を明け渡す
 			body.style.height = wUnit(h);
@@ -3471,18 +3473,27 @@ const g_displayHelpColors = {
  * @param {object} [_area] 配置領域 (省略時は画面幅から左右30pxを除いた領域)
  * @param {number} [_area.x=30] 配置X座標
  * @param {number} [_area.w=g_sWidth-60] 領域の幅
- * @param {boolean} [_area.apply=true] 選択肢のボタンを表示し、選択を実際の設定 (g_stateObj) へ反映するか
+ * @param {boolean} [_area.apply=true] 選択を実際の設定 (g_stateObj) へ反映するか
  *   (Display設定は図だけでは操作しにくいため、オーバーレイも含めて既定で反映する。
  *   設定画面に対象の設定がない場合は、apply の指定に関わらず、図のみの表示)
+ * @param {boolean} [_area.chips=true] 選択肢ボタンを表示するか
  * @returns {boolean} プレビューを描画したかどうか (領域が小さすぎる場合などは false)
  */
-const makeDisplayHelpPreview = (_parent, _key, _top, _height, { x: areaX = 30, w: areaW = g_sWidth - 60, apply = true } = {}) => {
-	// ラベルが重ならずに描画できる最小の幅・高さ (速度グラフは左右の余白+凡例、それ以外は選択肢ごとのパネル)
+const makeDisplayHelpPreview = (_parent, _key, _top, _height, { x: areaX = 30, w: areaW = g_sWidth - 60, apply = true, chips: chipsUse = true } = {}) => {
+	// 狭い埋め込み領域でも描画できるよう、Background の3パネルは2列に折り返す
 	// 高さは、d_background のミニ画面の太陽の半径が負になる (IndexSizeError) 72pxを下回らないようにするための下限も兼ねる
 	const optionNum = g_displayHelpDefs[_key].options?.length ?? 1;
-	const minW = _key === `d_velocity` ? 300 : 130 * optionNum + 12 * (optionNum - 1);
+	const panelCols = optionNum === 3 && areaW < 414 ? 2 : optionNum;
+	const panelRows = Math.ceil(optionNum / panelCols);
+	const panelGap = 12;
+	const panelLayout = {
+		cols: panelCols, rows: panelRows, gap: panelGap,
+		panelW: (areaW - panelGap * (panelCols - 1)) / panelCols,
+		panelH: (_height - panelGap * (panelRows - 1)) / panelRows,
+	};
+	const minW = 240;
 	// 速度グラフの凡例は4件あり、最後の Soft ボタンの下端 (130px) まで必要
-	const minH = _key === `d_velocity` ? 130 : 96;
+	const minH = _key === `d_velocity` ? 130 : (_key === `d_background` && panelRows > 1 ? 170 : 96);
 	if (areaW < minW || _height < minH) {
 		console.warn(`makeDisplayHelpPreview: 領域(${areaW}x${_height}px)が小さすぎます (${_key}: ${minW}x${minH}px 以上が必要です)`);
 		return false;
@@ -3507,12 +3518,15 @@ const makeDisplayHelpPreview = (_parent, _key, _top, _height, { x: areaX = 30, w
 	// 設定への反映 (設定画面に対象の設定がある場合のみ)。反映する場合は、図の選択肢をボタンにして、図は選択に合わせて描き直す
 	const applyMain = apply && hasSettingDef(_key);
 	const velocityNames = [`ON`, `OFF`, `Extreme`, `Soft`];
+	const legendW = w < 300 ? 110 : 150;
+	const velocityLayout = { legendW, gx0: w < 300 ? 44 : 70, gx1: w - legendW };
 
 	const draw = () => {
 		ctx.clearRect(0, 0, w, _height);
 		if (_key === `d_velocity`) {
 			// 速度変化のグラフ: 選択肢ごとに振れ幅がどう変わるか
-			const gx0 = 70, gx1 = w - 150, gy0 = 20, gy1 = _height - 40;
+			const { gx0, gx1 } = velocityLayout;
+			const gy0 = 20, gy1 = _height - 40;
 			ctx.strokeStyle = grid;
 			ctx.strokeRect(gx0, gy0, gx1 - gx0, gy1 - gy0);
 			for (let i = 1; i < 4; i++) {
@@ -3521,8 +3535,8 @@ const makeDisplayHelpPreview = (_parent, _key, _top, _height, { x: areaX = 30, w
 			}
 			// 縦軸は0.4〜2.6倍。ラベルも曲線と同じ変換で配置する
 			const toY = v => gy1 - (v - 0.4) / 2.2 * (gy1 - gy0);
-			label(`2.0x`, 10, toY(2));
-			label(`1.0x`, 10, toY(1));
+			label(`2.0x`, w < 300 ? 4 : 10, toY(2));
+			label(`1.0x`, w < 300 ? 4 : 10, toY(1));
 			const base = [1, 1, 1.6, 1.6, 0.7, 0.7, 1.3, 1.3, 1, 1];
 			const series = [
 				{ name: `ON`, color: g_displayHelpColors.velocity[bright ? `bright` : `dark`].ON, vals: base },
@@ -3553,13 +3567,14 @@ const makeDisplayHelpPreview = (_parent, _key, _top, _height, { x: areaX = 30, w
 				ctx.strokeStyle = s.color;
 				ctx.lineWidth = s.name === `ON` ? 3 : 2;
 				const ly = gy0 + 14 + si * 28;
-				ctx.beginPath(); ctx.moveTo(gx1 + 16, ly); ctx.lineTo(gx1 + 52, ly); ctx.stroke();
-				if (!applyMain) {
-				label(s.name, gx1 + 60, ly);
-			}
+				const lineX = gx1 + (legendW < 150 ? 10 : 16);
+				ctx.beginPath(); ctx.moveTo(lineX, ly); ctx.lineTo(lineX + (legendW < 150 ? 24 : 36), ly); ctx.stroke();
+				if (!applyMain || !chipsUse) {
+					label(s.name, gx1 + (legendW < 150 ? 40 : 60), ly);
+				}
 			});
 		} else {
-			drawDisplayHelpPanels(ctx, _key, w, _height, { fg, grid, bright, title: !applyMain });
+			drawDisplayHelpPanels(ctx, _key, w, _height, { fg, grid, bright, title: !applyMain || !chipsUse, layout: panelLayout });
 		}
 	};
 	draw();
@@ -3567,11 +3582,14 @@ const makeDisplayHelpPreview = (_parent, _key, _top, _height, { x: areaX = 30, w
 	if (applyMain) {
 		// 選択肢のボタン (図の各パネルの見出し位置、または速度グラフの凡例位置に重ねる)
 		const options = _key === `d_velocity` ? velocityNames : g_displayHelpDefs[_key].options;
-		const gap = 12, panelW = (w - gap * (options.length - 1)) / options.length;
-		const btns = options.map((opt, i) => {
+		const { cols, rows, gap, panelW, panelH } = panelLayout;
+		const btns = !chipsUse ? [] : options.map((opt, i) => {
+			const col = i % cols, row = Math.floor(i / cols);
+			const rowOffsetX = row === rows - 1
+				? (cols - (options.length - cols * (rows - 1))) * (panelW + gap) / 2 : 0;
 			const [bx, by, bw, bh] = _key === `d_velocity`
-				? [w - 150 + 56, 20 + 14 + i * 28 - 12, 84, 24]
-				: [i * (panelW + gap) + 8, 5, panelW - 16, 26];
+				? [velocityLayout.gx1 + (legendW < 150 ? 40 : 56), 20 + 14 + i * 28 - 12, legendW - (legendW < 150 ? 40 : 66), 24]
+				: [rowOffsetX + col * (panelW + gap) + 8, row * (panelH + gap) + 5, panelW - 16, 26];
 			return createCss2Button(`pvDisplayChip${i}`, getStgDetailName(opt), () => {
 				if (withHelpPaneLock(() => setSettingValue(_key, opt))) {
 					draw();
@@ -3611,18 +3629,22 @@ const makeDisplayHelpPreview = (_parent, _key, _top, _height, { x: areaX = 30, w
 
 /**
  * Display設定の詳細ヘルプ: 選択肢ごとのパネル描画 (Color / Background / ArrowEffect)
- * - 選択肢を横に並べ、現在選択中のパネルを枠色で強調する (説明文の選択行と同じ青)
+ * - 選択肢を並べ、現在選択中のパネルを枠色で強調する (説明文の選択行と同じ青)
  * @param {CanvasRenderingContext2D} ctx
  * @param {string} _key g_displayHelpDefs のキー
  * @param {number} _w 描画領域の幅
  * @param {number} _h 描画領域の高さ
- * @param {object} _colors 描画色 { fg, grid, bright } と、パネルの見出し (選択肢名) を描画するか (title)
+ * @param {object} _colors 描画色 { fg, grid, bright }、パネルの見出し (選択肢名) を描画するか (title)、パネル配置 (layout)
  */
-const drawDisplayHelpPanels = (ctx, _key, _w, _h, { fg, grid, bright, title = true }) => {
+const drawDisplayHelpPanels = (ctx, _key, _w, _h, { fg, grid, bright, title = true, layout }) => {
 	const options = g_displayHelpDefs[_key].options;
 	const current = g_stateObj[_key];
-	const gap = 12;
-	const panelW = (_w - gap * (options.length - 1)) / options.length;
+	const gap = layout?.gap ?? 12;
+	const cols = layout?.cols ?? options.length;
+	const rows = layout?.rows ?? 1;
+	const panelW = layout?.panelW ?? (_w - gap * (options.length - 1)) / options.length;
+	const panelH = layout?.panelH ?? _h;
+	const scale = Math.min(1, panelW / 130, panelH / 110);
 	const accent = g_displayHelpColors.common.accent;
 	const baseCol = g_displayHelpColors.common.base, indivCol = g_displayHelpColors.color.individual, globalCol = g_displayHelpColors.color.global;
 	const dim = bright ? g_displayHelpColors.common.dim.bright : g_displayHelpColors.common.dim.dark;
@@ -3652,7 +3674,11 @@ const drawDisplayHelpPanels = (ctx, _key, _w, _h, { fg, grid, bright, title = tr
 		colors.forEach((col, i) => arrow(x + step * i, cy, size, col));
 
 	options.forEach((opt, oi) => {
-		const px = oi * (panelW + gap);
+		const col = oi % cols, row = Math.floor(oi / cols);
+		const rowOffsetX = row === rows - 1
+			? (cols - (options.length - cols * (rows - 1))) * (panelW + gap) / 2 : 0;
+		const px = rowOffsetX + col * (panelW + gap);
+		const py = row * (panelH + gap);
 		const on = opt === current;
 		const enabled = opt === `ON`;
 
@@ -3660,39 +3686,41 @@ const drawDisplayHelpPanels = (ctx, _key, _w, _h, { fg, grid, bright, title = tr
 		ctx.lineWidth = on ? 2 : 1;
 		ctx.strokeStyle = on ? accent : grid;
 		ctx.beginPath();
-		ctx.roundRect(px + 1, 1, panelW - 2, _h - 2, 8);
+		ctx.roundRect(px + 1, py + 1, panelW - 2, panelH - 2, 8);
 		if (on) {
 			setCtxProp(ctx, `fillStyle`, g_displayHelpColors.common.panelFill);
 			ctx.fill();
 		}
 		ctx.stroke();
 		if (title) {
-			text(opt, px + panelW / 2, 18, { bold: true, siz: 15, color: on ? accent : fg });
+			text(opt, px + panelW / 2, py + 18, { bold: true, siz: 15 * scale, color: on ? accent : fg });
 		}
 
-		const innerX = px + 12, innerW = panelW - 24, top = 36, innerH = _h - top - 12;
+		const pad = Math.min(12, panelW * 0.08);
+		const innerX = px + pad, innerW = panelW - pad * 2;
+		const top = py + (panelH < 110 ? 32 : 36), innerH = py + panelH - top - 8;
 
 		if (_key === `d_color`) {
 			// 縦軸は時間 (上が後に来る矢印)。1つのレーンだけに着目し、色が変わる範囲の違いを示す
 			// - 個別色変化: ある矢印以降 (これから流れてくる矢印) のみ色が変わる
 			// - 全体色変化: あるフレーム以降、すでに表示されている矢印も含めて色が変わる
 			const colW = innerW / 2;
-			const stageH = innerH - 54, laneStep = 16;
+			const stageH = innerH - 54, laneStep = Math.min(16, innerW / 8);
 			[
 				{ lbl: g_lblNameObj.hlpIndividual, desc: g_lblNameObj.hlpIndividualDesc, newCnt: 3, color: indivCol },
 				{ lbl: g_lblNameObj.hlpGlobal, desc: g_lblNameObj.hlpGlobalDesc, newCnt: 5, color: globalCol },
 			].forEach((col, ci) => {
 				const cx = innerX + colW * ci + colW / 2;
-				text(col.lbl, cx, top + 6, { siz: 12, bold: true, color: enabled ? fg : dim });
+				text(col.lbl, cx, top + 6, { siz: 12 * scale, bold: true, color: enabled ? fg : dim });
 				const sy = top + 18, sx = cx - laneStep * 2;
 				setCtxProp(ctx, `fillStyle`, stageBg);
 				ctx.fillRect(sx - 4, sy, laneStep * 4 + 8, stageH);
 				// 4レーン。2レーン目のみ色変化の対象 (上から5個の矢印)
 				[[0, [0.6]], [2, [0.35, 0.85]], [3, [0.15, 0.7]]].forEach(([lane, ys]) =>
-					ys.forEach(r => arrow(sx + laneStep * (lane + 0.5), sy + stageH * r, 11, baseCol)));
+					ys.forEach(r => arrow(sx + laneStep * (lane + 0.5), sy + stageH * r, Math.min(11, laneStep * 0.9), baseCol)));
 				const lx = sx + laneStep * 1.5;
 				const arrowYs = [0, 1, 2, 3, 4].map(k => sy + 12 + k * ((stageH - 24) / 4));
-				arrowYs.forEach((y, k) => arrow(lx, y, 11, enabled && k < col.newCnt ? col.color : baseCol));
+				arrowYs.forEach((y, k) => arrow(lx, y, Math.min(11, laneStep * 0.9), enabled && k < col.newCnt ? col.color : baseCol));
 				if (enabled) {
 					// 色が切り替わる境界 (個別: この矢印から / 全体: このフレームから)
 					const by = (arrowYs[2] + arrowYs[3]) / 2;
@@ -3703,12 +3731,12 @@ const drawDisplayHelpPanels = (ctx, _key, _w, _h, { fg, grid, bright, title = tr
 					ctx.setLineDash([]);
 				}
 				col.desc.split(`\n`).forEach((line, li) =>
-					text(line, cx, sy + stageH + 12 + li * 14, { siz: 11, color: enabled ? fg : dim }));
+					text(line, cx, sy + stageH + 12 + li * 14 * scale, { siz: 11 * scale, color: enabled ? fg : dim }));
 			});
 
 		} else if (_key === `d_background`) {
 			// 背景 / マスク / 歌詞 のレイヤーを重ねたミニ画面
-			const [sx, sy, sw, sh] = [innerX, top, innerW, innerH - 24];
+			const [sx, sy, sw, sh] = [innerX, top, innerW, innerH - 22];
 			setCtxProp(ctx, `fillStyle`, stageBg);
 			ctx.fillRect(sx, sy, sw, sh);
 			const showBack = enabled, showMask = enabled, showLyrics = opt !== `OFF`;
@@ -3731,11 +3759,15 @@ const drawDisplayHelpPanels = (ctx, _key, _w, _h, { fg, grid, bright, title = tr
 				ctx.fillRect(sx + sw * 0.7, sy, sw * 0.3, sh);
 			}
 			// 矢印は常に表示される
-			arrowRow(sx + sw / 2 - 27, sy + sh * 0.5, [baseCol, baseCol, baseCol, baseCol], 11, 18);
+			const arrowStep = Math.min(18, sw / 5);
+			arrowRow(sx + sw / 2 - arrowStep * 1.5, sy + sh * 0.5, [baseCol, baseCol, baseCol, baseCol],
+				Math.min(11, arrowStep * 0.65), arrowStep);
 			if (showLyrics) {
+				const lyricsH = Math.min(18, sh * 0.6);
 				setCtxProp(ctx, `fillStyle`, g_displayHelpColors.background.lyricsBg);
-				ctx.fillRect(sx + 6, sy + sh - 24, sw - 12, 18);
-				text(`♪ ${g_lblNameObj.hlpSample}`, sx + sw / 2, sy + sh - 15, { siz: 12, color: g_displayHelpColors.background.lyricsFg });
+				ctx.fillRect(sx + 6, sy + sh - lyricsH - 3, sw - 12, lyricsH);
+				text(`♪ ${g_lblNameObj.hlpSample}`, sx + sw / 2, sy + sh - lyricsH / 2 - 3,
+					{ siz: Math.min(12, sh * 0.45), color: g_displayHelpColors.background.lyricsFg });
 			}
 			ctx.lineWidth = 1;
 			ctx.strokeStyle = grid;
@@ -3744,8 +3776,8 @@ const drawDisplayHelpPanels = (ctx, _key, _w, _h, { fg, grid, bright, title = tr
 			// 有効なレイヤーの一覧
 			const chips = [[g_lblNameObj.hlpBack, showBack], [g_lblNameObj.hlpMask, showMask], [g_lblNameObj.hlpLyrics, showLyrics]];
 			chips.forEach(([name, flg], ci) => {
-				text(`${flg ? `○` : `×`}${name}`, innerX + innerW * (ci + 0.5) / 3, top + sh + 14,
-					{ siz: 12, color: flg ? fg : dim });
+				text(`${flg ? `○` : `×`}${name}`, innerX + innerW * (ci + 0.5) / 3, top + sh + 11,
+					{ siz: 12 * scale, color: flg ? fg : dim });
 			});
 
 		} else if (_key === `d_arroweffect`) {
@@ -3754,20 +3786,20 @@ const drawDisplayHelpPanels = (ctx, _key, _w, _h, { fg, grid, bright, title = tr
 			const [y0, y1] = [top + 22, top + innerH - 4];
 			[g_lblNameObj.hlpArrow, g_lblNameObj.hlpFrz].forEach((lbl, ci) => {
 				const cx = innerX + colW * ci + colW / 2;
-				text(lbl, cx, top + 8, { siz: 12, color: enabled ? fg : dim });
-				const posX = t => cx + (enabled ? Math.sin(t * Math.PI * 3) * 22 : 0);
+				text(lbl, cx, top + 8, { siz: 12 * scale, color: enabled ? fg : dim });
+				const posX = t => cx + (enabled ? Math.sin(t * Math.PI * 3) * Math.min(22, colW * 0.42) : 0);
 				if (ci === 0) {
 					// 流れる軌跡(残像)
 					[0.1, 0.32, 0.54, 0.76, 0.95].forEach((t, k) => {
 						const y = y0 + (y1 - y0) * t;
 						const rot = enabled ? Math.cos(t * Math.PI * 3) * 0.7 : 0;
-						arrow(posX(t), y, 14, baseCol, rot, 0.3 + k * 0.17);
+						arrow(posX(t), y, 14 * scale, baseCol, rot, 0.3 + k * 0.17);
 					});
 				} else {
 					// フリーズアローの帯
 					setCtxProp(ctx, `fillStyle`, g_displayHelpColors.arroweffect.frzBand);
 					ctx.beginPath();
-					const steps = 24, half = 7;
+					const steps = 24, half = 7 * scale;
 					for (let k = 0; k <= steps; k++) {
 						const t = k / steps;
 						ctx.lineTo(posX(t) - half, y0 + 8 + (y1 - y0 - 16) * t);
@@ -3777,8 +3809,8 @@ const drawDisplayHelpPanels = (ctx, _key, _w, _h, { fg, grid, bright, title = tr
 						ctx.lineTo(posX(t) + half, y0 + 8 + (y1 - y0 - 16) * t);
 					}
 					ctx.closePath(); ctx.fill();
-					arrow(posX(0), y0 + 8, 14, baseCol, 0);
-					arrow(posX(1), y1 - 8, 14, baseCol, 0);
+					arrow(posX(0), y0 + 8, 14 * scale, baseCol, 0);
+					arrow(posX(1), y1 - 8, 14 * scale, baseCol, 0);
 				}
 			});
 		}
@@ -3867,6 +3899,7 @@ const makeHelpPreview = (_parent, _key, _top, _height, {
 	const subList = def.sub !== undefined ? g_settings[`${def.sub}s`] : undefined;
 	const subUse = subList !== undefined;
 	const btnUse = def.btnUse !== false && chipsUse;
+	const speedBtnUse = def.speedBtn === true && chipsUse;
 
 	// 設定への反映 (設定画面に対象の設定がある場合のみ)
 	const applyMain = apply && hasSettingDef(_key);
@@ -3876,7 +3909,7 @@ const makeHelpPreview = (_parent, _key, _top, _height, {
 		!_enabled || withHelpPaneLock(() => setSettingValue(_name, _val));
 	const colW = subUse ? 90 : 120;
 	// ボタン列の全体幅 (選択肢にTypeがある場合は2列、速度の加減速ボタンは1列)
-	const chipW = btnUse ? (subUse ? colW * 2 + 6 : colW) : (def.speedBtn === true ? colW : 0);
+	const chipW = btnUse ? (subUse ? colW * 2 + 6 : colW) : (speedBtnUse ? colW : 0);
 	if (areaW <= chipW + 15) {
 		// ボタン列を除いた領域が無いと、縮小率が0以下になり描画できない
 		console.warn(`makeHelpPreview: 領域の幅(${areaW}px)が狭すぎます (${_key}: ${chipW + 15}px を超える必要があります)`);
@@ -3884,7 +3917,7 @@ const makeHelpPreview = (_parent, _key, _top, _height, {
 	}
 	// 選択肢ボタン列と、速度の加減速ボタン (Speed - の下端: 82px) が領域内に収まらない場合は描画しない
 	const chipCnt = btnUse ? Math.max(optList.length, subUse ? subList.length : 0) : 0;
-	const minH = Math.max(def.speedBtn === true ? 82 : 0, chipCnt * g_limitObj.helpPreviewMinChipH);
+	const minH = Math.max(speedBtnUse ? 82 : 0, chipCnt * g_limitObj.helpPreviewMinChipH);
 	if (_height < minH) {
 		console.warn(`makeHelpPreview: 領域の高さ(${_height}px)が低すぎます (${_key}: ${minH}px 以上が必要です)`);
 		return false;
@@ -4806,7 +4839,7 @@ const makeHelpPreview = (_parent, _key, _top, _height, {
 	};
 
 	// 速度の加減速ボタン (Speedのみ。設定画面側の内側ボタンと同じ刻みで変更し、プレビューへ即時反映する)
-	if (def.speedBtn === true && g_headerObj.speedUse && document.getElementById(`lnkSpeed`) !== null && !isRingOnlyScore()) {
+	if (speedBtnUse && g_headerObj.speedUse && document.getElementById(`lnkSpeed`) !== null && !isRingOnlyScore()) {
 		const unitName = ` ${g_lblNameObj.multi}`;
 		const speedIndex = () => writeSpeed ? g_settings.speedNum : optList.indexOf(selected);
 		const isSpeedBound = _dir =>
@@ -4995,9 +5028,10 @@ const makeRingPreviewCore = (_sprite, _playW, _playH, {
  * @param {number} [_area.x=30] 配置X座標
  * @param {number} [_area.w=g_sWidth-60] 領域の幅
  * @param {boolean} [_area.apply=false] 選択肢の選択を、実際の設定 (g_stateObj) へ反映するか (反映する場合は自動切替を行わない)
+ * @param {boolean} [_area.chips=true] 選択肢ボタンを表示するか
  * @returns {boolean} プレビューを描画したかどうか (領域が小さすぎる場合などは false)
  */
-const makeRingHelpPreview = (_parent, _key, _top, _height, { x: areaX = 30, w: areaW = g_sWidth - 60, apply = false } = {}) => {
+const makeRingHelpPreview = (_parent, _key, _top, _height, { x: areaX = 30, w: areaW = g_sWidth - 60, apply = false, chips: chipsUse = true } = {}) => {
 	if (document.getElementById(`pvRingFrame`) !== null) {
 		return false;
 	}
@@ -5015,14 +5049,14 @@ const makeRingHelpPreview = (_parent, _key, _top, _height, { x: areaX = 30, w: a
 
 	const playW = g_headerObj.playingWidth || g_sWidth;
 	const playH = g_headerObj.playingHeight || g_sHeight;
-	const chipW = 100;
+	const chipW = chipsUse ? 100 : 0;
 	if (areaW <= chipW + 15) {
 		console.warn(`makeRingHelpPreview: 領域の幅(${areaW}px)が狭すぎます (${_key}: ${chipW + 15}px を超える必要があります)`);
 		return false;
 	}
 	// 選択肢ボタン列と、その下の情報ラベル (高さ32px) が領域内に収まらない場合は描画しない
-	const chipH = Math.min(20, Math.floor(_height / (chipList.length + 2)));
-	if (chipH < g_limitObj.helpPreviewMinChipH || chipList.length * chipH + 4 + 32 > _height) {
+	const chipH = chipsUse ? Math.min(20, Math.floor(_height / (chipList.length + 2))) : 0;
+	if (chipsUse && (chipH < g_limitObj.helpPreviewMinChipH || chipList.length * chipH + 4 + 32 > _height)) {
 		console.warn(`makeRingHelpPreview: 領域の高さ(${_height}px)が低すぎます (${_key})`);
 		return false;
 	}
@@ -5067,12 +5101,14 @@ const makeRingHelpPreview = (_parent, _key, _top, _height, { x: areaX = 30, w: a
 
 	// ---------------------------------------------------
 	// 選択肢ボタン
-	const colMain = createEmptySprite(area, `pvColMain`, { x: baseX + viewW + 15, y: 0, w: chipW, h: _height });
+	const colMain = createEmptySprite(area, `pvColMain`, {
+		x: chipsUse ? baseX + viewW + 15 : Math.max(areaW - 100, 0), y: chipsUse ? 0 : _height - 32, w: 100, h: chipsUse ? _height : 32,
+	});
 	const getChipName = opt => isSpeed ? `${opt} ${g_lblNameObj.multi}` : getStgDetailName(opt);
-	const chips = chipList.map((opt, i) =>
+	const chips = chipsUse ? chipList.map((opt, i) =>
 		createCss2Button(`pvRingChip${i}`, getChipName(opt), () => selectOption(opt), {
 			x: 0, y: i * chipH, w: chipW, h: chipH - 2, siz: 12,
-		}, g_cssObj.button_Default));
+		}, g_cssObj.button_Default)) : [];
 	multiAppend(colMain, ...chips);
 	// 設定が使えない場合 (xxxUse: false など) は、設定ボタンと同じく選択できない状態で表示する
 	if (applyMain && isSettingDisabled(_key)) {
@@ -5081,7 +5117,7 @@ const makeRingHelpPreview = (_parent, _key, _top, _height, { x: areaX = 30, w: a
 
 	// RingSpeed: 現在の倍率と出現～到達フレーム数
 	const lblInfo = createDivCss2Label(`pvRingInfo`, ``, {
-		x: 0, y: chipList.length * chipH + 4, w: chipW, h: 32, siz: 12, align: C_ALIGN_LEFT,
+		x: 0, y: chipsUse ? chipList.length * chipH + 4 : 0, w: 100, h: 32, siz: 12, align: C_ALIGN_LEFT,
 	});
 	colMain.appendChild(lblInfo);
 
