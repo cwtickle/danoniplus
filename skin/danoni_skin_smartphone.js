@@ -104,14 +104,30 @@
             }, g_cssObj.button_Default),
             createCss2Button(`smartDifNext`, `>`, clickStd(`lnkDifficultyR`), { x: SIDE_W - 30, y: 44, w: 30, h: 32, siz: 16, groupName: PAGE }, g_cssObj.button_Default),
         );
-        document.getElementById(`smartDif`).textContent = lnkDifficulty.textContent;
-        // 譜面名の更新を、標準のボタンの表示から追従する
-        new MutationObserver(() => {
+        // 譜面名は括弧の前で折り返し、幅に合わせて文字を縮小する
+        const updateDif = () => {
             const dif = document.getElementById(`smartDif`);
-            if (dif !== null) {
-                dif.textContent = lnkDifficulty.textContent;
+            if (dif === null) {
+                return;
             }
-        }).observe(lnkDifficulty, { childList: true, characterData: true, subtree: true });
+            const text = lnkDifficulty.textContent;
+            const parenIdx = Math.max(text.lastIndexOf(`(`), text.lastIndexOf(`（`));
+            const lines = parenIdx > 0 ? [text.slice(0, parenIdx), text.slice(parenIdx)] : [text];
+            dif.textContent = ``;
+            lines.forEach((line, i) => {
+                if (i > 0) {
+                    dif.appendChild(document.createElement(`br`));
+                }
+                dif.appendChild(document.createTextNode(line));
+            });
+            Object.assign(dif.style, {
+                whiteSpace: `normal`, lineHeight: `1.1`, overflow: `hidden`,
+                fontSize: wUnit(getFontSize2(lines.join(`<br>`), SIDE_W - 72, { maxSiz: 13, minSiz: 7 })),
+            });
+        };
+        updateDif();
+        // 譜面名の更新を、標準のボタンの表示から追従する
+        new MutationObserver(updateDif).observe(lnkDifficulty, { childList: true, characterData: true, subtree: true });
         // 譜面一覧は右側の領域の上部、フィルタは下部に置く
         // (下部の左に RANDOM / ALL、右にキー別フィルタ。フィルタの高さは、キー種が多くてもスクロールできる分を確保する)
         const difCoverH = 160;
