@@ -150,6 +150,14 @@
         panel.appendChild(judgRangePart);
         Object.assign(judgRangePart.style, { left: wUnit(0), top: wUnit(90), width: wUnit(panelW) });
 
+        // 曲中変更 (Speed を選んだときだけ表示。タッチでも切り替えられるようにする)
+        const speedChangeParts = [`lblSpeedChange`, `btnSpeedChange`].map(id => document.getElementById(id)).filter(el => el !== null);
+        speedChangeParts.forEach(el => panel.appendChild(el));
+        if (speedChangeParts.length === 2) {
+            Object.assign(speedChangeParts[0].style, { left: wUnit(0), top: wUnit(86), width: wUnit(80) });
+            Object.assign(speedChangeParts[1].style, { left: wUnit(84), top: wUnit(84), width: wUnit(50) });
+        }
+
         let picker = null;
         const showItem = name => {
             currentItem = name;
@@ -184,7 +192,9 @@
             gaugeParts.forEach(el => el.style.visibility = gaugeFlg ? `visible` : `hidden`);
             const judgRangeFlg = name === `judgRange`;
             judgRangePart.style.visibility = judgRangeFlg ? `visible` : `hidden`;
-            const helpY = appearanceFlg ? 132 : gaugeFlg ? 180 : judgRangeFlg ? 166 : 90;
+            const speedChangeFlg = name === `speed` && speedChangeParts.length === 2;
+            speedChangeParts.forEach(el => el.style.visibility = speedChangeFlg ? `visible` : `hidden`);
+            const helpY = appearanceFlg ? 132 : gaugeFlg ? 180 : judgRangeFlg ? 166 : speedChangeFlg ? 116 : 90;
             helpArea.style.top = wUnit(helpY);
             const key = name;
             // Gauge は表と Excessive の下に、Excessive の説明も含めて表示する

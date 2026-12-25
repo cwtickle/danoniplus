@@ -6419,12 +6419,11 @@ const createSettingsDisplayWindow = (_sprite, { createRingSettings = hasRingNote
 				const prevStates = displayKeys.map(key => g_stateObj[key]);
 
 				const prevDisp = g_settings.displayNum[_name];
-				const prevBarColor = cssBarList[prevDisp];
-				const nextBarColor = cssBarList[_nextDisp];
 
 				g_stateObj[`d_${_name.toLowerCase()}`] = list[_nextDisp];
 				syncDisplaySetting(_name, { disabled: false });
-				interlockingButton(g_headerObj, _name, nextBarColor, prevBarColor, true);
+				// 連動先へ渡すのはCSS名ではなくON/OFF (拡張設定からOFFにした場合も、連動先はONに戻す)
+				interlockingButton(g_headerObj, _name, boolToSwitch(_nextDisp !== 0), boolToSwitch(prevDisp !== 0), true);
 				updateSettingSummary();
 
 				// 値が変更された設定 (連動して変更されたものを含む) のみ、詳細ヘルプの埋め込み表示に通知
