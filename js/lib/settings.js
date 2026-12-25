@@ -3568,7 +3568,7 @@ const g_displayHelpColors = {
  * @returns {boolean} プレビューを描画したかどうか (領域が小さすぎる場合などは false)
  */
 const makeDisplayHelpPreview = (_parent, _key, _top, _height, { x: areaX = 30, w: areaW = g_sWidth - 60, apply = true, chips: chipsUse = true, optionOrder = `help` } = {}) => {
-	// 狭い埋め込み領域でも描画できるよう、Background の3パネルは2列に折り返す
+	// 狭い埋め込み領域でも、Background の3パネルは横に3つ並べる
 	// 高さは、d_background のミニ画面の太陽の半径が負になる (IndexSizeError) 72pxを下回らないようにするための下限も兼ねる
 	const helpOptions = _key === `d_velocity` ? [`ON`, `OFF`, `Extreme`, `Soft`] : g_displayHelpDefs[_key].options;
 	const settingOptions = g_settingDefs[_key]?.list?.() ?? [C_FLG_OFF, C_FLG_ON];
@@ -3576,7 +3576,7 @@ const makeDisplayHelpPreview = (_parent, _key, _top, _height, { x: areaX = 30, w
 		? [...settingOptions.filter(opt => helpOptions.includes(opt)), ...helpOptions.filter(opt => !settingOptions.includes(opt))]
 		: helpOptions;
 	const optionNum = options.length;
-	const panelCols = optionNum === 3 && areaW < 414 ? 2 : optionNum;
+	const panelCols = optionNum;
 	const panelRows = Math.ceil(optionNum / panelCols);
 	const panelGap = 12;
 	const panelLayout = {
@@ -3586,7 +3586,7 @@ const makeDisplayHelpPreview = (_parent, _key, _top, _height, { x: areaX = 30, w
 	};
 	const minW = 240;
 	// 速度グラフの凡例は4件あり、最後の Soft ボタンの下端 (130px) まで必要
-	const minH = _key === `d_velocity` ? 130 : (_key === `d_background` && panelRows > 1 ? 170 : 96);
+	const minH = _key === `d_velocity` ? 130 : 96;
 	if (areaW < minW || _height < minH) {
 		console.warn(`makeDisplayHelpPreview: 領域(${areaW}x${_height}px)が小さすぎます (${_key}: ${minW}x${minH}px 以上が必要です)`);
 		return false;
@@ -3857,7 +3857,7 @@ const drawDisplayHelpPanels = (ctx, _key, _w, _h, { fg, grid, bright, title = tr
 				setCtxProp(ctx, `fillStyle`, g_displayHelpColors.background.lyricsBg);
 				ctx.fillRect(sx + 6, sy + sh - lyricsH - 3, sw - 12, lyricsH);
 				text(`♪ ${g_lblNameObj.hlpSample}`, sx + sw / 2, sy + sh - lyricsH / 2 - 3,
-					{ siz: Math.min(12, sh * 0.45), color: g_displayHelpColors.background.lyricsFg });
+					{ siz: Math.min(12, sh * 0.45) * scale, color: g_displayHelpColors.background.lyricsFg });
 			}
 			ctx.lineWidth = 1;
 			ctx.strokeStyle = grid;

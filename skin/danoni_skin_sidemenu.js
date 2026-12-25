@@ -161,11 +161,12 @@
         const pickerArea = createEmptySprite(panel, `sidemenuPickerArea`, { x: 0, y: 36, w: panelW, h: 90 });
         const helpArea = createEmptySprite(panel, `sidemenuHelpArea`, { x: 0, y: 90, w: panelW, h: panelH - 90 });
         panel.appendChild(heading);
-        // キー操作の説明 (右側領域の下部に常時表示する分、ヘルプ・プレビューの高さを詰める)
+        // キー操作の説明 (Backボタン等の下に常時表示する)
         const shortcutDesc = createDivCss2Label(`sidemenuShortcutDesc`, g_lblNameObj.sidemenuShortcutDesc,
-            { x: 0, y: panelH - 18, w: panelW, h: 18, siz: 11, align: C_ALIGN_LEFT });
-        Object.assign(shortcutDesc.style, { whiteSpace: `nowrap`, overflow: `hidden`, textOverflow: `ellipsis` });
-        panel.appendChild(shortcutDesc);
+            { x: 30, y: g_sHeight - 48, w: g_sWidth - 60, h: 18, align: C_ALIGN_LEFT,
+                siz: getFontSize2(g_lblNameObj.sidemenuShortcutDesc, g_sWidth - 60, { maxSiz: 11, minSiz: 8 }) });
+        Object.assign(shortcutDesc.style, { whiteSpace: `nowrap`, overflow: `hidden` });
+        divRoot.appendChild(shortcutDesc);
 
         // 譜面明細: 入口 (i ボタン) を右上へ、明細は一覧・右側より前面へ
         const btnGraph = document.getElementById(`btnGraph`);
@@ -252,7 +253,7 @@
                 Object.assign(desc.style, { whiteSpace: `nowrap`, overflow: `hidden`, textOverflow: `ellipsis` });
                 helpArea.appendChild(desc);
                 const preview = createDisplayPreview(helpArea,
-                    { x: 0, y: 24, w: panelW, h: panelH - helpY - 44 });
+                    { x: 0, y: 24, w: panelW, h: panelH - helpY - 24 });
                 // ドラッグで調整した位置を初期状態に戻す (標準画面のResetボタンと同じ処理)
                 const resetBtn = createCss2Button(`sidemenuPreviewReset`, `Reset`, () => {
                     if (resetDisplayPreviewPositions()) {
@@ -270,7 +271,7 @@
             // Gauge は表と Excessive の下に、Excessive の説明も含めて表示する
             const msg = gaugeFlg ? `${g_msgObj.gauge}\n\n[Excessive] ${g_msgObj.excessive}` : g_msgObj[key];
             // 説明文は概要だけをスクロール表示し、プレビュー・Canvas側を大きく見せる
-            openHelpPane(helpArea, msg, key, { x: 0, y: 0, w: panelW, h: panelH - helpY - 20, chips: false, previewRate: 0.68 });
+            openHelpPane(helpArea, msg, key, { x: 0, y: 0, w: panelW, h: panelH - helpY, chips: false, previewRate: 0.68 });
         };
 
         let list = null;
