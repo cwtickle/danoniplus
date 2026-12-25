@@ -129,7 +129,7 @@ const titleInit = (_initFlg = false) => {
 					g_keyObj.prevKey = `Dummy${g_settings.musicIdxNum}`;
 					g_langStorage.bgmVolume = g_stateObj.bgmVolume;
 					localStorage.setItem(`danoni-locale`, JSON.stringify(g_langStorage));
-				}, { ...g_lblPosObj.btnStart_music, resetFunc: () => optionInit() }, g_cssObj.button_Tweet),
+				}, { ...g_lblPosObj.btnStart_music, resetFunc: () => openSettingPage(`option`) }, g_cssObj.button_Tweet),
 			createCss2Button(`btnMusicSelectPrev`, `↑`, () => changeMSelect(-1),
 				g_lblPosObj.btnMusicSelectPrev, g_cssObj.button_Setting),
 			createCss2Button(`btnMusicSelectNext`, `↓`, () => changeMSelect(1),
@@ -296,7 +296,7 @@ const titleInit = (_initFlg = false) => {
 				g_timerHandler.clearTimeout(g_timeoutEvtTitleId);
 				g_keyObj.prevKey = `Dummy${g_settings.musicIdxNum}`;
 			}, {
-				x: g_btnX(), w: g_btnWidth(), siz: g_limitObj.titleSiz, resetFunc: () => optionInit(),
+				x: g_btnX(), w: g_btnWidth(), siz: g_limitObj.titleSiz, resetFunc: () => openSettingPage(`option`),
 			}, g_cssObj.button_Start),
 
 			// 製作者表示

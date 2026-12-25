@@ -14,6 +14,43 @@
 /* Scene : SETTINGS [lime] */
 /*-----------------------------------------------------------*/
 
+/**
+ * 設定画面の切替ナビ (設定画面ごとのボタンを並べ、押した画面へ移動する)
+ * - 並びは設定画面間の移動 (> ボタン) の順番。現在の画面は選択中の色で表示する
+ * - 移動は openSettingPage のため、標準の設定画面・カスタム画面のどちらにも移動できる
+ * @param {HTMLDivElement} _parent 配置先
+ * @param {object} [object]
+ * @param {string} [object.id=`settingPageNav`] 部品のID。ボタンは ${id}Btn${画面名}
+ * @param {number} [object.x=0] 
+ * @param {number} [object.y=0] 
+ * @param {number} [object.w=300] 全体の幅 (ボタン数で等分)
+ * @param {number} [object.h=g_limitObj.btnHeight] 
+ * @param {number} [object.siz=g_limitObj.btnSiz] 
+ * @param {boolean} [object.vertical=false] 縦に並べるか (true の場合、h は1ボタンの高さ、全体の高さは h × ボタン数)
+ * @param {object} [object.labels] 画面名ごとの表示名 ({option: `Settings`, ...})。省略した画面は標準の名称
+ * @returns {HTMLDivElement}
+ */
+const createSettingPageNav = (_parent, {
+	id = `settingPageNav`, x = 0, y = 0, w = 300, h = g_limitObj.btnHeight,
+	siz = g_limitObj.btnSiz, vertical = false, labels = {},
+} = {}) => {
+	const defaultLabels = { option: g_lblNameObj.settings, settingsDisplay: g_lblNameObj.display, exSetting: `EX-${g_lblNameObj.settings}` };
+	const pages = g_settings.settingWindows
+		.map(initFunc => [...g_settingPages].find(([_, func]) => func === initFunc)?.[0])
+		.filter(name => name !== undefined);
+	const currentName = g_settingReturnPage || [...g_settingPages].find(([_, func]) => func === g_settings.settingWindows[g_settings.settingWindowNum])?.[0];
+	const btnW = vertical ? w : (w - 2 * (pages.length - 1)) / pages.length;
+
+	const nav = createEmptySprite(_parent, id, { x, y, w, h: vertical ? h * pages.length : h });
+	pages.forEach((name, i) => {
+		nav.appendChild(createCss2Button(`${id}Btn${name}`, labels[name] ?? defaultLabels[name] ?? name, () => true, {
+			x: vertical ? 0 : i * (btnW + 2), y: vertical ? i * h : 0, w: btnW, h, siz,
+			groupName: g_currentPage, resetFunc: () => openSettingPage(name),
+		}, name === currentName ? g_cssObj.button_Setting : g_cssObj.button_Default));
+	});
+	return nav;
+};
+
 const commonSettingBtn = () => {
 
 	const switchSave = evt => {
