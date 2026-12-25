@@ -157,7 +157,7 @@
             gaugeParts.forEach(el => el.style.visibility = gaugeFlg ? `visible` : `hidden`);
             if (!gaugeFlg) {
                 const key = name;
-                openHelpPane(helpArea, g_msgObj[key], key, { x: 0, y: 0, w: panelW, h: g_sHeight - 140 - 90 });
+                openHelpPane(helpArea, g_msgObj[key], key, { x: 0, y: 0, w: panelW, h: g_sHeight - 140 - 90, chips: false });
             }
         };
 
