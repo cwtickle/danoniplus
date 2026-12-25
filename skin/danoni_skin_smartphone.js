@@ -75,6 +75,7 @@
         const host = createEmptySprite(divRoot, `smartHost`, { x: 0, y: 0, w: g_sWidth, h: g_sHeight });
         Object.assign(host.style, { opacity: 0, pointerEvents: C_DIS_NONE });
         buildStandardParts(host);
+        [`option`, `settingsDisplay`, `exSetting`].forEach(page => applyRingOnlyDisabled(page));
 
         const panelX = SIDE_W + 50;
         const panelW = g_sWidth - panelX - 15;
@@ -175,6 +176,7 @@
         selectGroup(currentGroup);
 
         // ユーザカスタムイベント(初期)
+        safeExecuteCustomHooks(`g_skinJsObj.option`, g_skinJsObj.option);
         safeExecuteCustomHooks(`g_customJsObj.option`, g_customJsObj.option);
 
         // ボタン描画 (設定画面間の移動ボタンは、グループの切り替えがあるため使わない)

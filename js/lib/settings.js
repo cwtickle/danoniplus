@@ -1680,7 +1680,7 @@ const setDifficulty = (_chartChangeFlg) => {
 	// ユーザカスタムイベント(初期)
 	safeExecuteCustomHooks(`g_customJsObj.difficulty`, g_customJsObj.difficulty, _chartChangeFlg, g_canLoadDifInfoFlg);
 	resolveKeyFamily();
-	applyRingOnlyDisabled(`option`);
+	[`option`, `settingsDisplay`, `exSetting`].forEach(page => applyRingOnlyDisabled(page));
 
 	// 譜面切り替えで直接書き換えた設定 (autoPlay / gauge / excessive 等) も部品へ反映する
 	g_settings.difficultyNotifyKeys.forEach(key => notifySettingChange(key));
