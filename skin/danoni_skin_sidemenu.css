@@ -18,3 +18,28 @@
 #sidemenuList [aria-current="true"] { background: rgba(255,255,255,0.18); }
 
 #sidemenuPanel #appearanceSlider { width: 100%; }
+
+/* スライダー: 移動できる範囲 (線) とつまみを見えるようにする */
+#sidemenuPanel input[type="range"]::-webkit-slider-runnable-track {
+	height: 6px;
+	background: #666666;
+	border-radius: 3px;
+}
+#sidemenuPanel input[type="range"]::-webkit-slider-thumb {
+	margin-top: -7px;
+	background: #cccccc;
+	opacity: 1;
+	border: 2px solid #888888;
+	box-sizing: border-box;
+}
+#sidemenuPanel input[type="range"]::-moz-range-track {
+	height: 6px;
+	background: #666666;
+	border-radius: 3px;
+}
+#sidemenuPanel input[type="range"]::-moz-range-thumb {
+	background: #cccccc;
+	opacity: 1;
+	border: 2px solid #888888;
+	box-sizing: border-box;
+}
