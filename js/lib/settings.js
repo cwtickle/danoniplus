@@ -2500,7 +2500,7 @@ const createSettingPicker = (_parent, _settingName, {
 				const itemH = 32;
 				const rows = Math.ceil(list.length / cols);
 				const popup = createEmptySprite(picker, `${id}Popup`, {
-					x: 0, y: h + 4, w: width, h: Math.min(rows, 10) * itemH, overflowY: rows > 10 ? C_DIS_AUTO : `hidden`, overflowX: `hidden`, pointerEvents: C_DIS_AUTO,
+					x: 0, y: h + 4, w: width, h: Math.min(rows, 10) * itemH + 8, overflowY: rows > 10 ? C_DIS_AUTO : `hidden`, overflowX: `hidden`, pointerEvents: C_DIS_AUTO,
 				});
 				Object.assign(popup.style, {
 					zIndex: `20`, background: `rgba(30,30,30,0.97)`, border: `1px solid rgba(255,255,255,0.25)`,
@@ -2509,9 +2509,10 @@ const createSettingPicker = (_parent, _settingName, {
 				});
 				list.forEach((val, idx) => {
 					const itemText = `${getStgDetailName(val)}${g_settingDefs[_settingName].unitName ?? ``}`;
+					const itemW = (width - 8) / cols;
 					const item = createCss2Button(`${id}Item${idx}`, itemText,
 						() => { setSettingValue(_settingName, val); closePopup(); update(); },
-						{ x: (idx % cols) * (width / cols), y: Math.floor(idx / cols) * itemH, w: width / cols, h: itemH, siz: getFontSize2(itemText, width / cols - 10, { maxSiz: siz }),
+						{ x: 4 + (idx % cols) * itemW, y: 4 + Math.floor(idx / cols) * itemH, w: itemW, h: itemH, siz: getFontSize2(itemText, itemW - 10, { maxSiz: siz }),
 							groupName: g_currentPage }, g_cssObj.button_Default);
 					if (`${val}` === `${g_stateObj[_settingName]}`) {
 						item.style.background = `rgba(255,255,255,0.18)`;
@@ -2576,6 +2577,8 @@ const createSettingPicker = (_parent, _settingName, {
 			if (mode !== `stepper` && mode !== `popup` && mode !== `slider`) {
 				const selected = `${getList()[idx]}` === `${g_stateObj[_settingName]}`;
 				btn.style.outline = selected ? `2px solid currentColor` : ``;
+				// 隣のボタンに選択枠が隠れないよう、枠はボタン内側に描く
+				btn.style.outlineOffset = selected ? `-2px` : ``;
 				btn.style.opacity = disabled ? 0.4 : selected ? 1 : 0.75;
 			}
 		});
@@ -2630,8 +2633,10 @@ const createSettingList = (_parent, _items, {
 	}
 	const items = [...new Map(_items.map(item => typeof item === `string` ? { name: item, label: g_lblNameObj[toCapitalize(item)] ?? item } : item).map(item => [item.name, item])).values()];
 	const names = items.map(item => item.name);
-	const outer = createEmptySprite(_parent, id, { x, y, w, h, overflow: C_DIS_AUTO });
+	// 縦スクロールバーの分だけ行がはみ出して横スクロールバーが出ないよう、横方向は隠して行幅を実表示幅に合わせる
+	const outer = createEmptySprite(_parent, id, { x, y, w, h, overflowX: `hidden`, overflowY: C_DIS_AUTO, pointerEvents: C_DIS_AUTO });
 	const inner = createEmptySprite(outer, `${id}Inner`, { x: 0, y: 0, w: w, h: 0 });
+	inner.style.width = `100%`;
 	let current = selected !== undefined && names.includes(selected) ? selected : ``;
 
 	const rowId = name => `${id}Row${name}`;
@@ -2642,6 +2647,7 @@ const createSettingList = (_parent, _items, {
 			x: 0, y: 0, w, h: rowH, siz, align: C_ALIGN_LEFT, groupName: g_currentPage, display: C_DIS_NONE,
 			ariaLabel: label,
 		}, g_cssObj.button_Default);
+		row.style.width = `100%`;
 		inner.appendChild(row);
 		rows.set(name, { row, label });
 	});

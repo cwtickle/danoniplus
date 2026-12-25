@@ -220,8 +220,8 @@
         // ボタン描画 (設定画面間の移動ボタンは、グループの切り替えがあるため使わない)
         commonSettingBtn();
         document.getElementById(`btnNextSetting`).style.display = C_DIS_NONE;
-        // Data Save は、グループの切り替え (左上) と重ならないよう右上へ移す
-        Object.assign(document.getElementById(`btnSave`).style, { left: wUnit(g_sWidth - 145), top: wUnit(8) });
+        // Data Save は、グループの切り替え (左上) と重ならないよう右上へ移す (BPM表示の下に置く)
+        Object.assign(document.getElementById(`btnSave`).style, { left: wUnit(g_sWidth - 145), top: wUnit(24) });
 
         setShortcutEvent(g_currentPage, () => true, { dfEvtFlg: true });
         document.oncontextmenu = () => true;
