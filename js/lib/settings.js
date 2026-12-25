@@ -2411,7 +2411,7 @@ const notifySettingChange = _key => {
 /**
  * 設定値の変更部品。設定画面のボタンとは別の場所に、同じ設定を操作する部品を置く
  * - 表示パターンは設定定義の pattern が既定で、呼び出し側の pattern で上書きできる
- *   slider: スライダーで選ぶ / toggle: 2択ボタン / stepper: 「 < 」 現在値 「 > 」 / popup: ボタンを押すと全選択肢が出て選ぶ
+ *   slider: スライダーと左右ボタンで選ぶ (左右ボタンは1目盛りずつ微調整) / toggle: 2択ボタン / stepper: 「 < 」 現在値 「 > 」 / popup: ボタンを押すと全選択肢が出て選ぶ
  * - 既定パターンが未定義の場合は、選択肢が2つなら toggle、12以下なら popup、それ以外は slider
  * - 横幅は g_btnWidth(3 / 4) を上限とする
  * - 他の操作による変更や、設定の有効/無効の切り替えも反映する (画面を切り替えると通知先は破棄される)
@@ -2454,12 +2454,32 @@ const createSettingPicker = (_parent, _settingName, {
 		renderedList = [...list];
 		const disabled = isSettingDisabled(_settingName);
 		if (mode === `slider` && list.length > 1) {
+			// スライダーだけでは細かい値を選びにくいため、左右ボタンで1目盛りずつ微調整できるようにする
+			const btnW = Math.min(h, width / 4);
+			const step = dir => () => {
+				const currentList = getList();
+				let idx = currentList.findIndex(val => `${val}` === `${g_stateObj[_settingName]}`);
+				if (idx < 0 && currentList.every(val => Number.isFinite(Number(val))) && Number.isFinite(Number(g_stateObj[_settingName]))) {
+					idx = currentList.reduce((best, val, i) =>
+						Math.abs(Number(val) - Number(g_stateObj[_settingName])) < Math.abs(Number(currentList[best]) - Number(g_stateObj[_settingName])) ? i : best, 0);
+				}
+				const nextIdx = Math.min(Math.max(idx + dir, 0), currentList.length - 1);
+				if (idx >= 0 && nextIdx !== idx) {
+					setSettingValue(_settingName, currentList[nextIdx]);
+				}
+				update();
+			};
+			const btnPrev = createCss2Button(`${id}Prev`, `<`, step(-1),
+				{ x: 0, y: 0, w: btnW, h, siz, groupName: g_currentPage }, g_cssObj.button_Default);
+			const btnNext = createCss2Button(`${id}Next`, `>`, step(1),
+				{ x: width - btnW, y: 0, w: btnW, h, siz, groupName: g_currentPage }, g_cssObj.button_Default);
+			controls.push(btnPrev, btnNext);
 			valEl = createDivCss2Label(`${id}Val`, getSettingText(_settingName),
-				{ x: 0, y: 0, w: width, h: h / 2, siz, align: C_ALIGN_CENTER });
+				{ x: btnW, y: 0, w: width - btnW * 2, h: h / 2, siz, align: C_ALIGN_CENTER });
 			const bar = createDivCss2Label(`${id}Bar`,
 				`<input id="${id}Slider" type="range" min="0" max="${list.length - 1}" step="1" style="width:100%">`,
-				{ x: 0, y: h / 2, w: width, h: h / 2, pointerEvents: C_DIS_AUTO });
-			multiAppend(picker, valEl, bar);
+				{ x: btnW, y: h / 2, w: width - btnW * 2, h: h / 2, pointerEvents: C_DIS_AUTO });
+			multiAppend(picker, btnPrev, btnNext, valEl, bar);
 			slider = bar.querySelector(`input`);
 			slider.disabled = disabled;
 			g_handler.addListener(slider, `input`, () => {
@@ -2553,7 +2573,7 @@ const createSettingPicker = (_parent, _settingName, {
 		}
 		controls.forEach((btn, idx) => {
 			setButtonDisabled(btn, disabled, { reason: `picker` });
-			if (mode !== `stepper` && mode !== `popup`) {
+			if (mode !== `stepper` && mode !== `popup` && mode !== `slider`) {
 				const selected = `${getList()[idx]}` === `${g_stateObj[_settingName]}`;
 				btn.style.outline = selected ? `2px solid currentColor` : ``;
 				btn.style.opacity = disabled ? 0.4 : selected ? 1 : 0.75;
