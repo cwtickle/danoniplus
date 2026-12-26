@@ -13,8 +13,8 @@
 #sidemenuHost, #sidemenuHost * { pointer-events: none !important; }
 #sidemenuDif { white-space: normal; overflow: hidden; }
 #scoreDetail { margin-left: auto; }
-#sidemenuSide { transition: opacity .2s; }
-#sidemenuSide.sidemenuLocked * { pointer-events: none !important; }
+#sidemenuSide, #sidemenuPanel { transition: opacity .2s; }
+#sidemenuSide.sidemenuLocked *, #sidemenuPanel.sidemenuLocked * { pointer-events: none !important; }
 
 #sidemenuPanel #appearanceSlider { width: 100%; }
 

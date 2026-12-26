@@ -179,17 +179,24 @@
         updateDif();
         // 譜面名の更新を、標準のボタンの表示から追従する
         new MutationObserver(updateDif).observe(lnkDifficulty, { childList: true, characterData: true, subtree: true });
-        // 譜面一覧は scoreDetail と同じく画面中央に置き、開いている間はサイドメニュー側を半透明にして操作不可にする
+        // 譜面一覧は scoreDetail と同じく画面中央に置く
+        // 譜面一覧・scoreDetail が開いている間は左右とも半透明にして操作不可にする
+        // (iボタンとData Saveは領域の外に置くため押せる)
         const difX = (g_sWidth - 445) / 2;
         setDifSelectorArea(divRoot, {
             cover: { ...g_windowObj.difCover, x: difX },
             list: { ...g_windowObj.difList, x: difX + 165 },
         });
-        new MutationObserver(() => {
-            const v = document.getElementById(`difList`) !== null;
-            side.style.opacity = v ? 0.4 : 1;
-            side.classList.toggle(`sidemenuLocked`, v);
-        }).observe(divRoot, { childList: true });
+        const updateSidemenuLock = () => {
+            const sd = document.getElementById(`scoreDetail`);
+            const v = document.getElementById(`difList`) !== null
+                || (sd !== null && sd.style.visibility !== `hidden`);
+            [side, panel].forEach(el => {
+                el.style.opacity = v ? 0.4 : 1;
+                el.classList.toggle(`sidemenuLocked`, v);
+            });
+        };
+        new MutationObserver(updateSidemenuLock).observe(divRoot, { childList: true });
 
         // 右側の領域
         const heading = createDivCss2Label(`sidemenuHeading`, ``, { x: 0, y: 0, w: panelW - 40, h: 30, siz: 18, align: C_ALIGN_LEFT });
@@ -208,11 +215,13 @@
         if (btnGraph !== null) {
             [`btnGraph`, `btnGraphB`].forEach(id => {
                 const btn = document.getElementById(id);
-                Object.assign(btn.style, { left: wUnit(panelW - 30), top: wUnit(0) });
-                panel.appendChild(btn);
+                Object.assign(btn.style, { left: wUnit(panelX + panelW - 30), top: wUnit(40) });
+                divRoot.appendChild(btn);
             });
-            const sd=document.getElementById(`scoreDetail`);
-            new MutationObserver(() => { const v=sd.style.visibility!==`hidden`; side.style.opacity=v?0.4:1; side.classList.toggle(`sidemenuLocked`, v); }).observe(sd,{attributes:true,attributeFilter:[`style`]}); sd.style.left=wUnit((g_sWidth-460)/2); divRoot.appendChild(sd);
+            const sd = document.getElementById(`scoreDetail`);
+            new MutationObserver(updateSidemenuLock).observe(sd, { attributes: true, attributeFilter: [`style`] });
+            sd.style.left = wUnit((g_sWidth - 460) / 2);
+            divRoot.appendChild(sd);
         }
 
         // ゲージ詳細・Excessive (Gauge を選んだときだけ表示。表の幅は設定ボタンに合わせる)
