@@ -184,8 +184,8 @@
         // (iボタンとData Saveは領域の外に置くため押せる)
         const difX = (g_sWidth - 445) / 2;
         setDifSelectorArea(divRoot, {
-            cover: { ...g_windowObj.difCover, x: difX },
-            list: { ...g_windowObj.difList, x: difX + 165 },
+            cover: { ...g_windowObj.difCover, x: difX, y: g_windowObj.difCover.y + 30 },
+            list: { ...g_windowObj.difList, x: difX + 165, y: g_windowObj.difList.y + 30 },
         });
         const updateSidemenuLock = () => {
             const sd = document.getElementById(`scoreDetail`);
