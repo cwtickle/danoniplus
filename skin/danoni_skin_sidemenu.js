@@ -148,14 +148,13 @@
             });
             side.appendChild(btnKeymodeHelp);
         }
-        // 譜面選択のショートカット表示 (D / L) は非表示の標準部品側に作られるため、譜面選択ボタン上へ移す
-        [[`scDifficulty`, 28], [`scDifficultyList`, SIDE_W - 96]].forEach(([id, x]) => {
-            const scText = document.getElementById(id);
-            if (scText !== null) {
-                Object.assign(scText.style, { left: wUnit(x), top: wUnit(44) });
-                side.appendChild(scText);
-            }
-        });
+        // 譜面選択のショートカット表示は非表示の標準部品側に作られるため、譜面選択ボタンの両端へ移す
+        // 譜面一覧 (L) を使う場合は L) だけ、使わない場合は D) だけを表示する
+        const scDif = document.getElementById(g_headerObj.difSelectorUse ? `scDifficultyList` : `scDifficulty`);
+        if (scDif !== null) {
+            Object.assign(scDif.style, { left: wUnit(0), top: wUnit(44), width: wUnit(26) });
+            side.appendChild(scDif);
+        }
         // 譜面名は括弧の前で折り返し、幅に合わせて文字を縮小する
         const updateDif = () => {
             const dif = document.getElementById(`sidemenuDif`);
@@ -180,14 +179,17 @@
         updateDif();
         // 譜面名の更新を、標準のボタンの表示から追従する
         new MutationObserver(updateDif).observe(lnkDifficulty, { childList: true, characterData: true, subtree: true });
-        // 譜面一覧は右側の領域の上部、フィルタは下部に置く
-        // (下部の左に RANDOM / ALL、右にキー別フィルタ。フィルタの高さは、キー種が多くてもスクロールできる分を確保する)
-        const difCoverH = 160;
-        setDifSelectorArea(panel, {
-            cover: { ...g_windowObj.difCover, x: 0, y: panelH - difCoverH, w: panelW, h: difCoverH },
-            list: { ...g_windowObj.difList, x: 0, y: 40, w: panelW - 30, h: panelH - 40 - difCoverH },
-            filter: { ...g_windowObj.difFilter, x: panelW - 135, y: 0, w: 135, h: difCoverH },
+        // 譜面一覧は scoreDetail と同じく画面中央に置き、開いている間はサイドメニュー側を半透明にして操作不可にする
+        const difX = (g_sWidth - 445) / 2;
+        setDifSelectorArea(divRoot, {
+            cover: { ...g_windowObj.difCover, x: difX },
+            list: { ...g_windowObj.difList, x: difX + 165 },
         });
+        new MutationObserver(() => {
+            const v = document.getElementById(`difList`) !== null;
+            side.style.opacity = v ? 0.4 : 1;
+            side.classList.toggle(`sidemenuLocked`, v);
+        }).observe(divRoot, { childList: true });
 
         // 右側の領域
         const heading = createDivCss2Label(`sidemenuHeading`, ``, { x: 0, y: 0, w: panelW - 40, h: 30, siz: 18, align: C_ALIGN_LEFT });
