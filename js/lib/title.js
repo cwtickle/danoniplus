@@ -1181,8 +1181,8 @@ const dataMgtInit = () => {
 					if (g_resetFunc.has(key)) {
 						backupData.set(key, JSON.parse(JSON.stringify(g_localStorageMgt)));
 						g_resetFunc.get(key)();
-						// Others のリセットではスキン選択も消すため、保存済みの値を引き継がない
-						saveLocalStorage(g_localStorageMgt, { preserveSkinType: key !== `others` });
+						// Environment のリセットではスキン選択も消すため、保存済みの値を引き継がない
+						saveLocalStorage(g_localStorageMgt, { preserveSkinType: key !== `environment` });
 
 					} else if (keyList.includes(key)) {
 						const storage = parseStorageData(`danonicw-${key}k`);
@@ -1218,8 +1218,8 @@ const dataMgtInit = () => {
 				backup.forEach(([key, data]) => {
 					if (g_resetFunc.has(key) || keyList.includes(key.slice(`XX`.length))) {
 						Object.assign(g_localStorageMgt, data);
-						// Others の復元ではバックアップのスキン選択に戻す
-						saveLocalStorage(g_localStorageMgt, { preserveSkinType: key !== `others` });
+						// Environment の復元ではバックアップのスキン選択に戻す
+						saveLocalStorage(g_localStorageMgt, { preserveSkinType: key !== `environment` });
 					} else if (keyList.includes(key)) {
 						localStorage.setItem(`danonicw-${key}k`, JSON.stringify(data));
 					}
