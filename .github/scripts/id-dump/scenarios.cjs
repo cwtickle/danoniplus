@@ -313,7 +313,6 @@ const scenarios = [
 			'|setShadowColor=Default|frzShadowColor=Default|',
 			'|excessiveJdgUse=true|',
 			'|stepY=100|',
-			'|skinType=default$light|',
 		].join('\n'),
 		run: api => fullTour(api, { keepFullscreen: true, difSelector: true, firstDif: true, appearance: true, frzReturn: true, stepAreaHalfway: true, speedChange: true, mash: 5000 }),
 	},
@@ -498,6 +497,21 @@ const scenarios = [
 			await api.click('btnKeyConfig', 800);
 			await api.require('keyConfig', 4000);
 			await api.sleep(500);
+		},
+	},
+	// 12) スキン切替: skinType の $ 区切り候補が複数あるときだけ、タイトルに切替ボタン (btnSkinType) が出る
+	//     $ 区切りは新しい対象でしか解釈されないため、rich には入れず単独シナリオにする
+	//     (古い対象では default$light が1つのスキンとして扱われ、ボタンが出ないことで分かる)
+	{
+		name: 'skin',
+		screens: ['title'],
+		dos: '|skinType=default$light|',
+		run: async api => {
+			await api.require('title');
+			await api.suppressGuides();
+			if (!(await api.has('btnSkinType'))) {
+				api.fails.push('スキン切替ボタン(btnSkinType)が表示されませんでした');
+			}
 		},
 	},
 	// 11) iOS/iPadOS: ロード画面のPlayボタン (btnPlay) は g_isIos のときだけ出る

@@ -33,6 +33,7 @@ node .github/scripts/id-dump/compare-wiki.cjs --wiki <wiki>/IdReferenceIndex.md 
 |keyself|7iでキー割り当てを変更して保存し、7keyのkeyPattern:3でbtnPtnSelfを出す|
 |debug|?debug=true (g_isDebug) でキーコンフィグのarrowChara*N*等を出す|
 |ios|iPhoneのUAでロード画面のPlayボタン (btnPlay) を出す|
+|skin|skinTypeの$区切り候補でタイトルのスキン切替ボタン (btnSkinType) を出す|
 
 ## 出力の読み方
 - 冒頭の画面別サマリ表: 画面×Wikiの横並び。`+親ID > ID` はWiki追記候補、`-ID` はどのパターンでも検出できなかったもの、`?ID` は条件付き生成の可能性があるもの。差分なしの画面は省略

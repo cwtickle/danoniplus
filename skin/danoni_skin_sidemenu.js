@@ -66,12 +66,15 @@
     };
 
     /** 標準の設定画面の部品を、非表示の領域に作る (設定の値の保持・更新は、標準の部品が行う) */
-    const buildStandardParts = host => {
+    const buildStandardParts = (host, visibleGroups) => {
         // Display は、譜面を切り替えても作り直さないため、リング設定も先に作成しておく
         // (リングノートが無い譜面では無効化され、一覧からも詰めて表示される)
+        // displayWindowUse / exSettingWindowUse が false の画面は、タブごと出さないため部品も作らない
         [[createOptionWindow, `option`],
             [host => createSettingsDisplayWindow(host, { createRingSettings: true }), `settingsDisplay`],
-            [createExSettingWindow, `exSetting`]].forEach(([func, page], i) => {
+            [createExSettingWindow, `exSetting`]]
+            .filter(([, page]) => visibleGroups.some(group => group.page === page))
+            .forEach(([func, page], i) => {
             // 設定の定義には作成時の画面名が記録されるため、標準の画面名にしてから作る
             g_currentPage = page;
             func(host);
@@ -95,12 +98,20 @@
 
         // ショートカット (標準の option からカーソルキー系を除いたものを引き継ぎ、一覧のキー操作を加える)
         // 標準の部品がショートカットの表示を作るため、部品を作る前に用意する
-        g_shortcutObj[PAGE] = { ...Object.fromEntries(Object.entries(g_shortcutObj.option).filter(([key]) => !key.includes(`Arrow`))), Tab: { id: `sidemenuTabdisplay` }, ShiftLeft_Tab: { id: `sidemenuTabsettings` }, ShiftRight_Tab: { id: `sidemenuTabsettings` } };
+        // displayWindowUse / exSettingWindowUse が false の場合は、その画面のタブを出さない
+        // (本体は settingWindows から外すだけのため、ヘッダーの値をここで見る)
+        const visibleGroups = groups.filter(group =>
+            group.page === `option`
+            || setBoolVal(g_rootObj[group.page === `settingsDisplay` ? `displayWindowUse` : `exSettingWindowUse`], true));
+        if (!visibleGroups.includes(currentGroup)) {
+            currentGroup = visibleGroups[0];
+        }
+        g_shortcutObj[PAGE] = { ...Object.fromEntries(Object.entries(g_shortcutObj.option).filter(([key]) => !key.includes(`Arrow`))), Tab: { id: `sidemenuTab${visibleGroups[1]?.name ?? `settings`}` }, ShiftLeft_Tab: { id: `sidemenuTabsettings` }, ShiftRight_Tab: { id: `sidemenuTabsettings` } };
 
         // 標準の部品 (透明にして操作不可にする)。display:none にはしない (ショートカットキーからの操作を妨げないため)
         const host = createEmptySprite(divRoot, `sidemenuHost`, { x: 0, y: 0, w: g_sWidth, h: g_sHeight });
         Object.assign(host.style, { opacity: 0, pointerEvents: C_DIS_NONE });
-        buildStandardParts(host);
+        buildStandardParts(host, visibleGroups);
 
         const panelX = SIDE_W + 50;
         const panelW = g_sWidth - panelX - 15;
@@ -109,8 +120,8 @@
         const panel = createEmptySprite(divRoot, `sidemenuPanel`, { x: panelX, y: 40, w: panelW, h: panelH });
 
         // 画面上部の左側: グループの切り替え
-        const tabW = (SIDE_W - 4) / groups.length;
-        groups.forEach((group, i) => side.appendChild(
+        const tabW = (SIDE_W - 4) / visibleGroups.length;
+        visibleGroups.forEach((group, i) => side.appendChild(
             createCss2Button(`sidemenuTab${group.name}`, group.label(), () => selectGroup(group), {
                 x: i * (tabW + 2), y: 10, w: tabW, h: 26, siz: 11, groupName: PAGE,
             }, g_cssObj.button_Default)
@@ -200,8 +211,10 @@
 
         // 判定範囲詳細 (JudgRange を選んだときだけ表示)
         const judgRangePart = document.getElementById(`lblJudgRangeView`);
-        panel.appendChild(judgRangePart);
-        Object.assign(judgRangePart.style, { left: wUnit(0), top: wUnit(90), width: wUnit(panelW) });
+        if (judgRangePart !== null) {
+            panel.appendChild(judgRangePart);
+            Object.assign(judgRangePart.style, { left: wUnit(0), top: wUnit(90), width: wUnit(panelW) });
+        }
 
         // 曲中変更 (Speed を選んだときだけ表示。タッチでも切り替えられるようにする)
         const speedChangeParts = [`lblSpeedChange`, `btnSpeedChange`].map(id => document.getElementById(id)).filter(el => el !== null);
@@ -215,6 +228,26 @@
         let previewCleanup = null;
         // Displayプレビューを詳細ヘルプの代わりに表示する設定 (Opacity, HitPosition, StepZone〜Score)
         const previewItems = [`opacity`, `hitPosition`, `d_stepzone`, `d_judgment`, `d_lifegauge`, `d_score`];
+        // 右側の詳細表示を空にする (使える設定が無いグループへ切り替えたとき用)
+        const clearDetail = () => {
+            currentItem = ``;
+            picker?.remove();
+            picker = null;
+            previewCleanup?.();
+            previewCleanup = null;
+            closeHelpPane();
+            heading.textContent = ``;
+            gaugeParts.forEach(el => el.style.visibility = `hidden`);
+            if (judgRangePart !== null) judgRangePart.style.visibility = `hidden`;
+            speedChangeParts.forEach(el => el.style.visibility = `hidden`);
+            [`lblAppearancePos`, `lblAppearanceBar`, `lnkLockBtn`].forEach(id => {
+                const el = document.getElementById(id);
+                if (el !== null) {
+                    host.appendChild(el);
+                    el.style.visibility = `hidden`;
+                }
+            });
+        };
         const showItem = name => {
             currentItem = name;
             picker?.remove();
@@ -251,7 +284,7 @@
             });
             gaugeParts.forEach(el => el.style.visibility = gaugeFlg ? `visible` : `hidden`);
             const judgRangeFlg = name === `judgRange`;
-            judgRangePart.style.visibility = judgRangeFlg ? `visible` : `hidden`;
+            if (judgRangePart !== null) judgRangePart.style.visibility = judgRangeFlg ? `visible` : `hidden`;
             const speedChangeFlg = name === `speed` && speedChangeParts.length === 2;
             speedChangeParts.forEach(el => el.style.visibility = speedChangeFlg ? `visible` : `hidden`);
             const helpY = appearanceFlg ? 132 : gaugeFlg ? 180 : judgRangeFlg ? 166 : speedChangeFlg ? 116 : 90;
@@ -278,6 +311,7 @@
                 previewCleanup = () => {
                     preview.remove();
                     desc.remove();
+                    g_handler.removeByContainer(resetBtn);
                     resetBtn.remove();
                 };
                 return;
@@ -292,14 +326,14 @@
         const selectGroup = group => {
             currentGroup = group;
             // Tab / Shift+Tab で、グループを前後に切り替える
-            const groupIdx = groups.indexOf(group);
-            const nextGroup = groups[(groupIdx + 1) % groups.length];
-            const prevGroup = groups[(groupIdx + groups.length - 1) % groups.length];
+            const groupIdx = visibleGroups.indexOf(group);
+            const nextGroup = visibleGroups[(groupIdx + 1) % visibleGroups.length];
+            const prevGroup = visibleGroups[(groupIdx + visibleGroups.length - 1) % visibleGroups.length];
             g_shortcutObj[PAGE].Tab = { id: `sidemenuTab${nextGroup.name}` };
             g_shortcutObj[PAGE].ShiftLeft_Tab = { id: `sidemenuTab${prevGroup.name}` };
             g_shortcutObj[PAGE].ShiftRight_Tab = { id: `sidemenuTab${prevGroup.name}` };
             list?.remove();
-            groups.forEach(g => {
+            visibleGroups.forEach(g => {
                 const tab = document.getElementById(`sidemenuTab${g.name}`);
                 tab.classList.replace(g === group ? g_cssObj.button_Default : g_cssObj.button_Setting,
                     g === group ? g_cssObj.button_Setting : g_cssObj.button_Default);
@@ -311,6 +345,9 @@
             const first = list.getSelected();
             if (first !== ``) {
                 showItem(first);
+            } else {
+                // 使える設定が無い場合は、前のグループの詳細表示を残さない
+                clearDetail();
             }
         };
         selectGroup(currentGroup);
