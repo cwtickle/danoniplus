@@ -5,7 +5,7 @@
  *   page : 開くサンプルHTML(省略時は --page)
  *   dos  : dosへ追記するヘッダー(同名ヘッダーは後勝ち。HTML応答を書き換えるのでファイルは増えない)
  *   query: ページURLに付けるクエリ
- *   run  : (api) => Promise  画面遷移・操作の手順
+ *   run  : (api) => Promise  画面遷移・操作の手順 (対象が古く前提が無い場合は api.skip(理由) で観測IDを集計しない)
  *
  * 方針: ヘッダーは「IDの有無に影響するもの」だけを足す。音楽・譜面内容は最小限でよい。
  */
@@ -497,6 +497,28 @@ const scenarios = [
 			await api.click('btnKeyConfig', 800);
 			await api.require('keyConfig', 4000);
 			await api.sleep(500);
+		},
+	},
+	// 12) スキン切替: skinType の $ 区切り候補が複数あるときだけ、タイトルに切替ボタン (btnSkinType) が出る
+	//     $ 区切りは新しい対象でしか解釈されないため、rich には入れず単独シナリオにする
+	//     古い対象 (g_skinTypeObj が無い) では、default$light が1つのスキンとして扱われてしまうため、
+	//     スキップして観測IDを集計しない
+	{
+		name: 'skin',
+		screens: ['title'],
+		dos: '|skinType=default$light|',
+		run: async api => {
+			if (!(await api.require('title'))) {
+				return;
+			}
+			if (await api.eval(() => typeof g_skinTypeObj === 'undefined')) {
+				api.skip('対象が古く、skinTypeの$区切り候補に対応していません');
+				return;
+			}
+			await api.suppressGuides();
+			if (!(await api.has('btnSkinType'))) {
+				api.fails.push('スキン切替ボタン(btnSkinType)が表示されませんでした');
+			}
 		},
 	},
 	// 11) iOS/iPadOS: ロード画面のPlayボタン (btnPlay) は g_isIos のときだけ出る

@@ -31,6 +31,7 @@ export function* markdownLines(body, { hideComments = false } = {}) {
         }
         let line = raw;
         let fixIds;
+        let memberIds;
         const continuesComment = inComment;
         if (hideComments) {
             line = '';
@@ -65,12 +66,14 @@ export function* markdownLines(body, { hideComments = false } = {}) {
                     if (value[0] === '`') codeEnd = codeSpanEnd(lines, row, rest, value.length);
                     continue;
                 }
-                const credit = /^\s*fix-items:\s*(.*?)\s*-->\s*$/.exec(rest);
+                const credit = /^\s*fix-items:\s*(.*?)\s*-->/.exec(rest);
                 if (credit) fixIds = credit[1].split(/\s*,\s*/);
+                const member = /^\s*member-items:\s*(.*?)\s*-->/.exec(rest);
+                if (member) memberIds = member[1].split(/\s*,\s*/);
                 inComment = true;
             }
         }
-        yield { line, fixIds, outsideFence: true, continuesComment };
+        yield { line, fixIds, memberIds, outsideFence: true, continuesComment };
     }
 }
 
@@ -120,4 +123,78 @@ export function detailItems(body) {
         items.push({ num, rawHeading, headingText, content });
     }
     return items;
+}
+
+/**
+ * Revert PR の取り消し先 PR 番号。対象でなければ null。
+ * GitHub のデフォルトタイトルは `Revert "..."` (コロンなし)、本文は `Reverts owner/repo#N`。
+ * 他の接頭辞に合わせて `Revert: "..."` と付け直した場合も同じに扱う。
+ */
+export function revertOf(title, body, repo) {
+    if (!/^Revert(?::|\s)/i.test(title ?? '')) return null;
+    const m = (body ?? '').match(/^Reverts\s+(?:([\w.-]+\/[\w.-]+))?#(\d+)\s*$/m);
+    if (!m) return null;
+    // 他リポジトリへの参照は、同番号の自リポジトリ PR を取り消したものとして扱わない
+    if (m[1] && repo && m[1].toLowerCase() !== repo.toLowerCase()) return null;
+    return Number(m[2]);
+}
+
+/**
+ * Revert のグラフ全体を解決し、最終的な除外集合と表示行を返す。
+ * - 取り消し先が範囲外の Revert は単独では除外せず要確認 (ただし、それ自体が取り消されていれば除外)
+ * - Revert PR 自体は除外し、元の PR は有効な取り消しが残る場合のみ除外する (番号順に依存しない)
+ * - 循環に含まれる PR は除外しない
+ */
+export function resolveReverts(selected, edges) {
+    const reverters = new Map();
+    for (const [num, target] of edges) {
+        if (!selected.has(num)) continue;
+        if (!reverters.has(target)) reverters.set(target, []);
+        reverters.get(target).push(num);
+    }
+    const inCycle = new Set();
+    for (const num of edges.keys()) {
+        if (!selected.has(num)) continue;
+        const seen = new Set();
+        let cur = num;
+        while (selected.has(cur) && edges.has(cur) && !seen.has(cur)) { seen.add(cur); cur = edges.get(cur); }
+        if (selected.has(cur) && seen.has(cur)) inCycle.add(num);
+    }
+    const memo = new Map();
+    const effective = (num, stack = new Set()) => {
+        if (memo.has(num)) return memo.get(num);
+        if (stack.has(num) || inCycle.has(num)) return false;
+        stack.add(num);
+        const cancelled = (reverters.get(num) ?? []).some((r) => effective(r, stack));
+        stack.delete(num);
+        memo.set(num, !cancelled);
+        return !cancelled;
+    };
+    const excluded = new Set();
+    for (const num of selected) {
+        if (inCycle.has(num)) continue;
+        if (edges.has(num)) {
+            // 取り消し先が範囲内、または自分が取り消されている Revert は除外する
+            if (selected.has(edges.get(num)) || (reverters.get(num) ?? []).some((r) => effective(r))) excluded.add(num);
+        } else if ((reverters.get(num) ?? []).some((r) => effective(r))) {
+            excluded.add(num);
+        }
+    }
+    const rows = [];
+    for (const [num, target] of [...edges].sort((a, b) => a[0] - b[0])) {
+        if (!selected.has(num)) continue;
+        if (inCycle.has(num)) rows.push({ pr: num, target, kind: 'cycle' });
+        else if (!selected.has(target) && !excluded.has(num)) rows.push({ pr: num, target, kind: 'outside' });
+        else {
+            // root は範囲内で止める (範囲外の PR を除外したように表示しない)
+            let root = selected.has(target) ? target : num;
+            const seen = new Set([num]);
+            while (selected.has(root) && edges.has(root) && selected.has(edges.get(root)) && !seen.has(root)) {
+                seen.add(root);
+                root = edges.get(root);
+            }
+            rows.push({ pr: num, target, root, kind: excluded.has(root) ? 'excluded' : 'restored' });
+        }
+    }
+    return { excluded, rows };
 }

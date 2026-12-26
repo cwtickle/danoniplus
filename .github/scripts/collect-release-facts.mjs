@@ -36,7 +36,7 @@
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { detailItems, markdownLines, splitSections, stripComments } from './release-markdown.mjs';
+import { detailItems, markdownLines, resolveReverts, revertOf, splitSections, stripComments } from './release-markdown.mjs';
 import { changedZipGroups, SINGLE_RULES, TAG_RE } from './release-config.mjs';
 
 const DL_BASE = 'https://dl-danoniplus.qu7-52m.workers.dev/danoniplus';
@@ -155,7 +155,8 @@ function parsePrSpec(spec) {
  * 公開済み Release 本文から --pr-spec 形式の文字列を復元する (復元できなければ '')。
  *  - 対象は New Features / Improvements / Bug Fixes の箇条書き末尾「( PR #N, #M )」
  *  - 不具合修正の項目番号は「<!-- fix-items: 2333-2, 2340-1 -->」から取る (render-release-notes.mjs が出力)
- *  - fix-items がある PR は、その項目だけに絞る
+ *  - Bug Fixes の行で fix-items がある PR は、その項目だけに絞る
+ *  - New Features / Improvements の行は、統合した fix の fix-items が付いていても全項目とする
  *  - Bug Fixes の行に fix-items が無い PR (古い Release) は全項目 (番号なし) とし、
  *    後段の fixCandidates 照合 (PR に修正が 1 件のときのみ特定) に任せる
  *  - 非 fix の項目番号は Changelog に影響しないため復元しない
@@ -163,11 +164,11 @@ function parsePrSpec(spec) {
 function prSpecFromBody(body) {
     const spec = new Map(); // PR 番号 -> { nums: Set<number>, whole: boolean }
     let inTarget = false;
-    for (const { line, fixIds, outsideFence } of markdownLines(body, { hideComments: true })) {
+    for (const { line, fixIds, memberIds, outsideFence } of markdownLines(body, { hideComments: true })) {
         if (!outsideFence) continue;
         const heading = /^ {0,3}##[ \t]+(.+?)\s*$/.exec(line);
         if (heading) {
-            inTarget = /New Features|Improvements|Bug Fixes/i.test(heading[1]);
+            inTarget = /New Features|Improvements|Bug Fixes|Chores/i.test(heading[1]);
             var inBugFixes = /Bug Fixes/i.test(heading[1]); // eslint-disable-line no-var
             continue;
         }
@@ -176,12 +177,18 @@ function prSpecFromBody(body) {
         if (!m) continue;
         const prs = m[1].match(/\d+/g).map(Number);
         for (const pr of prs) if (!spec.has(pr)) spec.set(pr, { nums: new Set(), whole: false });
-        if (fixIds) {
-            for (const id of fixIds) {
+        const exactIds = memberIds ?? fixIds;
+        if (exactIds) {
+            for (const id of exactIds) {
                 const [pr, num] = id.split('-').map(Number);
                 if (spec.has(pr) && prs.includes(pr) && Number.isInteger(num)) spec.get(pr).nums.add(num);
             }
-        } else if (inBugFixes) {
+        }
+        if (!inBugFixes && !memberIds) {
+            // member-items の無い古い Release では、統合した fix の fix-items が付いていても
+            // 機能・改善項目自体を落とさないよう、クレジットされた PR は全項目として復元する
+            for (const pr of prs) spec.get(pr).whole = true;
+        } else if (inBugFixes && !fixIds) {
             for (const pr of prs) spec.get(pr).whole = true;
         }
     }
@@ -309,6 +316,24 @@ function extractFixMeta(body) {
     return { meta, body: lines.map(({ line }) => line).join('\n').trim() };
 }
 
+/**
+ * 他の項目への関連を示すメタ情報行 (`- 関連項目 / Related: 2333-1`) を取り出し、本文からは除く。
+ * 同じリリース範囲にある機能追加 PR への修正を、その項目の箇条書きへ統合するために使う。
+ */
+function extractRelated(body) {
+    let related = null;
+    let relatedRemarks = false;
+    const lines = [...markdownLines(body)].filter(({ line, outsideFence }) => {
+        if (!outsideFence) return true;
+        const m = line.match(/^\s*[-*]\s*(?:関連項目|Related)[^:：\n]*[:：]\s*#?(\d+)\s*-\s*(\d+)(\s*\(remarks\))?\s*$/i);
+        if (!m) return true;
+        related = `${Number(m[1])}-${Number(m[2])}`;
+        relatedRemarks = Boolean(m[3]);
+        return false;
+    });
+    return { related, relatedRemarks, body: lines.map(({ line }) => line).join('\n').trim() };
+}
+
 function parseItems(pr, only = null) {
     const sections = splitSections(stripComments(pr.body));
     const items = [];
@@ -323,7 +348,9 @@ function parseItems(pr, only = null) {
         const id = `${pr.number}-${num}`;
         if (type === 'fix') fixCandidates.push({ pr: pr.number, id });
         if (only && !only.has(num)) continue; // --pr-spec で対象外の項目
-        const { meta, body } = type === 'fix' ? extractFixMeta(content) : { meta: null, body: content.trim() };
+        const fixed = type === 'fix' ? extractFixMeta(content) : { meta: null, body: content.trim() };
+        const { meta } = fixed;
+        const { related, relatedRemarks, body } = extractRelated(fixed.body);
         const item = {
             id,
             pr: pr.number,
@@ -334,12 +361,10 @@ function parseItems(pr, only = null) {
             title,
             body,
             fix: type === 'fix' ? meta : null,
+            related,
+            relatedRemarks,
         };
         if (!type) review(`PR #${pr.number}`, `見出し「${title}」に分類の接頭辞(feat:/improve:/refactor:/fix:/chore:)がありません`);
-        if (type === 'fix') {
-            if (!meta.severity) review(`PR #${pr.number}`, `不具合修正「${title}」に重要度(A/B/C)の記載がありません`);
-            if (!meta.origins.length && !meta.originInitial) review(`PR #${pr.number}`, `不具合修正「${title}」に原因バージョンの記載がありません (既に公開済みの不具合でなければ improve に分類)`);
-        }
         items.push(item);
     }
     // Dependabot の PR は本文に「### N.」の項目が無いため、タイトルから Chores を 1 件作る
@@ -720,12 +745,14 @@ function fetchRecentReleases(o) {
 /** Bug Fixes の箇条書き末尾にある PR クレジットと項目 ID を取得する */
 function creditedBugFixes(body) {
     const credits = [];
-    let inBugFixes = false;
+    let section = null; // 'bugfix' | 'other' (New Features / Improvements) | null
     for (const { line, fixIds, outsideFence } of markdownLines(body ?? '', { hideComments: true })) {
         if (!outsideFence) continue;
         const heading = /^ {0,3}##[ 	]+(.+)$/.exec(line);
-        if (heading) inBugFixes = /Bug Fixes/i.test(heading[1]);
-        if (!inBugFixes) continue;
+        if (heading) section = /Bug Fixes/i.test(heading[1]) ? 'bugfix' : /New Features|Improvements|Chores/i.test(heading[1]) ? 'other' : null;
+        if (!section) continue;
+        // 他の項目に統合された fix は、Bug Fixes 以外の行に項目 ID だけが残る。ID のある行だけを対象にする
+        if (section === 'other' && !fixIds) continue;
         const m = line.match(/^ {0,3}[-*][ 	]+.+?\s+\(\s*PR\s+(#\d+(?:\s*,\s*#\d+)*)\s*\)\s*$/i);
         if (m) credits.push({ fixIds, prs: m[1].match(/\d+/g).map(Number) });
     }
@@ -738,7 +765,7 @@ function creditedBugFixes(body) {
  * Release Notes / PR 本文に Backport が明記されている場合はそちらを優先する。
  */
 function detectBackports(o, items, fixCandidates) {
-    const fixes = items.filter((i) => i.category === 'bugfix' && !i.fix.backports.length);
+    const fixes = items.filter((i) => i.category === 'bugfix' && !i.fixIgnored && !i.fix.backports.length);
     if (fixes.length === 0) return;
     const releases = fetchRecentReleases(o);
     const idx = releases.findIndex((r) => r.tag_name === o.base);
@@ -777,7 +804,7 @@ function detectBackports(o, items, fixCandidates) {
 }
 
 function buildRelatedReleases(o, items, ver) {
-    const fixes = items.filter((i) => i.category === 'bugfix');
+    const fixes = items.filter((i) => i.category === 'bugfix' && !i.fixIgnored);
     if (fixes.length === 0) return { show: false, partial: false, lines: [], markdown: '' };
     const link = (v) => `[${v}](${releaseUrl(o.repo, v)})`;
     const lines = [];
@@ -815,7 +842,20 @@ if (!version.isLatestMajor && !o.prSpec && o.releaseBody) {
     if (o.prSpec) review('prs', `--pr-spec を Release 本文から復元しました: ${o.prSpec} (PR 番号が本文に無い項目は含まれません)`);
 }
 
+// R01 がサポート版のコミット本文に保存する Release-PRs トレーラーからも復元する
 if (!version.isLatestMajor && !o.prSpec) {
+    const trailer = git(['log', '-1', '--format=%B', o.tag]).match(/^Release-PRs:\s*(.+)$/m);
+    if (trailer) {
+        o.prSpec = trailer[1].trim();
+        review('prs', `--pr-spec をタグのコミット本文 (Release-PRs) から復元しました: ${o.prSpec}`);
+    }
+}
+const emptyReleaseBody = !version.isLatestMajor && !o.prSpec && o.releaseBody
+    && /Files changed/.test(fs.readFileSync(o.releaseBody, 'utf8'));
+if (emptyReleaseBody) {
+    review('prs', 'Release 本文に PR クレジットがありません。項目が空のリリース (Revert ペアのみ等) として、タグ範囲の PR から収集します');
+}
+if (!version.isLatestMajor && !o.prSpec && !emptyReleaseBody) {
     const msg = `${o.tag} はサポート版です。取り込む PR・項目を --pr-spec で指定してください (例: --pr-spec "2333:2+3,2340")。` +
         `--release-body の本文からも PR を復元できませんでした。Release facts の収集をスキップしました`;
     console.log(`::notice::${msg}`);
@@ -825,16 +865,119 @@ if (!version.isLatestMajor && !o.prSpec) {
 const prSpec = o.prSpec ? parsePrSpec(o.prSpec) : null;
 
 const { prs, releasePrs } = collectPrs(o);
+
+// Revert PR と、その取り消し先が同じリリース範囲にある場合は、両方をリリースノートから外す
+// (追加して取り消した機能が New Features 等に残らないようにする)。
+// Revert の Revert は元の PR が有効に戻るため、取り消し先を辿った深さの偶奇で判定する。
+// 取り消し先が範囲外 (公開済み) の場合は外さず、項目が無いこととして要確認に出す。
+const revertTarget = new Map(prs.map((pr) => [pr.number, revertOf(pr.title, pr.body, o.repo)]).filter(([, t]) => t !== null));
+const { excluded: excludedPrs, rows: revertRows } = resolveReverts(new Set(prs.map((pr) => pr.number)), revertTarget);
+const revertedPrs = revertRows.map((r) => ({ pr: r.pr, target: r.target, root: r.root ?? r.target, excluded: r.kind === 'excluded' }));
+for (const r of revertRows) {
+    if (r.kind === 'outside') {
+        review(`PR #${r.pr}`, `Revert の取り消し先 #${r.target} は今回のリリース範囲にありません。取り消した内容をリリースノートに載せるか確認してください`);
+    } else if (r.kind === 'cycle') {
+        review(`PR #${r.pr}`, 'Revert の参照が循環しているため、除外しません');
+    }
+}
+
 const items = [];
 const fixCandidates = [];
+const excludedFixItems = [];
 const documentation = [];
 const otherComments = [];
 for (const pr of prs) {
+    if (excludedPrs.has(pr.number)) {
+        // 公開済み本文が項目を載せている場合 (R12) に備え、重要度・原因バージョンだけは復元できるようにする
+        const parsedExcluded = parseItems(pr, prSpec?.get(pr.number) ?? null);
+        fixCandidates.push(...parsedExcluded.fixCandidates);
+        excludedFixItems.push(...parsedExcluded.items.filter((i) => i.fix));
+        continue;
+    }
     const parsed = parseItems(pr, prSpec?.get(pr.number) ?? null);
     items.push(...parsed.items);
     fixCandidates.push(...parsed.fixCandidates);
     documentation.push(...parsed.wiki.map((line) => ({ pr: pr.number, line })));
     if (parsed.otherComments) otherComments.push({ pr: pr.number, text: parsed.otherComments });
+}
+
+/**
+ * `関連項目 / Related` の解決。対象が今回のリリース範囲 (取り込む項目) にある場合だけ、その項目へ統合する (mergeInto)。
+ * 対象が範囲外 (= 公開済みの項目への修正) なら統合せず、通常の項目として扱う。
+ */
+const itemById = new Map(items.map((i) => [i.id, i]));
+const MERGE_TARGET_CATEGORIES = ['new', 'improvements', 'bugfix', 'chores'];
+/**
+ * 項目の統合先 (最終) の id。統合しない場合は null。
+ * 参照先を辿る前に、その参照先の範囲・分類を検証する。統合先がさらに有効な参照を持つ場合は、その先まで辿る。
+ * 辿った先の参照が無効 (範囲外・分類不明) なら、その項目自身が最終の統合先になる。
+ */
+function resolveMerge(it) {
+    // 循環は分類によらず検出する (分類不明を含む循環でも統合しない)
+    {
+        const seen = new Set([it.id]);
+        let c = it;
+        while (c.related && itemById.has(c.related)) {
+            c = itemById.get(c.related);
+            if (seen.has(c.id)) {
+                review(`PR #${it.pr}`, `「${it.title}」の関連項目の参照が循環しているため、統合しません`);
+                return null;
+            }
+            seen.add(c.id);
+        }
+    }
+    const path = [it.id];
+    let cur = it;
+    while (cur.related) {
+        const target = itemById.get(cur.related);
+        const first = cur === it;
+        const where = `PR #${it.pr}`;
+        if (!target) {
+            if (first) review(where, `「${it.title}」の関連項目 ${it.related} は今回のリリース範囲にないため、統合せず通常の項目として出力します`);
+            break;
+        }
+        if (path.includes(target.id)) {
+            review(where, `「${it.title}」の関連項目の参照が循環しているため、統合しません`);
+            return null;
+        }
+        if (!MERGE_TARGET_CATEGORIES.includes(target.category)) {
+            if (first) review(where, `「${it.title}」の関連項目 ${it.related} は分類不明のため、統合しません`);
+            break;
+        }
+        path.push(target.id);
+        cur = target;
+    }
+    return cur === it ? null : cur.id;
+}
+for (const it of items) {
+    const root = resolveMerge(it);
+    if (!root) continue;
+    it.mergeInto = root;
+    // 機能追加・改善に統合した fix は、その機能全体の一部として扱う (重要度・原因バージョン・Backport・Related Releases の対象外)
+    if (it.fix && itemById.get(root).category !== 'bugfix') {
+        it.fixIgnored = true;
+        review(`PR #${it.pr}`, `不具合修正「${it.title}」(${it.id}) を ${root} に統合し、不具合修正として扱いません。公開済みバージョンの不具合の修正ではないことを確認してください (重要度・原因バージョン・Backport・Related Releases の対象外になります)`);
+    }
+    const rootItem = itemById.get(root);
+    if (it.category === 'new' && rootItem.category !== 'new') {
+        review(`PR #${it.pr}`, `新機能「${it.title}」を ${rootItem.id}「${rootItem.title}」(${({ improvements: 'Improvements', bugfix: 'Bug Fixes', chores: 'Chores' })[rootItem.category]}) に統合しています。新機能が New Features に載らないため、統合の向きを確認してください`);
+    }
+}
+// 統合で原因バージョンが複数になる不具合修正は、R31 に渡す原因バージョン (最古) を要確認に出す
+for (const root of items.filter((i) => i.fix && !i.mergeInto)) {
+    const group = items.filter((i) => i.fix && !i.fixIgnored && (i.id === root.id || i.mergeInto === root.id));
+    if (group.length < 2) continue;
+    const origins = [...new Set(group.flatMap((i) => i.fix.origins))].sort(cmpVer);
+    const initial = group.some((i) => i.fix.originInitial);
+    if (origins.length + (initial ? 1 : 0) > 1) {
+        review(`PR #${root.pr}`, `「${root.title}」は複数の不具合修正をまとめており、原因バージョンが複数あります (${initial ? 'initial / ' : ''}${origins.join(' / ')})。終了済みバージョンに及ぶ場合、R31 の origin には最も古いもの (${initial ? 'initial = 最初のバージョン' : origins[0]}) を指定してください`);
+    }
+}
+for (const it of items) {
+    if (!it.fix || it.fixIgnored) continue;
+    const where = `PR #${it.pr}`;
+    if (!it.fix.severity) review(where, `不具合修正「${it.title}」に重要度(A/B/C)の記載がありません`);
+    if (!it.fix.origins.length && !it.fix.originInitial) review(where, `不具合修正「${it.title}」に原因バージョンの記載がありません (既に公開済みの不具合でなければ improve に分類)`);
 }
 
 const contributors = [];
@@ -879,7 +1022,9 @@ const facts = {
     prs: prs.map(({ body, ...rest }) => rest),
     releasePrs: releasePrs.map(({ body, ...rest }) => rest),
     items,
+    revertedPrs,
     fixCandidates,
+    excludedFixItems,
     otherComments,
     documentation,
     contributors,
@@ -909,6 +1054,19 @@ const lines = [
     `- Functions & Variables: Add ${functionsVariables.add.length} / Change ${functionsVariables.change.length} / Delete ${functionsVariables.delete.length}`,
     `- Recent Changes: ${recentChanges.versions.join(', ')}`,
 ];
+if (revertedPrs.length) {
+    lines.push('', '### Revert により除外した PR', ...revertRows.map((r) =>
+        r.kind === 'cycle' ? `- #${r.pr} の Revert の参照が循環しているため、除外しません`
+            : r.kind === 'outside' ? `- #${r.pr} が #${r.target} を取り消し、取り消し先は今回のリリース範囲にありません`
+                : `- #${r.pr} が #${r.target} を取り消し${r.kind === 'excluded' ? `、${r.root === r.pr ? `#${r.pr}` : `#${r.root} と #${r.pr}`} をリリースノートから除外` : `、#${r.root} は有効に戻るため除外しない`}`));
+}
+const mergedItems = items.filter((i) => i.mergeInto);
+if (mergedItems.length) {
+    lines.push('', '### 統合される項目', ...mergedItems.map((i) => {
+        const root = itemById.get(i.mergeInto);
+        return `- ${i.id}「${i.title}」→ ${root.id}「${root.title}」`;
+    }));
+}
 if (needsReview.length) lines.push('', '### 要確認', ...needsReview.map((r) => `- [${r.where}] ${r.message}`));
 const md = lines.join('\n');
 console.log(md);

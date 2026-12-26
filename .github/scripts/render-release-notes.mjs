@@ -19,7 +19,11 @@
  *   - 参照した項目は既定の箇条書きの代わりに、この 1 行にまとめて出力する (PR 番号は自動で並記)
  *   - 参照されない項目は既定どおり出力する
  *
+ * PR 本文の `- 関連項目 / Related: 2333-1` (項目 id) は、その項目の箇条書きへ統合する (collect-release-facts.mjs が mergeInto を設定)。
+ *   - 統合した項目の PR 番号は並記し、本文は Remarks に出さない。--bullets では統合先の id だけを指定する
+ *
  * Bug Fixes の箇条書き末尾には照合用の項目 ID を HTML コメントとして残す。
+ * New Features / Improvements も、fix を統合した行にだけ残す。
  *
  * 出力に含めない確認事項は標準出力の「要確認」に出す。
  */
@@ -70,18 +74,30 @@ function buildEntries(items, overrides) {
         }
     }
 
+    // 関連項目 (mergeInto) は同じグループとして統合先の下に並べて表示する (見出しは残し、本文は Remarks に出さない)
+    const absorbed = new Map();
+    for (const item of ordered) {
+        if (!item.mergeInto) continue;
+        if (claimed.has(item.id)) fail(`--bullets の項目 ${item.id} は ${item.mergeInto} に統合済みです。統合先の ${item.mergeInto} を指定してください`);
+        if (!byId.has(item.mergeInto)) fail(`項目 ${item.id} の統合先 ${item.mergeInto} が見つかりません`);
+        if (!absorbed.has(item.mergeInto)) absorbed.set(item.mergeInto, []);
+        absorbed.get(item.mergeInto).push(item);
+    }
+    const withAbsorbed = (members) => members.flatMap((m) => [m, ...(absorbed.get(m.id) ?? [])]);
+
     const entries = Object.fromEntries(CATEGORIES.map((c) => [c, []]));
     const emitted = new Set();
     for (const item of ordered) {
+        if (item.mergeInto) continue;
         const ov = claimed.get(item.id);
         if (ov) {
             if (emitted.has(ov)) continue;
             emitted.add(ov);
-            const members = ov.items.map((id) => byId.get(id));
+            const members = withAbsorbed(ov.items.map((id) => byId.get(id)));
             entries[ov.category].push({
                 text: ov.text.trim(),
                 prs: members.map((m) => m.pr),
-                bodies: members.map((m) => m.body),
+                bodies: members.filter((m) => !m.mergeInto).map((m) => m.body),
                 remarksTitle: (ov.remarksTitle ?? ov.text).trim(),
                 items: members,
             });
@@ -93,7 +109,8 @@ function buildEntries(items, overrides) {
             category = 'improvements';
             text += ' <!-- 要確認: 分類(feat/improve/fix/chore)が不明です -->';
         }
-        entries[category].push({ text, prs: [item.pr], bodies: [item.body], remarksTitle: item.title, items: [item] });
+        const members = withAbsorbed([item]);
+        entries[category].push({ text, prs: members.map((m) => m.pr), bodies: members.filter((m) => !m.mergeInto).map((m) => m.body), remarksTitle: item.title, items: members, subItems: members.filter((m) => m.mergeInto) });
     }
     return entries;
 }
@@ -108,10 +125,19 @@ function section({ comment, heading, body }) {
     return lines.join('\n');
 }
 
+/**
+ * 箇条書きを出力する。照合用の項目 ID (fix-items コメント) は、
+ *   - Bug Fixes (includeFixIds = 'always'): 常に付ける
+ *   - New Features / Improvements (includeFixIds = 'ifAny'): 統合した fix がある行だけ付ける
+ *     (統合した fix の PR クレジットが Bug Fixes 以外に載っても、サポート版からの Backport 検出・復元に使えるようにする)
+ */
 function bulletList(entries, includeFixIds = false) {
     return entries.map((e) => {
-        const ids = e.items.filter((item) => item.fix).map((item) => item.id);
-        const credit = includeFixIds ? ` <!-- fix-items: ${ids.join(', ')} -->` : '';
+        const ids = e.items.filter((item) => item.fix && !item.fixIgnored).map((item) => item.id);
+        const memberIds = e.items.map((item) => item.id);
+        const credit = includeFixIds
+            ? `${ids.length || includeFixIds === 'always' ? ` <!-- fix-items: ${ids.join(', ')} -->` : ''} <!-- member-items: ${memberIds.join(', ')} -->`
+            : '';
         return `- ${e.text} ${prNote(e.prs)}${credit}`;
     });
 }
@@ -121,8 +147,10 @@ function buildRemarks(entries) {
     for (const category of ['new', 'improvements', 'bugfix']) {
         for (const e of entries[category]) {
             const body = e.bodies.map((b) => (b ?? '').trim()).filter(Boolean).join('\n\n');
-            if (!body) continue;
-            blocks.push(`### ${blocks.length + 1}. ${e.remarksTitle}\n${body}`);
+            const subs = (e.subItems ?? []).filter((m) => m.relatedRemarks && (m.body ?? '').trim())
+                .map((m) => `#### ${m.title}\n${m.body.trim()}`).join('\n\n');
+            if (!body && !subs) continue;
+            blocks.push(`### ${blocks.length + 1}. ${e.remarksTitle}${body ? `\n${body}` : ''}${subs ? `\n\n${subs}` : ''}`);
         }
     }
     return blocks;
@@ -178,10 +206,10 @@ function render(facts, o, overrides) {
         : '<!-- 今回の更新の補足事項 -->\n<!--\n## 🍀 Remarks\n-->';
 
     const details = [
-        section({ comment: '機能追加', heading: '## ⭐ New Features', body: bulletList(entries.new) }),
-        section({ comment: '機能追加以外の改善内容', heading: '## 🛠️ Improvements', body: bulletList(entries.improvements) }),
-        section({ comment: '不具合修正', heading: '## 🐞 Bug Fixes', body: bulletList(entries.bugfix, true) }),
-        section({ heading: '## 📝 Chores', body: bulletList(entries.chores) }),
+        section({ comment: '機能追加', heading: '## ⭐ New Features', body: bulletList(entries.new, 'ifAny') }),
+        section({ comment: '機能追加以外の改善内容', heading: '## 🛠️ Improvements', body: bulletList(entries.improvements, 'ifAny') }),
+        section({ comment: '不具合修正', heading: '## 🐞 Bug Fixes', body: bulletList(entries.bugfix, 'always') }),
+        section({ heading: '## 📝 Chores', body: bulletList(entries.chores, 'ifAny') }),
         section({ comment: '今回更新したWikiドキュメントへのリンク', heading: '## 📔 Documentation', body: docLines }),
         facts.rendered.functionsVariables,
         section({ comment: '今回の更新に貢献した方', heading: '## ❤️ Contributors', body: contributors }),

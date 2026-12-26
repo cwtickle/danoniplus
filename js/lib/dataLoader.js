@@ -5,7 +5,7 @@
  *
  * Source by tickle
  * Created : 2026/09/13
- * Revised : 2026/11/26 (v53.4.0)
+ * Revised : 2026/12/26 (v54.3.0)
  *
  * https://github.com/cwtickle/danoniplus
  */
@@ -3041,7 +3041,7 @@ const getArrowSettings = (_retryFlg = false) => {
 			g_localStorage[setting] = getKeyFamilyBaseVal(`g_stateObj.${setting}`));
 		// 変更が確定した時点で表示用のキャッシュを解放
 		viewKeyStorage.cache = new Map();
-		localStorage.setItem(g_localStorageUrl, JSON.stringify(g_localStorage));
+		saveLocalStorage();
 	}
 
 	// リバース、キーコンフィグなどをローカルストレージへ保存（Data Save: ON かつ別キーモードで無い場合) 
@@ -3117,7 +3117,7 @@ const getArrowSettings = (_retryFlg = false) => {
 			localStorage.setItem(`danonicw-${g_keyObj.currentKey}k`, JSON.stringify(g_localKeyStorage));
 		}
 
-		localStorage.setItem(g_localStorageUrl, JSON.stringify(g_localStorage));
+		saveLocalStorage();
 		g_canLoadDifInfoFlg = true;
 
 	} else {

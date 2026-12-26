@@ -4,12 +4,12 @@
  * 
  * Source by tickle
  * Created : 2018/10/08
- * Revised : 2026/12/18
+ * Revised : 2026/12/26
  *
  * https://github.com/cwtickle/danoniplus
  */
-const g_version = `Ver 54.2.0`;
-const g_revisedDate = `2026/12/18`;
+const g_version = `Ver 54.3.0`;
+const g_revisedDate = `2026/12/26`;
 
 // カスタム用バージョン (danoni_custom.js 等で指定可)
 let g_localVersion = ``;
@@ -593,6 +593,22 @@ const parseStorageData = (_keyName, _default = {}) => {
 }
 
 /**
+ * 作品別ストレージの保存
+ * (別タブで切り替えたスキン選択を、古いメモリ上の内容で上書きしないよう skinType は保存済みの値を引き継ぐ)
+ */
+const saveLocalStorage = (_storage = g_localStorage, { preserveSkinType = true } = {}) => {
+	if (preserveSkinType && g_localStorageUrl === g_localStorageUrlOrg) {
+		const savedSkinType = parseStorageData(g_localStorageUrlOrg).skinType;
+		if (savedSkinType === undefined) {
+			delete _storage.skinType;
+		} else {
+			_storage.skinType = savedSkinType;
+		}
+	}
+	localStorage.setItem(g_localStorageUrl, JSON.stringify(_storage));
+}
+
+/**
  * オブジェクトをキー名でソート
  * @param {Object} _obj 
  * @returns {Object}
@@ -1013,6 +1029,21 @@ const blockCode = _setCode => !C_BLOCK_KEYS.includes(_setCode);
 /*-----------------------------------------------------------*/
 
 /**
+ * 祖先要素のいずれかが display:none で非表示になっているか
+ * (visibility は意図的に非表示のまま押せるボタンがあるため判定対象外)
+ * @param {HTMLElement} _el
+ * @returns {boolean}
+ */
+const hasHiddenAncestor = _el => {
+	for (let el = _el.parentElement; el !== null; el = el.parentElement) {
+		if (getComputedStyle(el).display === C_DIS_NONE) {
+			return true;
+		}
+	}
+	return false;
+};
+
+/**
  * キーを押したときの動作（汎用）
  * @param {KeyboardEvent} _evt 
  * @param {string} _displayName 
@@ -1034,14 +1065,15 @@ const commonKeyDown = (_evt, _displayName, _func = _code => { }, _dfEvtFlg) => {
 	const scLists = Object.keys(g_shortcutObj[_displayName])
 		.filter(keys => keys.split(`_`).every(key => keyIsDown(key)));
 	if (scLists.length > 0) {
+		const shortcut = g_shortcutObj[_displayName][scLists[0]];
 		// リンク先にジャンプする場合はonkeyUpイベントが動かないため、事前にキー状態をリセット
-		if (g_shortcutObj[_displayName][scLists[0]].reset) {
+		if (shortcut.reset) {
 			g_inputKeyBuffer[setCode] = false;
 		}
 		// 対象ボタン処理を実行
-		const targetId = document.getElementById(g_shortcutObj[_displayName][scLists[0]].id);
+		const targetId = document.getElementById(shortcut.id);
 		if (targetId !== null && targetId.style.display !== C_DIS_NONE && targetId.style.pointerEvents !== C_DIS_NONE
-			&& targetId.getAttribute(`aria-disabled`) !== `true`) {
+			&& targetId.getAttribute(`aria-disabled`) !== `true` && !hasHiddenAncestor(targetId)) {
 			targetId.click();
 		}
 		return blockCode(setCode);
@@ -2531,6 +2563,8 @@ const clearWindow = (_customDisplayName = ``) => {
 	g_laneTouchCleanup = null;
 	resetLaneTouch();
 	closeDisplayPreview();
+	closeHelpPane();
+	clearSettingListeners();
 	resetKeyControl();
 	resetTransform();
 	resetXY();

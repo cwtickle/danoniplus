@@ -5,7 +5,7 @@
  *
  * Source by tickle
  * Created : 2026/09/13
- * Revised : 2026/12/14 (v54.1.1)
+ * Revised : 2026/12/26 (v54.3.0)
  *
  * https://github.com/cwtickle/danoniplus
  */
@@ -508,7 +508,7 @@ const resultInit = () => {
 				g_localStorage.highscores[scoreName].clearLamps =
 					makeDedupliArray(g_localStorage.highscores[scoreName].clearLamps, [g_stateObj.gauge]);
 			}
-			localStorage.setItem(g_localStorageUrl, JSON.stringify(g_localStorage));
+			saveLocalStorage();
 		}
 
 		// ハイスコア差分値適用、ハイスコア部分作成

@@ -4,6 +4,18 @@
  */
 
 /**
+ * レイアウト調整 (可変ウィンドウサイズ更新後、各画面の生成前に実行)
+ * g_lblPosObj, g_windowObj, g_settingPos の値を上書きできる
+ */
+g_skinJsObj.layout.push(() => {
+
+    // 設定項目の位置・幅・表示を変更する例 (x: 横位置, w: 幅, hidden: 非表示)
+    // g_settingPos.option.speed.x = 50;
+    // g_settingPos.option.fadein.hidden = true;
+
+});
+
+/**
  * タイトル画面 [Scene: Title / Melon]
  */
 g_skinJsObj.title.push(() => {

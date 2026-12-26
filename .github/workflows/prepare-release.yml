@@ -1,18 +1,18 @@
 # .github/workflows/prepare-release.yml
 name: R01. Prepare release [manual]
-run-name: "R01. Prepare release: v${{ inputs.version }} (${{ github.ref_name }}) ${{ inputs.dry_run && '[dry-run]' || '[push]' }} ${{ inputs.summary }}"
+run-name: "R01. Prepare release: ${{ inputs.version }} (${{ github.ref_name }}) ${{ (inputs.dry_run || !(github.ref_name == 'develop' || startsWith(github.ref_name, 'support/v'))) && '[dry-run]' || '[push]' }} ${{ inputs.summary }}"
 
 on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'リリースバージョン (例: 53.4.0)。「Use workflow from」は develop または support/vXX を選択'
+        description: 'リリースバージョン (例: 53.4.0 / v53.4.0)。「Use workflow from」は develop または support/vXX を選択 (それ以外のブランチは、prs 必須の強制 dry_run になる)'
         required: true
       summary:
         description: '更新内容 (PRタイトル / コミットメッセージ)'
         required: true
       prs:
-        description: '[サポート版のみ] Release Notes に取り込む PR と項目 ("PR番号:項目番号+項目番号" をカンマ区切り。例: 2333:2,2340)。空欄なら本文は空のまま (R06 で作成)'
+        description: '[サポート版 / 強制 dry_run のみ。強制 dry_run では必須] Release Notes に取り込む PR と項目 ("PR番号:項目番号+項目番号" をカンマ区切り。例: 2333:2,2340)。空欄なら本文は空のまま (R06 で作成)'
         required: false
         default: ''
       dry_run:
@@ -29,32 +29,48 @@ jobs:
   prepare:
     runs-on: ubuntu-latest
     steps:
+      # version 入力は v54.2.0 / 54.2.0 のどちらでも受け付ける
+      - name: Normalize version
+        id: version
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: echo "version=${INPUT_VERSION#v}" >> "$GITHUB_OUTPUT"
+
       - name: Detect release type
         id: kind
         env:
-          VERSION: ${{ inputs.version }}
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
           MAJOR=${VERSION%%.*}
-          if [[ "${GITHUB_REF_NAME}" == support/v* ]]; then
+          if [[ "${GITHUB_REF_NAME}" =~ ^support/v[0-9]+$ ]]; then
             if [ "${GITHUB_REF_NAME}" != "support/v${MAJOR}" ]; then
               echo "::error::バージョン ${VERSION} は ${GITHUB_REF_NAME} には適用できません"
               exit 1
             fi
             echo "support=true" >> "$GITHUB_OUTPUT"
+            echo "force_dry=false" >> "$GITHUB_OUTPUT"
           elif [ "${GITHUB_REF_NAME}" = "develop" ]; then
             echo "support=false" >> "$GITHUB_OUTPUT"
+            echo "force_dry=false" >> "$GITHUB_OUTPUT"
           else
-            echo "::error::実行ブランチは develop または support/vXX を指定してください (現在: ${GITHUB_REF_NAME})"
-            exit 1
+            # develop / support/vXX 以外 (作業ブランチなど): スクリプトの動作確認用。サポート版と同じ流れで、必ず dry_run として扱う
+            echo "::notice::${GITHUB_REF_NAME} は develop / support/vXX ではないため、強制 dry_run (サポート版相当・prs 必須) で実行します"
+            echo "support=true" >> "$GITHUB_OUTPUT"
+            echo "force_dry=true" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Validate version
         env:
-          VERSION: ${{ inputs.version }}
+          VERSION: ${{ steps.version.outputs.version }}
           IS_SUPPORT: ${{ steps.kind.outputs.support }}
+          FORCE_DRY: ${{ steps.kind.outputs.force_dry }}
           PRS: ${{ inputs.prs }}
         run: |
           set -euo pipefail
+          if [ "$FORCE_DRY" = "true" ] && [ -z "$PRS" ]; then
+            echo "::error::強制 dry_run (develop / support/vXX 以外のブランチ) では prs が必須です"
+            exit 1
+          fi
           if [ -n "$PRS" ]; then
             if [ "$IS_SUPPORT" != "true" ]; then
               echo "::error::prs はサポート版 (support/vXX) でのみ指定できます。最新版は PR から自動検出されます"
@@ -143,8 +159,10 @@ jobs:
 
       - name: Bump version
         env:
-          VERSION: ${{ inputs.version }}
+          VERSION: ${{ steps.version.outputs.version }}
           IS_SUPPORT: ${{ steps.kind.outputs.support }}
+          FORCE_DRY: ${{ steps.kind.outputs.force_dry }}
+          DRY_RUN: ${{ inputs.dry_run || steps.kind.outputs.force_dry == 'true' }}
         run: |
           if [ "$IS_SUPPORT" = "true" ]; then
             if git rev-parse "v${VERSION}" >/dev/null 2>&1; then
@@ -152,28 +170,42 @@ jobs:
               exit 1
             fi
             # サポート版は、直前に発行したタグとの差分を Revised 更新の対象にする
-            PREV_TAG=$(git describe --tags --abbrev=0)
+            if [ "$FORCE_DRY" = "true" ]; then
+              # 作業ブランチはタグを含むとは限らないため、HEAD から到達可能な同じメジャーの最新タグを使う
+              PREV_TAG=$(git tag --merged HEAD -l "v${VERSION%%.*}.*" | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n1)
+              if [ -z "$PREV_TAG" ]; then
+                echo "::error::比較対象のタグが見つかりません"
+                exit 1
+              fi
+            else
+              PREV_TAG=$(git describe --tags --abbrev=0)
+            fi
             node .github/scripts/bump-version.mjs "$VERSION" --base "$PREV_TAG" --no-security
           else
             node .github/scripts/bump-version.mjs "$VERSION" --base origin/master
           fi
 
-      # dry_run のときは、実際に行う内容を要約に出すだけで、コミット・タグ・push・PR 作成はしない
-      - name: Preview (dry_run)
-        if: ${{ inputs.dry_run == true }}
+      # 実際に行う内容を要約に出す (dry_run でも本実行でも表示する)
+      - name: Preview
         env:
           GH_TOKEN: ${{ steps.app_token.outputs.token }}
-          VERSION: ${{ inputs.version }}
+          VERSION: ${{ steps.version.outputs.version }}
           SUMMARY: ${{ inputs.summary }}
           PRS: ${{ inputs.prs }}
           IS_SUPPORT: ${{ steps.kind.outputs.support }}
+          FORCE_DRY: ${{ steps.kind.outputs.force_dry }}
+          DRY_RUN: ${{ inputs.dry_run || steps.kind.outputs.force_dry == 'true' }}
         run: |
           set -euo pipefail
           DIFF_FILE=$(mktemp)
           git diff --no-color > "$DIFF_FILE"
           {
-            echo "## Prepare release プレビュー: v${VERSION} (dry_run)"
+            echo "## Prepare release プレビュー: v${VERSION}$([ "$DRY_RUN" = "true" ] && echo " (dry_run)")"
             echo ""
+            if [ "$FORCE_DRY" = "true" ]; then
+              echo "> \`${GITHUB_REF_NAME}\` は develop / support/vXX ではないため、**強制 dry_run** です (サポート版相当の確認のみ。コミット・タグ・push は行いません)"
+              echo ""
+            fi
             echo "- コミットメッセージ: \`[ver${VERSION}] ${SUMMARY}\`"
             if [ "$IS_SUPPORT" = "true" ]; then
               echo "- 反映先: \`${GITHUB_REF_NAME}\` へコミットし、タグ \`v${VERSION}\` を作成 (push すると R04 の npm 公開と R05 のドラフト作成が動きます)"
@@ -212,6 +244,9 @@ jobs:
                 echo "| PR | 項目 | 結果 |"
                 echo "|---|---|---|"
               } >> "$GITHUB_STEP_SUMMARY"
+              RELATED_FILE=$(mktemp)
+              CATEGORIES_FILE=$(mktemp)
+              REVERTS_FILE=$(mktemp)
               IFS=',' read -ra SPECS <<< "$PRS"
               for spec in "${SPECS[@]}"; do
                 num=${spec%%:*}
@@ -248,10 +283,36 @@ jobs:
                     done
                   fi
                 fi
+                jq -r '.body // ""' <<< "$json" | node .github/scripts/list-related-items.mjs 2>/dev/null | sed "s/^/${num}-/" >> "$RELATED_FILE" || true
+                jq -r '.body // ""' <<< "$json" | node .github/scripts/list-item-categories.mjs 2>/dev/null | sed "s/^/${num}-/" >> "$CATEGORIES_FILE" || true
+                revert=$(jq -r '.body // ""' <<< "$json" | REPO="$GITHUB_REPOSITORY" node .github/scripts/list-revert.mjs "$title" 2>/dev/null || true)
+                if [ -n "$revert" ]; then echo "${num} -> ${revert}" >> "$REVERTS_FILE"; fi
+                if [ "$(jq -r '.user.login // ""' <<< "$json")" = "dependabot[bot]" ]; then echo "${num}-1 chores" >> "$CATEGORIES_FILE"; fi
                 echo "| #${num} | ${items:-全項目} | ${result} |" >> "$GITHUB_STEP_SUMMARY"
               done
+              EXCLUDED_FILE=$(mktemp)
+              if [ -s "$REVERTS_FILE" ]; then
+                echo "" >> "$GITHUB_STEP_SUMMARY"
+                echo "#### Revert による除外判定" >> "$GITHUB_STEP_SUMMARY"
+                PRS="$PRS" EXCLUDED_FILE="$EXCLUDED_FILE" node .github/scripts/filter-reverts.mjs < "$REVERTS_FILE" | while read -r rel; do echo "- ${rel}" >> "$GITHUB_STEP_SUMMARY"; done
+              fi
+              # Revert で除外される PR は、関連項目の統合判定の対象からも外す (collect と同じ判定にする)
+              if [ -s "$EXCLUDED_FILE" ]; then
+                for f in "$RELATED_FILE" "$CATEGORIES_FILE"; do
+                  grep -vE "^($(paste -sd'|' "$EXCLUDED_FILE"))-" "$f" > "$f.tmp" || true
+                  mv "$f.tmp" "$f"
+                done
+              fi
+              if [ -s "$RELATED_FILE" ]; then
+                echo "" >> "$GITHUB_STEP_SUMMARY"
+                echo "#### 関連項目の統合判定" >> "$GITHUB_STEP_SUMMARY"
+                PRS="$PRS" ITEM_CATEGORIES_FILE="$CATEGORIES_FILE" node .github/scripts/filter-related.mjs < "$RELATED_FILE" | while read -r rel; do echo "- ${rel}" >> "$GITHUB_STEP_SUMMARY"; done
+              fi
             fi
           else
+            RELATED_FILE=$(mktemp)
+            CATEGORIES_FILE=$(mktemp)
+            REVERTS_FILE=$(mktemp)
             # リリース PR の本文に載る PR (R01 の実行時と同じ抽出)
             NUMS=$(git log origin/master..HEAD --merges --format=%s%n%b \
               | grep -oE 'Merge pull request #[0-9]+' | grep -oE '[0-9]+' | sort -un || true)
@@ -266,18 +327,44 @@ jobs:
               fi
               echo "- 本文に載る PR:"
               if [ -n "$NUMS" ]; then
-                while read -r n; do echo "  - #${n}"; done <<< "$NUMS"
+                while read -r n; do
+                  json=$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${n}" 2>/dev/null || echo '{}')
+                  body=$(jq -r '.body // ""' <<< "$json")
+                  printf '%s' "$body" | node .github/scripts/list-related-items.mjs 2>/dev/null | sed "s/^/${n}-/" >> "$RELATED_FILE" || true
+                  printf '%s' "$body" | node .github/scripts/list-item-categories.mjs 2>/dev/null | sed "s/^/${n}-/" >> "$CATEGORIES_FILE" || true
+                  revert=$(printf '%s' "$body" | REPO="$GITHUB_REPOSITORY" node .github/scripts/list-revert.mjs "$(jq -r '.title // ""' <<< "$json")" 2>/dev/null || true)
+                  if [ -n "$revert" ]; then echo "${n} -> ${revert}" >> "$REVERTS_FILE"; fi
+                  if [ "$(jq -r '.user.login // ""' <<< "$json")" = "dependabot[bot]" ]; then echo "${n}-1 chores" >> "$CATEGORIES_FILE"; fi
+                  echo "  - #${n}"
+                done <<< "$NUMS"
               else
                 echo "  - (なし)"
+              fi
+              EXCLUDED_FILE=$(mktemp)
+              if [ -s "$REVERTS_FILE" ]; then
+                echo ""
+                echo "#### Revert による除外判定"
+                PRS="$(paste -sd, <<< "$NUMS")" EXCLUDED_FILE="$EXCLUDED_FILE" node .github/scripts/filter-reverts.mjs < "$REVERTS_FILE" | while read -r rel; do echo "- ${rel}"; done
+              fi
+              if [ -s "$EXCLUDED_FILE" ]; then
+                for f in "$RELATED_FILE" "$CATEGORIES_FILE"; do
+                  grep -vE "^($(paste -sd'|' "$EXCLUDED_FILE"))-" "$f" > "$f.tmp" || true
+                  mv "$f.tmp" "$f"
+                done
+              fi
+              if [ -s "$RELATED_FILE" ]; then
+                echo ""
+                echo "#### 関連項目の統合判定"
+                PRS="$(paste -sd, <<< "$NUMS")" ITEM_CATEGORIES_FILE="$CATEGORIES_FILE" node .github/scripts/filter-related.mjs < "$RELATED_FILE" | while read -r rel; do echo "- ${rel}"; done
               fi
             } >> "$GITHUB_STEP_SUMMARY"
           fi
 
       - name: Commit, push and tag (support)
-        if: ${{ steps.kind.outputs.support == 'true' && inputs.dry_run == false }}
+        if: ${{ steps.kind.outputs.support == 'true' && steps.kind.outputs.force_dry != 'true' && inputs.dry_run == false }}
         env:
           GH_TOKEN: ${{ steps.app_token.outputs.token }}
-          VERSION: ${{ inputs.version }}
+          VERSION: ${{ steps.version.outputs.version }}
           SUMMARY: ${{ inputs.summary }}
           PRS: ${{ inputs.prs }}
         run: |
@@ -300,10 +387,10 @@ jobs:
           git reset --hard "origin/${GITHUB_REF_NAME}"
 
       - name: Commit & push to develop and create PR to master
-        if: ${{ steps.kind.outputs.support != 'true' && inputs.dry_run == false }}
+        if: ${{ steps.kind.outputs.support != 'true' && steps.kind.outputs.force_dry != 'true' && inputs.dry_run == false }}
         env:
           GH_TOKEN: ${{ steps.app_token.outputs.token }}
-          VERSION: ${{ inputs.version }}
+          VERSION: ${{ steps.version.outputs.version }}
           SUMMARY: ${{ inputs.summary }}
         run: |
           git add -A
@@ -358,21 +445,26 @@ jobs:
         if: always()
         env:
           GH_TOKEN: ${{ steps.app_token.outputs.token }}
-          VERSION: ${{ inputs.version }}
+          VERSION: ${{ steps.version.outputs.version }}
           SUMMARY: ${{ inputs.summary }}
           PRS: ${{ inputs.prs }}
           IS_SUPPORT: ${{ steps.kind.outputs.support }}
-          DRY_RUN: ${{ inputs.dry_run }}
+          DRY_RUN: ${{ inputs.dry_run || steps.kind.outputs.force_dry == 'true' }}
+          FORCE_DRY: ${{ steps.kind.outputs.force_dry }}
           JOB_STATUS: ${{ job.status }}
         run: |
           {
             echo "## Prepare release: v${VERSION} (${JOB_STATUS}$([ "$DRY_RUN" = "true" ] && echo ', dry_run' || true))"
             echo ""
-            echo "- 実行ブランチ: \`${GITHUB_REF_NAME}\` ($([ "$IS_SUPPORT" = "true" ] && echo 'サポート版' || echo '最新版'))"
+            echo "- 実行ブランチ: \`${GITHUB_REF_NAME}\` ($([ "$FORCE_DRY" = "true" ] && echo '強制 dry_run' || { [ "$IS_SUPPORT" = "true" ] && echo 'サポート版' || echo '最新版'; }))"
             echo "- 更新内容: ${SUMMARY}"
             if [ "$DRY_RUN" = "true" ]; then
               echo "- dry_run のため、コミット・タグ・push・リリース PR の作成はしていません"
-              echo "- 内容は「Prepare release プレビュー」を確認し、問題なければ dry_run を false にして再実行してください"
+              if [ "$FORCE_DRY" = "true" ]; then
+                echo "- 内容は「Prepare release プレビュー」を確認してください (強制 dry_run のため、このブランチでは本実行できません)"
+              else
+                echo "- 内容は「Prepare release プレビュー」を確認し、問題なければ dry_run を false にして再実行してください"
+              fi
             elif [ "$JOB_STATUS" = "success" ]; then
               echo "- コミット: \`$(git log -1 --format='%h %s')\`"
               if [ "$IS_SUPPORT" = "true" ]; then

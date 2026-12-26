@@ -5,7 +5,7 @@
  *
  * Source by tickle
  * Created : 2026/09/13
- * Revised : 2026/12/12 (v54.1.0)
+ * Revised : 2026/12/26 (v54.3.0)
  *
  * https://github.com/cwtickle/danoniplus
  */
@@ -123,6 +123,9 @@ const initialControl = async () => {
 
 	// 可変ウィンドウサイズを更新
 	updateWindowSiz();
+
+	// 可変ウィンドウサイズ更新後のレイアウト調整 (g_lblPosObj, g_windowObj, g_settingPos 等の上書き用)
+	safeExecuteCustomHooks(`g_skinJsObj.layout`, g_skinJsObj.layout);
 
 	// キー数情報を初期化
 	g_keyObj.currentKey = g_headerObj.keyLabels[g_stateObj.scoreId];
@@ -1045,8 +1048,17 @@ const preheaderConvert = _dosObj => {
 			: _file;
 
 	// 外部スキンファイルの指定
+	// $ 区切りで切り替え候補を指定できる (候補内はカンマ区切り、省略した候補は default)
+	// 重複した候補は1つにまとめる (候補が1つだけの場合は切替ボタンを表示しない)
 	const tmpSkinType = _dosObj.skinType ?? g_presetObj.skinType ?? `default`;
-	const tmpSkinTypes = tmpSkinType.split(`,`).map(file => {
+	g_skinTypeObj.list = [...new Set(`${tmpSkinType}`.split(`$`).map(choice => {
+		const files = choice.split(`,`).map(file => file.trim()).filter(file => file !== ``);
+		return files.length > 0 ? files.join(`,`) : `default`;
+	}))];
+	// 保存済み候補 → 先頭候補 → default の順にフォールバックする
+	g_skinTypeObj.num = Math.max(g_skinTypeObj.list.indexOf(g_localStorage.skinType), 0);
+	g_skinTypeObj.val = g_skinTypeObj.list[g_skinTypeObj.num] ?? `default`;
+	const tmpSkinTypes = g_skinTypeObj.val.split(`,`).map(file => {
 
 		// スキンタイプを取得（ディレクトリパス、カレント指定(..)を除去）
 		const match = file.match(/.*\/(.+)|\(\.\.\)([^/]+)|(.+)/);
@@ -1838,10 +1850,10 @@ const headerConvert = _dosObj => {
 
 	// 拡張機能の無効設定
 	if (!setBoolVal(_dosObj.displayWindowUse, true)) {
-		g_settings.settingWindows = g_settings.settingWindows.filter(option => option !== settingsDisplayInit);
+		g_settings.settingWindows = g_settings.settingWindows.filter(option => option !== g_settingPages.get(`settingsDisplay`));
 	}
 	if (!setBoolVal(_dosObj.exSettingWindowUse, true)) {
-		g_settings.settingWindows = g_settings.settingWindows.filter(option => option !== exSettingInit);
+		g_settings.settingWindows = g_settings.settingWindows.filter(option => option !== g_settingPages.get(`exSetting`));
 	}
 
 	let interlockingErrorFlg = false;
