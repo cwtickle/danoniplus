@@ -1,0 +1,5 @@
+# 本体ファイル (.github配下を除く) は改行コードをCRLFで統一する
+*.js text eol=crlf
+*.css text eol=crlf
+*.html text eol=crlf
+.github/** text eol=lf
