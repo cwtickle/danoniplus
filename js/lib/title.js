@@ -1218,7 +1218,8 @@ const dataMgtInit = () => {
 				backup.forEach(([key, data]) => {
 					if (g_resetFunc.has(key) || keyList.includes(key.slice(`XX`.length))) {
 						Object.assign(g_localStorageMgt, data);
-						saveLocalStorage(g_localStorageMgt);
+						// Others の復元ではバックアップのスキン選択に戻す
+						saveLocalStorage(g_localStorageMgt, { preserveSkinType: key !== `others` });
 					} else if (keyList.includes(key)) {
 						localStorage.setItem(`danonicw-${key}k`, JSON.stringify(data));
 					}
