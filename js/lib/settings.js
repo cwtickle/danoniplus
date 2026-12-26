@@ -3222,6 +3222,8 @@ const makeHelpBody = (_body, _msg, _stateKey) => {
 				|| (_summary === `current` ? !nameList.some(name => currentNames.includes(name))
 					: !nameList.some(name => names.has(name)))) row.style.display = `none`;
 		});
+		// 全行表示の状態で現在行へ寄せたスクロール位置が残らないよう、先頭へ戻す
+		_body.scrollTop = 0;
 	};
 
 	return { markHelpRows, markCurrentRows, hideOptionRows };

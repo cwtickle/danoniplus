@@ -108,7 +108,7 @@
         }
         g_shortcutObj[PAGE] = { ...Object.fromEntries(Object.entries(g_shortcutObj.option).filter(([key]) => !key.includes(`Arrow`))), Tab: { id: `sidemenuTab${visibleGroups[1]?.name ?? `settings`}` }, ShiftLeft_Tab: { id: `sidemenuTabsettings` }, ShiftRight_Tab: { id: `sidemenuTabsettings` } };
         // ショートカット表示 (Back / KeyConfig / PLAY / Data Save) の対象ボタン
-        g_btnPatterns[PAGE] = { Back: 0, KeyConfig: 0, Play: 0, Save: -10 };
+        g_btnPatterns[PAGE] = { Back: 0, KeyConfig: 0, Play: 0, Save: -10, SettingSummary: -10 };
 
         // 標準の部品 (透明にして操作不可にする)。display:none にはしない (ショートカットキーからの操作を妨げないため)
         const host = createEmptySprite(divRoot, `sidemenuHost`, { x: 0, y: 0, w: g_sWidth, h: g_sHeight });

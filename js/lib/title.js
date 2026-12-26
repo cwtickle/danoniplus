@@ -378,7 +378,10 @@ const titleInit = (_initFlg = false) => {
 			}
 			location.reload();
 		};
-		const skinTypeText = `Skin: ${g_skinTypeObj.val}`;
+		// スキンJSの読込に失敗した場合は、選択名だけでは実際に適用されているか分からないため明示する
+		const skinJsFailed = Object.entries(g_loadObj).some(([url, loaded]) =>
+			!loaded && url.includes(`danoni_skin_`) && url.endsWith(`.js`));
+		const skinTypeText = `Skin: ${g_skinTypeObj.val}${skinJsFailed ? ` (not loaded)` : ``}`;
 		divRoot.appendChild(createCss2Button(`btnSkinType`, escapeHtml(skinTypeText), () => true, {
 			...g_lblPosObj.btnSkinType,
 			siz: getFontSize2(skinTypeText, g_lblPosObj.btnSkinType.w - 10, { maxSiz: 14, minSiz: 9 }),
