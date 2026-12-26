@@ -70,7 +70,9 @@ const resultInit = () => {
 		return result;
 	};
 	const bayesExVal = 6 * bayesFunc(0, diffLength) / (diffLength * (diffLength + 1) * (diffLength + 2));
-	const estimatedAdj = (diffLength <= 20 ? `` : Math.round((g_stateObj.adjustment / g_headerObj.playbackRate - bayesExVal) * 10) / 10);
+	// diffListは60fps換算のため、設定画面と同じ現行fps基準へ戻してから適正Adjを算出する
+	const bayesExValCurrentFps = bayesExVal * g_fps / C_JUDG_BASE_FPS;
+	const estimatedAdj = (diffLength <= 20 ? `` : Math.round((g_stateObj.adjustment / g_headerObj.playbackRate - bayesExValCurrentFps) * 10) / 10);
 
 	// 背景スプライトを作成
 	createMultipleSprite(`backResultSprite`, g_headerObj.backResultMaxDepth);
