@@ -107,6 +107,8 @@
             currentGroup = visibleGroups[0];
         }
         g_shortcutObj[PAGE] = { ...Object.fromEntries(Object.entries(g_shortcutObj.option).filter(([key]) => !key.includes(`Arrow`))), Tab: { id: `sidemenuTab${visibleGroups[1]?.name ?? `settings`}` }, ShiftLeft_Tab: { id: `sidemenuTabsettings` }, ShiftRight_Tab: { id: `sidemenuTabsettings` } };
+        // ショートカット表示 (Back / KeyConfig / PLAY / Data Save) の対象ボタン
+        g_btnPatterns[PAGE] = { Back: 0, KeyConfig: 0, Play: 0, Save: -10 };
 
         // 標準の部品 (透明にして操作不可にする)。display:none にはしない (ショートカットキーからの操作を妨げないため)
         const host = createEmptySprite(divRoot, `sidemenuHost`, { x: 0, y: 0, w: g_sWidth, h: g_sHeight });
@@ -146,6 +148,14 @@
             });
             side.appendChild(btnKeymodeHelp);
         }
+        // 譜面選択のショートカット表示 (D / L) は非表示の標準部品側に作られるため、譜面選択ボタン上へ移す
+        [[`scDifficulty`, 28], [`scDifficultyList`, SIDE_W - 96]].forEach(([id, x]) => {
+            const scText = document.getElementById(id);
+            if (scText !== null) {
+                Object.assign(scText.style, { left: wUnit(x), top: wUnit(44) });
+                side.appendChild(scText);
+            }
+        });
         // 譜面名は括弧の前で折り返し、幅に合わせて文字を縮小する
         const updateDif = () => {
             const dif = document.getElementById(`sidemenuDif`);
