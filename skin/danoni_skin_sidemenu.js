@@ -284,6 +284,9 @@
         };
         const showItem = name => {
             currentItem = name;
+            // 付随設定のショートカットは、対応する設定の詳細を表示中だけ有効にする
+            if (name === `gauge`) { g_shortcutObj[PAGE].KeyE = { id: `lnkExcessive` }; } else { delete g_shortcutObj[PAGE].KeyE; }
+            if (name === `speed`) { g_shortcutObj[PAGE].KeyY = { id: `btnSpeedChange` }; } else { delete g_shortcutObj[PAGE].KeyY; }
             picker?.remove();
             picker = null;
             previewCleanup?.();
