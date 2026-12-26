@@ -4478,7 +4478,10 @@ const makeHelpPreview = (_parent, _key, _top, _height, {
 		const defaultFilterPos = 30;
 
 		const hidSudFlg = opt === `Hid&Sud+`;
-		let num = g_appearanceRanges.includes(opt) ? defaultFilterPos : (g_hidSudObj.filterPosDefault[opt] ?? 0);
+		// 選択中の設定は現在のフィルター位置に追従し、それ以外は既定の位置で表示する
+		let num = g_appearanceRanges.includes(opt)
+			? (opt === g_stateObj.appearance ? g_hidSudObj.filterPos : defaultFilterPos)
+			: (g_hidSudObj.filterPosDefault[opt] ?? 0);
 		if (hidSudFlg) {
 			num = Math.min(num, 50);
 		}
@@ -6685,6 +6688,7 @@ const createSettingsDisplayWindow = (_sprite, { createRingSettings = hasRingNote
 	g_handler.addListener(appearanceSlider, `input`, () => {
 		g_hidSudObj.filterPos = inputSlider(appearanceSlider, lblAppearancePos, `appearance`);
 		updateSettingSummary();
+		notifySettingChange(`appearance`);
 	}, false);
 
 	const dispAppearanceSlider = () => {
