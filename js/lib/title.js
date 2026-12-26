@@ -1233,6 +1233,10 @@ const dataMgtInit = () => {
 						localStorage.setItem(g_localStorageUrlOrg, JSON.stringify(workStorage));
 					} else if (g_resetFunc.has(key) || keyList.includes(key.slice(`XX`.length))) {
 						Object.assign(g_localStorageMgt, data);
+						if (key === `environment` && data.skinType === undefined) {
+							// バックアップにスキン選択が無い場合は、未選択の状態に戻す
+							delete g_localStorageMgt.skinType;
+						}
 						// Environment の復元ではバックアップのスキン選択に戻す
 						saveLocalStorage(g_localStorageMgt, { preserveSkinType: key !== `environment` });
 					} else if (keyList.includes(key)) {
