@@ -380,7 +380,9 @@ const titleInit = (_initFlg = false) => {
 		};
 		// スキンJSの読込に失敗した場合は、選択名だけでは実際に適用されているか分からないため明示する
 		const skinJsFailed = Object.entries(g_loadObj).some(([url, loaded]) =>
-			!loaded && url.includes(`danoni_skin_`) && url.endsWith(`.js`));
+			!loaded && url.includes(`danoni_skin_`) && url.endsWith(`.js`))
+			// sidemenu は読込できても設定画面が登録されていなければ適用されていない
+			|| (g_skinTypeObj.val.split(`,`).includes(`sidemenu`) && !g_settingPages.has(`sidemenuOption`));
 		const skinTypeText = `Skin: ${g_skinTypeObj.val}${skinJsFailed ? ` (not loaded)` : ``}`;
 		divRoot.appendChild(createCss2Button(`btnSkinType`, escapeHtml(skinTypeText), () => true, {
 			...g_lblPosObj.btnSkinType,
@@ -1183,7 +1185,7 @@ const dataMgtInit = () => {
 					if (g_resetFunc.has(key)) {
 						backupData.set(key, JSON.parse(JSON.stringify(g_localStorageMgt)));
 						g_resetFunc.get(key)();
-						localStorage.setItem(g_localStorageUrl, JSON.stringify(g_localStorageMgt));
+						saveLocalStorage(g_localStorageMgt);
 
 					} else if (keyList.includes(key)) {
 						const storage = parseStorageData(`danonicw-${key}k`);
@@ -1195,7 +1197,7 @@ const dataMgtInit = () => {
 						} else {
 							backupData.set(`XX` + key, JSON.parse(JSON.stringify(g_localStorageMgt)));
 							g_settings.keyStorages.forEach(val => delete g_localStorageMgt[`${val}${key}`]);
-							localStorage.setItem(g_localStorageUrl, JSON.stringify(g_localStorageMgt));
+							saveLocalStorage(g_localStorageMgt);
 						}
 					}
 				});
@@ -1219,7 +1221,7 @@ const dataMgtInit = () => {
 				backup.forEach(([key, data]) => {
 					if (g_resetFunc.has(key) || keyList.includes(key.slice(`XX`.length))) {
 						Object.assign(g_localStorageMgt, data);
-						localStorage.setItem(g_localStorageUrl, JSON.stringify(g_localStorageMgt));
+						saveLocalStorage(g_localStorageMgt);
 					} else if (keyList.includes(key)) {
 						localStorage.setItem(`danonicw-${key}k`, JSON.stringify(data));
 					}
