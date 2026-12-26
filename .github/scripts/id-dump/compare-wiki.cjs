@@ -192,7 +192,7 @@ const scenarioLines = [];
 scenarioLines.push('#### シナリオ実行状況', '');
 scenarioLines.push('|シナリオ|収集ID数|結果|シナリオ中に一度も現れず、押せなかったボタン(IDの改名・条件未達の可能性)|', '|---|---|---|---|');
 for (const [name, r] of Object.entries(obs.scenarios)) {
-	scenarioLines.push(`|${name}|${r.ids}|${r.failure ? '⚠️ ' + r.failure : 'ok (' + r.seconds + 's)'}|${r.missedClicks.length ? r.missedClicks.map(x => `\`${x}\``).join(' ') : '-'}|`);
+	scenarioLines.push(`|${name}|${r.ids}|${r.skipped ? 'skipped: ' + r.skipped : r.failure ? '⚠️ ' + r.failure : 'ok (' + r.seconds + 's)'}|${r.missedClicks.length ? r.missedClicks.map(x => `\`${x}\``).join(' ') : '-'}|`);
 }
 scenarioLines.push('');
 
