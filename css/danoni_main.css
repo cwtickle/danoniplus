@@ -612,6 +612,7 @@ input[type="color"] {
 /* 設定画面：判定範囲詳細 */
 .settings_judgRangeTable {
 	display: table;
+	table-layout: fixed;
 	box-sizing: border-box;
 	width: 100%;
 	border: 1px solid #666666;
@@ -625,6 +626,8 @@ input[type="color"] {
 
 .settings_judgRangeCell {
 	display: table-cell;
+	box-sizing: border-box;
+	overflow: hidden;
 	border: 1px solid #444444;
 	padding: 1px 4px;
 	text-align: center;

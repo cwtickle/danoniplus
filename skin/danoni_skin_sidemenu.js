@@ -240,7 +240,7 @@
         const judgRangePart = document.getElementById(`lblJudgRangeView`);
         if (judgRangePart !== null) {
             panel.appendChild(judgRangePart);
-            Object.assign(judgRangePart.style, { left: wUnit(0), top: wUnit(90), width: wUnit(panelW) });
+            Object.assign(judgRangePart.style, { left: wUnit(0), top: wUnit(90), width: wUnit(panelW), fontSize: wUnit(Math.min(12, 12 * panelW / 405)) });
         }
 
         // 曲中変更 (Speed を選んだときだけ表示。タッチでも切り替えられるようにする)
