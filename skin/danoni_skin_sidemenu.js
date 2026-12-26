@@ -261,7 +261,7 @@
         let picker = null;
         let previewCleanup = null;
         // Displayプレビューを詳細ヘルプの代わりに表示する設定 (Opacity, HitPosition, StepZone〜Score)
-        const previewItems = [`opacity`, `hitPosition`, `d_stepzone`, `d_judgment`, `d_lifegauge`, `d_score`];
+        const previewItems = [`opacity`, `hitPosition`, `d_stepzone`, `d_judgment`, `d_lifegauge`, `d_score`, `d_musicinfo`];
         // 右側の詳細表示を空にする (使える設定が無いグループへ切り替えたとき用)
         const clearDetail = () => {
             currentItem = ``;
