@@ -3195,8 +3195,9 @@ const makeHelpBody = (_body, _msg, _stateKey) => {
 	markCurrentRows();
 	markHelpRows(currentVals);
 
-	// summary: true は概要のみ (説明行を全て隠す)、false は選択肢にある説明だけを表示する
-	const hideOptionRows = (_summaryOnly = true) => {
+	// summary: true は概要のみ (説明行を全て隠す)、false は選択肢にある説明だけ、
+	// 'current' は概要と現在値の説明だけを表示する
+	const hideOptionRows = (_summary = true) => {
 		const names = new Set([...optNames.values()].flat().map(String));
 		// ラベル置換が無効でも、ヘルプ本文の表示名 (360° など) を選択肢として認識する
 		[...optNames.keys()].forEach(val => {
@@ -3209,8 +3210,14 @@ const makeHelpBody = (_body, _msg, _stateKey) => {
 				names.add(getStgDetailName(val));
 			});
 		}
+		const { currentNames } = getHelpValueNames(_stateKey);
+		[...optNames.keys()].forEach(val => {
+			if (currentNames.includes(val) && g_lblNameObj[`u_${val}`] !== undefined) currentNames.push(g_lblNameObj[`u_${val}`]);
+		});
 		rowElms.forEach(({ nameList, row }) => {
-			if (_summaryOnly || !nameList.some(name => names.has(name))) row.style.display = `none`;
+			if (_summary === true
+				|| (_summary === `current` ? !nameList.some(name => currentNames.includes(name))
+					: !nameList.some(name => names.has(name)))) row.style.display = `none`;
 		});
 	};
 
@@ -3358,7 +3365,7 @@ const closeHelpOverlay = () => {
  * 埋め込み表示中の詳細ヘルプの設定 (オーバーレイを開く間は一時的に外し、閉じたときに復元する)
  * - rendered: 画面上に作成済みかどうか
  * - stop: 作成したプレビューの停止処理 (親要素が外れた後でも、自分のプレビューだけを止めるために保持)
- * @type {{ parent: HTMLElement, msg: string, stateKey: string, area: object, summary: boolean, preview: object, rendered: boolean, stop: Function }|null}
+ * @type {{ parent: HTMLElement, msg: string, stateKey: string, area: object, summary: boolean|string, preview: object, rendered: boolean, stop: Function }|null}
  */
 let g_helpPane = null;
 
@@ -3384,7 +3391,8 @@ const withHelpPaneLock = _func => {
  * - 本文と、設定によってはプレビューを表示する。見出しや閉じるボタンは表示しない
  * - 表示済みの場合は、内容を差し替える
  * - 設定が変更されたときは、自動的に内容を作り直す (refreshHelpPane)
- * - summary: true の場合は概要とプレビューだけを表示し、false の場合は選択肢にある説明だけを表示する
+ * - summary: true の場合は概要とプレビューだけ、'current' の場合は概要・現在値の説明とプレビューだけ、
+ *   false の場合は選択肢にある説明だけを表示する
  * @param {HTMLElement} _parent 表示先の親要素
  * @param {string} _msg g_msgObj の文字列
  * @param {string} _stateKey g_stateObj のキー
@@ -3393,7 +3401,8 @@ const withHelpPaneLock = _func => {
  * @param {number} _area.y 配置Y座標
  * @param {number} _area.w 幅
  * @param {number} _area.h 高さ (プレビューがある設定は、この高さの helpPreviewRate 分をプレビューに使用)
- * @param {boolean} [_area.summary=true] true: 概要のみ表示 / false: 選択肢にある説明だけを表示
+ * @param {boolean|string} [_area.summary=true] true: 概要のみ表示 / 'current': 概要と現在値の説明だけを表示 /
+ *   false: 選択肢にある説明だけを表示 (いずれもプレビューがある場合のみ。プレビューが無い場合は全て表示)
  * @param {boolean} [_area.apply=true] プレビューの選択を、実際の設定 (g_stateObj) へ反映するか。
  *   反映する場合、プレビューの自動切替は行わず、設定が使えない場合 (xxxUse: false など) は選択できない。
  *   設定画面に対象の設定がない場合は、反映せず従来どおり (自動切替あり) の表示になる
