@@ -1181,7 +1181,8 @@ const dataMgtInit = () => {
 					if (g_resetFunc.has(key)) {
 						backupData.set(key, JSON.parse(JSON.stringify(g_localStorageMgt)));
 						g_resetFunc.get(key)();
-						saveLocalStorage(g_localStorageMgt);
+						// Others のリセットではスキン選択も消すため、保存済みの値を引き継がない
+						saveLocalStorage(g_localStorageMgt, { preserveSkinType: key !== `others` });
 
 					} else if (keyList.includes(key)) {
 						const storage = parseStorageData(`danonicw-${key}k`);
