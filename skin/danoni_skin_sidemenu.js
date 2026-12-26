@@ -344,8 +344,7 @@
             // Gauge は表と Excessive の下に、Excessive の説明も含めて表示する
             const msg = gaugeFlg ? `${g_msgObj.gauge}\n\n[Excessive] ${g_msgObj.excessive}` : g_msgObj[key];
             // プレビューがある場合は概要と現在値の説明だけを表示し、プレビュー・Canvas側を大きく見せる
-            // プレビューボタンは Velocity〜ArrowEffect の Canvas 上のものだけ有効にする
-            openHelpPane(helpArea, msg, key, { x: 0, y: 0, w: panelW, h: panelH - helpY, chips: g_displayHelpDefs[key] !== undefined, previewRate: 0.68, summary: `current` });
+            openHelpPane(helpArea, msg, key, { x: 0, y: 0, w: panelW, h: panelH - helpY, chips: false, previewRate: 0.68, summary: `current` });
         };
 
         let list = null;
