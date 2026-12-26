@@ -379,7 +379,7 @@ const titleInit = (_initFlg = false) => {
 			location.reload();
 		};
 		const skinTypeText = `Skin: ${g_skinTypeObj.val}`;
-		divRoot.appendChild(createCss2Button(`btnSkinType`, skinTypeText, () => true, {
+		divRoot.appendChild(createCss2Button(`btnSkinType`, escapeHtml(skinTypeText), () => true, {
 			...g_lblPosObj.btnSkinType,
 			siz: getFontSize2(skinTypeText, g_lblPosObj.btnSkinType.w - 10, { maxSiz: 14, minSiz: 9 }),
 			resetFunc: () => switchSkinType(1),
