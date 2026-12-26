@@ -178,7 +178,9 @@
         };
         updateDif();
         // 譜面名の更新を、標準のボタンの表示から追従する
-        new MutationObserver(updateDif).observe(lnkDifficulty, { childList: true, characterData: true, subtree: true });
+        const difObserver = new MutationObserver(updateDif);
+        difObserver.observe(lnkDifficulty, { childList: true, characterData: true, subtree: true });
+        g_settingCleanups.push(() => difObserver.disconnect());
         // 譜面一覧は scoreDetail と同じく画面中央に置く
         // 譜面一覧・scoreDetail が開いている間は左右とも半透明にして操作不可にする
         // (iボタンとData Saveは領域の外に置くため押せる)
@@ -196,7 +198,9 @@
                 el.classList.toggle(`sidemenuLocked`, v);
             });
         };
-        new MutationObserver(updateSidemenuLock).observe(divRoot, { childList: true });
+        const lockObserver = new MutationObserver(updateSidemenuLock);
+        lockObserver.observe(divRoot, { childList: true });
+        g_settingCleanups.push(() => lockObserver.disconnect());
 
         // 右側の領域
         const heading = createDivCss2Label(`sidemenuHeading`, ``, { x: 0, y: 0, w: panelW - 40, h: 30, siz: 18, align: C_ALIGN_LEFT });
@@ -219,7 +223,9 @@
                 divRoot.appendChild(btn);
             });
             const sd = document.getElementById(`scoreDetail`);
-            new MutationObserver(updateSidemenuLock).observe(sd, { attributes: true, attributeFilter: [`style`] });
+            const sdObserver = new MutationObserver(updateSidemenuLock);
+            sdObserver.observe(sd, { attributes: true, attributeFilter: [`style`] });
+            g_settingCleanups.push(() => sdObserver.disconnect());
             sd.style.left = wUnit((g_sWidth - 460) / 2);
             divRoot.appendChild(sd);
         }

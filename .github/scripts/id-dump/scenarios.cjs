@@ -508,12 +508,14 @@ const scenarios = [
 		screens: ['title'],
 		dos: '|skinType=default$light|',
 		run: async api => {
-			await api.require('title');
-			await api.suppressGuides();
+			if (!(await api.require('title'))) {
+				return;
+			}
 			if (await api.eval(() => typeof g_skinTypeObj === 'undefined')) {
 				api.skip('対象が古く、skinTypeの$区切り候補に対応していません');
 				return;
 			}
+			await api.suppressGuides();
 			if (!(await api.has('btnSkinType'))) {
 				api.fails.push('スキン切替ボタン(btnSkinType)が表示されませんでした');
 			}

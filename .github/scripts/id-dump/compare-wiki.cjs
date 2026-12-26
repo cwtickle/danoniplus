@@ -237,7 +237,7 @@ const compareSections = wikiParsed => {
 	// 宣言の無い旧形式の observed.json は、従来どおり全シナリオを対象にする。
 	const secScreens = sec.def.screens || ['pseudoFullscreen'];
 	const covers = r => !r.screens || r.screens.some(x => secScreens.includes(x));
-	const relevant = Object.entries(obs.scenarios).filter(([n, r]) => inScope(n) && covers(r));
+	const relevant = Object.entries(obs.scenarios).filter(([n, r]) => !r.skipped && inScope(n) && covers(r));
 	const failedScenarios = relevant.filter(([, r]) => r.failure).map(([n, r]) => ({ name: n, failure: r.failure }));
 	const status = relevant.length === 0 ? 'not-run' : observed.size === 0 ? 'no-observation' : 'ok';
 	const secBase = { title: sec.title, wikiEntries: sec.entries.length, status, scenarios: relevant.map(([n]) => n), failedScenarios };
