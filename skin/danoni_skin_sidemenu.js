@@ -17,8 +17,9 @@
  * カスタムイベントは、標準の設定画面 (option) とは分けて sidemenuOption を使う。
  * 従来の option 向けに div 要素を指定するような処理が、この画面でエラーになるのを避けるため。
  * 派生スキンを作る場合は、このファイルで定義する拡張プロパティとして扱う。
- *   g_customJsObj.sidemenuOption.push(() => { ... });
- *   g_skinJsObj.sidemenuOption.push(() => { ... });
+ * スキンjsとカスタムjsの読み込み順は保証されないため、登録側でも ??= で用意してから push する。
+ *   (g_customJsObj.sidemenuOption ??= []).push(() => { ... });
+ *   (g_skinJsObj.sidemenuOption ??= []).push(() => { ... });
  */
 (() => {
     // カスタムイベント用の拡張プロパティ (本体の g_customJsObj / g_skinJsObj には無いため、ここで定義する)
