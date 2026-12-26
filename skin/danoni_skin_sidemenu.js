@@ -13,8 +13,18 @@
  *
  * 使い方: 譜面ヘッダーで |skinType=default,sidemenu| を指定する。
  *         |skinType=$light$default,sidemenu| のように $ 区切りで指定すると、タイトル画面で切り替えられる。
+ *
+ * カスタムイベントは、標準の設定画面 (option) とは分けて sidemenuOption を使う。
+ * 従来の option 向けに div 要素を指定するような処理が、この画面でエラーになるのを避けるため。
+ * 派生スキンを作る場合は、このファイルで定義する拡張プロパティとして扱う。
+ *   g_customJsObj.sidemenuOption.push(() => { ... });
+ *   g_skinJsObj.sidemenuOption.push(() => { ... });
  */
 (() => {
+    // カスタムイベント用の拡張プロパティ (本体の g_customJsObj / g_skinJsObj には無いため、ここで定義する)
+    g_customJsObj.sidemenuOption ??= [];
+    g_skinJsObj.sidemenuOption ??= [];
+
     const SIDE_W = 190;
     const PAGE = `sidemenuOption`;
 
@@ -304,9 +314,9 @@
         };
         selectGroup(currentGroup);
 
-        // ユーザカスタムイベント(初期)
-        safeExecuteCustomHooks(`g_skinJsObj.option`, g_skinJsObj.option);
-        safeExecuteCustomHooks(`g_customJsObj.option`, g_customJsObj.option);
+        // ユーザカスタムイベント(初期)。標準の option とは分けて sidemenuOption を呼ぶ
+        safeExecuteCustomHooks(`g_skinJsObj.sidemenuOption`, g_skinJsObj.sidemenuOption);
+        safeExecuteCustomHooks(`g_customJsObj.sidemenuOption`, g_customJsObj.sidemenuOption);
 
         // ボタン描画 (設定画面間の移動ボタンは、グループの切り替えがあるため使わない)
         commonSettingBtn();
