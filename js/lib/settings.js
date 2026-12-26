@@ -2748,7 +2748,11 @@ const createSettingList = (_parent, _items, {
 			row.style.boxSizing = borderFlg ? `border-box` : ``;
 			const nonDefault = highlightNonDefault && name !== `speed`
 				&& name in g_settingDefaults && g_stateObj[name] !== g_settingDefaults[name];
-			row.innerHTML = showValue ? `${label}<span style="float:right;font-size:70%;${nonDefault ? `color:${g_headerObj.baseBrightFlg ? `#cc6600` : `#ffcc66`};font-weight:bold` : `opacity:0.75`}">${getSettingText(name)}</span>` : label;
+			// 一覧に無い付随設定 (曲中変更・Excessive) が初期値と異なる場合は、親の設定の行に添えて示す
+			const subName = { speed: `speedChange`, gauge: `excessive` }[name];
+			const subNonDefault = highlightNonDefault && subName !== undefined && g_stateObj[subName] === C_FLG_ON;
+			const subText = subNonDefault ? ` +${g_lblNameObj[subName] ?? subName}` : ``;
+			row.innerHTML = showValue ? `${label}<span style="float:right;font-size:70%;${nonDefault || subNonDefault ? `color:${g_headerObj.baseBrightFlg ? `#cc6600` : `#ffcc66`};font-weight:bold` : `opacity:0.75`}">${getSettingText(name)}${subText}</span>` : label;
 			// 選択中の行は、譜面明細 (scoreDetail) の選択中ボタンと同じ表示にする
 			row.classList.toggle(g_cssObj.button_Setting, name === current);
 			row.classList.toggle(g_cssObj.button_Default, name !== current);
