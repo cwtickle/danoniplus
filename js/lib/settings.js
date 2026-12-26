@@ -2748,7 +2748,7 @@ const createSettingList = (_parent, _items, {
 			row.style.boxSizing = borderFlg ? `border-box` : ``;
 			const nonDefault = highlightNonDefault && name !== `speed`
 				&& name in g_settingDefaults && g_stateObj[name] !== g_settingDefaults[name];
-			row.innerHTML = showValue ? `${label}<span style="float:right;font-size:70%;${nonDefault ? `color:#ffcc66;font-weight:bold` : `opacity:0.75`}">${getSettingText(name)}</span>` : label;
+			row.innerHTML = showValue ? `${label}<span style="float:right;font-size:70%;${nonDefault ? `color:${g_headerObj.baseBrightFlg ? `#cc6600` : `#ffcc66`};font-weight:bold` : `opacity:0.75`}">${getSettingText(name)}</span>` : label;
 			// 選択中の行は、譜面明細 (scoreDetail) の選択中ボタンと同じ表示にする
 			row.classList.toggle(g_cssObj.button_Setting, name === current);
 			row.classList.toggle(g_cssObj.button_Default, name !== current);
