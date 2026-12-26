@@ -106,7 +106,14 @@
         if (!visibleGroups.includes(currentGroup)) {
             currentGroup = visibleGroups[0];
         }
-        g_shortcutObj[PAGE] = { ...Object.fromEntries(Object.entries(g_shortcutObj.option).filter(([key]) => !key.includes(`Arrow`))), Tab: { id: `sidemenuTab${visibleGroups[1]?.name ?? `settings`}` }, ShiftLeft_Tab: { id: `sidemenuTabsettings` }, ShiftRight_Tab: { id: `sidemenuTabsettings` } };
+        // 標準画面の設定ショートカット (S: Shuffle など) は引き継がず、画面操作のものだけ残す
+        // (タブを切り替えても裏で設定が変わってしまうため)
+        const keepShortcutIds = new Set([`btnGuide`, `lnkDifficultyL`, `lnkDifficultyR`, `lnkDifficulty`, `btnKeymodeHelp`,
+            `btnGraph`, `lnkDensityG`, `lnkSpeedG`, `lnkToolDifG`, `lnkHighScoreG`, `lnkMiniMapG`, `lnkDifInfo`,
+            `lnkMiniMapRev`, `btnSave`, `lnkHighScore`, `btnBack`, `btnKeyConfig`, `btnPlay`, `btnSettingSummary`, ``]);
+        g_shortcutObj[PAGE] = { ...Object.fromEntries(Object.entries(g_shortcutObj.option)
+            .filter(([key, val]) => !key.includes(`Arrow`) && keepShortcutIds.has(val.id))),
+            Tab: { id: `sidemenuTab${visibleGroups[1]?.name ?? `settings`}` }, ShiftLeft_Tab: { id: `sidemenuTabsettings` }, ShiftRight_Tab: { id: `sidemenuTabsettings` } };
         // ショートカット表示 (Back / KeyConfig / PLAY / Data Save) の対象ボタン
         g_btnPatterns[PAGE] = { Back: 0, KeyConfig: 0, Play: 0, Save: -10, SettingSummary: -10 };
 
