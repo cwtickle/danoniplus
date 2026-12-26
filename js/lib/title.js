@@ -382,7 +382,7 @@ const titleInit = (_initFlg = false) => {
 		const skinJsFailed = Object.entries(g_loadObj).some(([url, loaded]) =>
 			!loaded && url.includes(`danoni_skin_`) && url.endsWith(`.js`))
 			// sidemenu は読込できても設定画面が登録されていなければ適用されていない
-			|| (g_skinTypeObj.val.split(`,`).includes(`sidemenu`) && g_skinJsObj.sidemenuRegistered !== true);
+			|| (g_skinTypeObj.val.split(`,`).includes(`sidemenu`) && g_settingPages.get(`option`) !== g_skinJsObj.sidemenuRegistered);
 		const skinTypeText = `Skin: ${g_skinTypeObj.val}${skinJsFailed ? ` (not loaded)` : ``}`;
 		divRoot.appendChild(createCss2Button(`btnSkinType`, escapeHtml(skinTypeText), () => true, {
 			...g_lblPosObj.btnSkinType,
