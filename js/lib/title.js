@@ -1183,6 +1183,13 @@ const dataMgtInit = () => {
 						g_resetFunc.get(key)();
 						// Environment のリセットではスキン選択も消すため、保存済みの値を引き継がない
 						saveLocalStorage(g_localStorageMgt, { preserveSkinType: key !== `environment` });
+						if (key === `environment` && g_localStorageUrl !== g_localStorageUrlOrg) {
+							// 選曲モードではスキン選択が作品別ストレージにあるため、そちらも消す (復元用に控える)
+							const workStorage = parseStorageData(g_localStorageUrlOrg);
+							backupData.set(`skinType`, { skinType: workStorage.skinType });
+							delete workStorage.skinType;
+							localStorage.setItem(g_localStorageUrlOrg, JSON.stringify(workStorage));
+						}
 
 					} else if (keyList.includes(key)) {
 						const storage = parseStorageData(`danonicw-${key}k`);
@@ -1216,7 +1223,15 @@ const dataMgtInit = () => {
 			const backup = JSON.parse(sessionStorage.getItem(`resetBackup${g_settings.musicIdxNum}`));
 			if (backup && window.confirm(g_msgObj.dataRestoreConfirm)) {
 				backup.forEach(([key, data]) => {
-					if (g_resetFunc.has(key) || keyList.includes(key.slice(`XX`.length))) {
+					if (key === `skinType`) {
+						const workStorage = parseStorageData(g_localStorageUrlOrg);
+						if (data.skinType === undefined) {
+							delete workStorage.skinType;
+						} else {
+							workStorage.skinType = data.skinType;
+						}
+						localStorage.setItem(g_localStorageUrlOrg, JSON.stringify(workStorage));
+					} else if (g_resetFunc.has(key) || keyList.includes(key.slice(`XX`.length))) {
 						Object.assign(g_localStorageMgt, data);
 						// Environment の復元ではバックアップのスキン選択に戻す
 						saveLocalStorage(g_localStorageMgt, { preserveSkinType: key !== `environment` });
