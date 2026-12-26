@@ -3118,8 +3118,10 @@ const getHelpCurrentLine = (_msgKey, _stateKey = _msgKey) => {
 	const lines = parseHelpLines(helpMsg);
 	return {
 		summary: lines.filter(line => line.name === undefined && line.text !== ``).map(line => line.text),
+		// Fast/Slow のように区切り文字を含む選択肢名があるため、名前全体でも照合する
 		current: lines.filter(line => line.name !== undefined &&
-			line.name.split(`/`).some(name => currentNames.includes(name.trim()))).map(line => ({ name: line.name, desc: line.desc })),
+			[line.name, ...line.name.split(`/`).map(name => name.trim())]
+				.some(name => currentNames.includes(name))).map(line => ({ name: line.name, desc: line.desc })),
 	};
 };
 
@@ -3151,7 +3153,8 @@ const makeHelpBody = (_body, _msg, _stateKey) => {
 			row.textContent = line.text;
 			if (line.text === ``) row.style.height = `0.8em`;
 		} else {
-			const nameList = line.name.split(`/`).map(name => name.trim());
+			// Fast/Slow のように区切り文字を含む選択肢名があるため、名前全体も候補に入れる
+			const nameList = [...new Set([line.name, ...line.name.split(`/`).map(name => name.trim())])];
 			const nameElm = document.createElement(`span`);
 			const descElm = document.createElement(`span`);
 			nameElm.textContent = `[${line.name}]`;
