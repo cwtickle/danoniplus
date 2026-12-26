@@ -313,6 +313,7 @@ const scenarios = [
 			'|setShadowColor=Default|frzShadowColor=Default|',
 			'|excessiveJdgUse=true|',
 			'|stepY=100|',
+			'|skinType=default$light|',
 		].join('\n'),
 		run: api => fullTour(api, { keepFullscreen: true, difSelector: true, firstDif: true, appearance: true, frzReturn: true, stepAreaHalfway: true, speedChange: true, mash: 5000 }),
 	},
