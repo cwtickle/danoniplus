@@ -1475,7 +1475,7 @@ const g_settingDefaults = Object.fromEntries(
         `appearance`, `opacity`, `hitPosition`, `ringSpeed`, `ringGuide`,
         `d_stepzone`, `d_judgment`, `d_lifegauge`, `d_score`, `d_musicinfo`, `d_filterline`,
         `d_velocity`, `d_color`, `d_background`, `d_arroweffect`,
-        `playWindow`, `stepArea`, `frzReturn`, `frzReturnType`, `shaking`, `effect`, `camoufrage`, `camoufrageType`,
+        `playWindow`, `playWindowType`, `stepArea`, `frzReturn`, `frzReturnType`, `shaking`, `effect`, `camoufrage`, `camoufrageType`,
         `swapping`, `judgRange`, `autoRetry`].map(name => [name, g_stateObj[name]]));
 
 const C_VAL_MAXLIFE = 1000;
