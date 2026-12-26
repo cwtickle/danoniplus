@@ -378,12 +378,8 @@ const titleInit = (_initFlg = false) => {
 			}
 			location.reload();
 		};
-		// スキンJSの読込に失敗した場合は、選択名だけでは実際に適用されているか分からないため明示する
-		const skinJsFailed = Object.entries(g_loadObj).some(([url, loaded]) =>
-			!loaded && url.includes(`danoni_skin_`) && url.endsWith(`.js`))
-			// sidemenu は読込できても設定画面が登録されていなければ適用されていない
-			|| (g_skinTypeObj.val.split(`,`).includes(`sidemenu`) && g_settingPages.get(`option`) !== g_skinJsObj.sidemenuRegistered);
-		const skinTypeText = `Skin: ${g_skinTypeObj.val}${skinJsFailed ? ` (not loaded)` : ``}`;
+		// スキンCSSのみで問題ない場合があるため、スキンJSの有無は警告しない
+		const skinTypeText = `Skin: ${g_skinTypeObj.val}`;
 		divRoot.appendChild(createCss2Button(`btnSkinType`, escapeHtml(skinTypeText), () => true, {
 			...g_lblPosObj.btnSkinType,
 			siz: getFontSize2(skinTypeText, g_lblPosObj.btnSkinType.w - 10, { maxSiz: 14, minSiz: 9 }),
