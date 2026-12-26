@@ -403,8 +403,6 @@
 
     // 標準の設定画面 (option) を差し替える。Display, Ex-Settings はグループとして含めるため、設定画面間の移動からは外す
     registerSettingScreen(PAGE, sidemenuOptionInit, { replace: `option` });
-    // タイトル画面で、読込できても登録できていない場合を区別するための印
-    g_skinJsObj.sidemenuRegistered = sidemenuOptionInit;
     [`settingsDisplay`, `exSetting`].forEach(name => {
         g_settings.settingWindows = g_settings.settingWindows.filter(func => func !== g_settingPages.get(name));
     });
