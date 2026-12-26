@@ -2680,13 +2680,14 @@ const createSettingPicker = (_parent, _settingName, {
  * @param {string} [object.selected] 最初に選択する設定名 (省略時は先頭の使える設定)
  * @param {function(string): void} [object.onSelect] 選択が変わったときの処理 (引数: 設定名)
  * @param {string} [object.shortcutPage] ショートカットキーを登録する画面名 (g_shortcutObj のキー)。省略時は登録しない
+ * @param {boolean} [object.highlightNonDefault=false] 初期値 (g_settingDefaults) と異なる設定の現在値を強調するか (Speedは対象外)
  * @param {Array<string>} [object.borders] カテゴリの境界として上辺にボーダーを引く設定名の一覧。
  *   その設定が使えず一覧から詰められる場合は、次に表示される設定の上辺に引く (先頭になる場合は引かない)
  * @returns {{id: string, select: function, getSelected: function, moveItem: function, stepValue: function, refresh: function, remove: function}|null} 同じIDの部品が既にある場合は null
  */
 const createSettingList = (_parent, _items, {
 	id = `settingList`, x = g_btnX(), y = 0, w = g_btnWidth(1 / 4), h = g_sHeight - 200, rowH = g_limitObj.btnHeight,
-	siz = g_limitObj.btnSiz, showValue = true, selected, onSelect = () => { }, shortcutPage, borders = [],
+	siz = g_limitObj.btnSiz, showValue = true, selected, onSelect = () => { }, shortcutPage, borders = [], highlightNonDefault = false,
 } = {}) => {
 	if (document.getElementById(id) !== null) {
 		return null;
@@ -2745,7 +2746,9 @@ const createSettingList = (_parent, _items, {
 			const borderFlg = pos > 0 && borderNames.has(name);
 			row.style.borderTop = borderFlg ? `2px solid rgba(128, 128, 128, 0.9)` : ``;
 			row.style.boxSizing = borderFlg ? `border-box` : ``;
-			row.innerHTML = showValue ? `${label}<span style="float:right;font-size:70%;opacity:0.75">${getSettingText(name)}</span>` : label;
+			const nonDefault = highlightNonDefault && name !== `speed`
+				&& name in g_settingDefaults && g_stateObj[name] !== g_settingDefaults[name];
+			row.innerHTML = showValue ? `${label}<span style="float:right;font-size:70%;${nonDefault ? `color:#ffcc66;font-weight:bold` : `opacity:0.75`}">${getSettingText(name)}</span>` : label;
 			// 選択中の行は、譜面明細 (scoreDetail) の選択中ボタンと同じ表示にする
 			row.classList.toggle(g_cssObj.button_Setting, name === current);
 			row.classList.toggle(g_cssObj.button_Default, name !== current);

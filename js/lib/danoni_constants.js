@@ -1469,6 +1469,15 @@ const g_stateObj = {
     speedGraphTarget: `Arrow`,
 };
 
+// 設定の初期値 (譜面ヘッダーや保存済み設定で上書きされる前の値。初期値と異なる設定の強調表示に使う)
+const g_settingDefaults = Object.fromEntries(
+    [`motion`, `reverse`, `scroll`, `shuffle`, `autoPlay`, `gauge`, `excessive`, `adjustment`, `fadein`, `volume`,
+        `appearance`, `opacity`, `hitPosition`, `ringSpeed`, `ringGuide`,
+        `d_stepzone`, `d_judgment`, `d_lifegauge`, `d_score`, `d_musicinfo`, `d_filterline`,
+        `d_velocity`, `d_color`, `d_background`, `d_arroweffect`,
+        `playWindow`, `stepArea`, `frzReturn`, `frzReturnType`, `shaking`, `effect`, `camoufrage`, `camoufrageType`,
+        `swapping`, `judgRange`, `autoRetry`].map(name => [name, g_stateObj[name]]));
+
 const C_VAL_MAXLIFE = 1000;
 let C_CLR_BORDER = `#555555`;
 const C_LFE_SURVIVAL = `Survival`;

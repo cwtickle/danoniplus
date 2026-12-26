@@ -365,7 +365,7 @@
             });
             list = createSettingList(side, getItems(group), {
                 id: `sidemenuList`, x: 0, y: 86, w: SIDE_W, h: g_sHeight - 86 - 110, rowH: 30, siz: 14,
-                shortcutPage: PAGE, onSelect: showItem, borders: group.borders ?? [],
+                shortcutPage: PAGE, onSelect: showItem, borders: group.borders ?? [], highlightNonDefault: true,
             });
             const first = list.getSelected();
             if (first !== ``) {
