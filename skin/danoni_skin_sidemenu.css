@@ -15,7 +15,6 @@
 #scoreDetail { margin-left: auto; }
 #sidemenuSide { transition: opacity .2s; }
 #sidemenuSide.sidemenuLocked * { pointer-events: none !important; }
-#sidemenuList [aria-current="true"] { background: rgba(255,255,255,0.18); }
 
 #sidemenuPanel #appearanceSlider { width: 100%; }
 

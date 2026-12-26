@@ -2746,7 +2746,9 @@ const createSettingList = (_parent, _items, {
 			row.style.borderTop = borderFlg ? `2px solid rgba(128, 128, 128, 0.9)` : ``;
 			row.style.boxSizing = borderFlg ? `border-box` : ``;
 			row.innerHTML = showValue ? `${label}<span style="float:right;font-size:70%;opacity:0.75">${getSettingText(name)}</span>` : label;
-			row.classList.toggle(g_cssObj.button_RevON, name === current);
+			// 選択中の行は、譜面明細 (scoreDetail) の選択中ボタンと同じ表示にする
+			row.classList.toggle(g_cssObj.button_Setting, name === current);
+			row.classList.toggle(g_cssObj.button_Default, name !== current);
 			if (name === current) {
 				row.setAttribute(`aria-current`, `true`);
 			} else {
