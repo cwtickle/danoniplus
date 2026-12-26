@@ -280,8 +280,7 @@
             // 値の幅が大きい設定は、< > のボタンで変更する (スライダーは、そのままでは細かい値を選びにくいため)
             const pattern = stepperItems.includes(name) ? `stepper` : undefined;
             // Speed / RingSpeed は、左右ボタンで0.25倍ずつ動かす (1目盛り = 0.05倍)
-            const stepNum = [`speed`, `ringSpeed`].includes(name) ? 5 : 1;
-            picker = createSettingPicker(pickerArea, name, { id: `sidemenuPk`, x: 0, y: 0, w: panelW, h: 44, pattern, stepNum });
+            picker = createSettingPicker(pickerArea, name, { id: `sidemenuPk`, x: 0, y: 0, w: panelW, h: 44, pattern });
             const gaugeFlg = name === `gauge`;
             // Appearance の範囲スライダーとロックボタンは、選択中だけ右側の領域へ移して表示する
             // (範囲指定のモード以外では、標準画面と同様にスライダーとロックボタンを出さない)
