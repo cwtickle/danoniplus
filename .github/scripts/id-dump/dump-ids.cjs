@@ -191,6 +191,9 @@ const makeApi = page => {
 		missed: [],
 		fails: [],
 		notes: [],
+		skipped: null,
+		/** 対象のバージョンが古く、このシナリオの前提が無い場合に呼ぶ。観測したIDは集計しない */
+		skip: reason => { api.skipped = reason; },
 	};
 	return api;
 };
@@ -243,7 +246,8 @@ const applyDosOverride = (html, override) => {
 		if (overrideError) failure = failure || `ヘッダー上書きに失敗: ${overrideError}`;
 		// 必須の画面遷移に失敗していた場合も、失敗として記録する(ログ上は完走していても ok 扱いにしない)
 		if (!failure && api.fails.length) failure = [...new Set(api.fails)].join(' / ');
-		const rows = await page.evaluate(() =>
+		const skipped = api.skipped && !failure ? api.skipped : null;
+		const rows = skipped ? [] : await page.evaluate(() =>
 			[...window.__idLog.values()].map(r => ({ screen: r.screen, id: r.id, parents: [...r.parents], out: r.out })));
 		for (const r of rows) {
 			const scr = (result.screens[r.screen] ??= {});
@@ -260,12 +264,12 @@ const applyDosOverride = (html, override) => {
 		const declared = new Set([...(sc.screens || []), '?', 'initial', 'loadingIos']);
 		const undeclaredScreens = [...new Set(rows.map(r => r.screen))].filter(x => !declared.has(x));
 		result.scenarios[sc.name] = {
-			screens: sc.screens || null, undeclaredScreens,
+			screens: sc.screens || null, undeclaredScreens, skipped,
 			ids: rows.length, overrideError, fails: [...new Set(api.fails)], missedClicks, notes: api.notes, pageErrors: errors.slice(0, 5), failure,
 			seconds: Math.round((Date.now() - t0) / 100) / 10,
 		};
 		if (undeclaredScreens.length) console.warn(`[${sc.name}] 宣言外の画面を観測: ${undeclaredScreens.join(', ')} (scenarios.cjs の screens を更新してください)`);
-		console.log(`[${sc.name}] ids=${rows.length} missed=${missedClicks.length} ${failure ? 'FAILED: ' + failure : 'ok'} (${result.scenarios[sc.name].seconds}s)`);
+		console.log(`[${sc.name}] ids=${rows.length} missed=${missedClicks.length} ${skipped ? 'skipped: ' + skipped : failure ? 'FAILED: ' + failure : 'ok'} (${result.scenarios[sc.name].seconds}s)`);
 		await context.close();
 		fs.writeFileSync(outFile, JSON.stringify(result, null, 1)); // 途中で失敗しても、ここまでの結果は残す
 	}

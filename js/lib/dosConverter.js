@@ -1048,8 +1048,17 @@ const preheaderConvert = _dosObj => {
 			: _file;
 
 	// 外部スキンファイルの指定
+	// $ 区切りで切り替え候補を指定できる (候補内はカンマ区切り、省略した候補は default)
+	// 重複した候補は1つにまとめる (候補が1つだけの場合は切替ボタンを表示しない)
 	const tmpSkinType = _dosObj.skinType ?? g_presetObj.skinType ?? `default`;
-	const tmpSkinTypes = tmpSkinType.split(`,`).map(file => {
+	g_skinTypeObj.list = [...new Set(`${tmpSkinType}`.split(`$`).map(choice => {
+		const files = choice.split(`,`).map(file => file.trim()).filter(file => file !== ``);
+		return files.length > 0 ? files.join(`,`) : `default`;
+	}))];
+	// 保存済み候補 → 先頭候補 → default の順にフォールバックする
+	g_skinTypeObj.num = Math.max(g_skinTypeObj.list.indexOf(g_localStorage.skinType), 0);
+	g_skinTypeObj.val = g_skinTypeObj.list[g_skinTypeObj.num] ?? `default`;
+	const tmpSkinTypes = g_skinTypeObj.val.split(`,`).map(file => {
 
 		// スキンタイプを取得（ディレクトリパス、カレント指定(..)を除去）
 		const match = file.match(/.*\/(.+)|\(\.\.\)([^/]+)|(.+)/);

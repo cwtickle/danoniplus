@@ -157,6 +157,17 @@ const g_localeObj = {
     num: 0,
 };
 
+/**
+ * スキン切り替え管理
+ * - skinType を $ で区切った各候補 (候補内はカンマ区切りで複数ファイル指定可) を list に保持する
+ * - 省略された候補は default として扱う
+ */
+const g_skinTypeObj = {
+    val: `default`,
+    list: [`default`],
+    num: 0,
+};
+
 const g_userAgent = window.navigator.userAgent.toLowerCase(); // msie, edge, chrome, safari, firefox, opera
 const g_isIos = listMatching(g_userAgent, [`iphone`, `ipad`, `ipod`]) ||
     (navigator.maxTouchPoints > 1 && /macintosh/i.test(g_userAgent));
@@ -255,6 +266,9 @@ const updateWindowSiz = () => {
         },
         btnFullscreen: {
             x: g_btnX() + 50, y: 10, w: 30, h: 30, siz: 20, title: g_msgObj.fullscreen,
+        },
+        btnSkinType: {
+            x: 10 + g_btnX(), y: 50, w: 150, h: 30, siz: 14, title: g_msgObj.skinType,
         },
         btnHelp: {
             x: g_btnX(), y: g_sHeight - 150, w: 40, h: 40, siz: 30, title: g_msgObj.howto,
@@ -487,7 +501,7 @@ const updateWindowSiz = () => {
         },
         lblGauge2: {
             x: g_limitObj.setLblLeft - 55, y: g_limitObj.setLblHeight,
-            w: g_limitObj.setLblWidth + 60, h: g_limitObj.setLblHeight * 2, siz: 11,
+            w: 305, h: g_limitObj.setLblHeight * 2, siz: 11,
         },
         lnkFadein: {
             x: g_limitObj.setLblLeft, y: 0,
@@ -897,7 +911,7 @@ const C_MRK_CURRENT_DIRECTORY = `(..)`;
 
 // デフォルトセット（リモート取得対象）
 const g_defaultSets = {
-    skinType: [`default`, `light`, `skyblue`],
+    skinType: [`default`, `light`, `skyblue`, `sidemenu`],
     imgType: [``, `classic`, `classic-thin`, `note`],
     imgList: [],
 };
@@ -1455,6 +1469,15 @@ const g_stateObj = {
     speedGraphTarget: `Arrow`,
 };
 
+// 設定の初期値 (譜面ヘッダーや保存済み設定で上書きされる前の値。初期値と異なる設定の強調表示に使う)
+const g_settingDefaults = Object.fromEntries(
+    [`motion`, `reverse`, `scroll`, `shuffle`, `autoPlay`, `gauge`, `excessive`, `adjustment`, `fadein`, `volume`,
+        `appearance`, `opacity`, `hitPosition`, `ringSpeed`, `ringGuide`,
+        `d_stepzone`, `d_judgment`, `d_lifegauge`, `d_score`, `d_musicinfo`, `d_filterline`,
+        `d_velocity`, `d_color`, `d_background`, `d_arroweffect`,
+        `playWindow`, `playWindowType`, `stepArea`, `frzReturn`, `frzReturnType`, `shaking`, `effect`, `camoufrage`, `camoufrageType`,
+        `swapping`, `judgRange`, `autoRetry`].map(name => [name, g_stateObj[name]]));
+
 const C_VAL_MAXLIFE = 1000;
 let C_CLR_BORDER = `#555555`;
 const C_LFE_SURVIVAL = `Survival`;
@@ -1545,11 +1568,11 @@ const g_settings = {
         customKey: 0,
         others: 0,
     },
-    environments: [`adjustment`, `volume`, `colorType`, `appearance`, `opacity`, `hitPosition`, `laneSpread`, `ringSpeed`, `ringGuide`,
+    environments: [`skinType`, `adjustment`, `volume`, `colorType`, `appearance`, `opacity`, `hitPosition`, `laneSpread`, `ringSpeed`, `ringGuide`,
         `arrowJdgX`, `arrowJdgY`, `frzJdgX`, `frzJdgY`, `shortcutX`, `shortcutY`, `speedUpX`, `speedUpY`],
     keyStorages: [`reverse`, `keyCtrl`, `keyCtrlPtn`, `shuffle`, `color`, `stepRtn`, `shortcut`],
     // 譜面切り替え (setDifficulty) で直接書き換わるため、変更通知が必要な設定キー
-    difficultyNotifyKeys: [`speed`, `scroll`, `reverse`, `gauge`, `autoPlay`, `excessive`],
+    difficultyNotifyKeys: [`speed`, `scroll`, `reverse`, `gauge`, `autoPlay`, `excessive`, `d_stepzone`, `d_color`],
     colorStorages: [`setColor`, `setShadowColor`, `frzColor`, `frzShadowColor`],
 
     mSelectableTerms: 3,
@@ -5348,6 +5371,7 @@ const g_lang_lblNameObj = {
         transKeyDesc: `別キーモードではキーコンフィグ、ColorType等は保存されません`,
         colorTypeDesc: `現在のColorTypeの設定では、色変化(Display:Color)は自動的にOFFになります`,
         sdShortcutDesc: `Hid+/Sud+時ショートカット：「pageUp」カバーを上へ / 「pageDown」下へ`,
+        sidemenuShortcutDesc: `↑↓: 設定の切り替え / ←→: 値の変更 (Shift+←→: 大きく変更) / Tab: グループ切り替え`,
         displayPreviewDesc: `判定キャラクタ、ショートカット、速度途中変更の表示はドラッグで移動するとその位置に補正されます`,
         displayPreviewDesc2: `枠外への移動はショートカットがデフォルトと異なるか、位置が通常と異なる場合のみ有効です`,
         arrowJdgUpdate: `矢印判定の座標を更新`,
@@ -5432,6 +5456,7 @@ const g_lang_lblNameObj = {
         transKeyDesc: `Key config, Color type, etc. aren't saved for alternate keymode`,
         colorTypeDesc: `With the current ColorType setting, color change (Display:Color) will be automatically turned OFF.`,
         sdShortcutDesc: `When "Hidden+" or "Sudden+" select, "pageUp" cover up / "pageDown" cover down`,
+        sidemenuShortcutDesc: `↑↓: Switch setting / ←→: Change value (Shift+←→: Large step) / Tab: Switch group`,
         displayPreviewDesc: `The display of judgment characters, shortcuts, and speed changes can be adjusted by dragging them to the desired position.`,
         displayPreviewDesc2: `Moving outside the frame is only effective when the shortcut display position differs from the default.`,
         arrowJdgUpdate: `Update the coordinates (arrow)`,
@@ -5503,6 +5528,7 @@ const g_lang_msgObj = {
     Ja: {
         howto: `ゲーム画面の見方や設定の詳細についてのページへ移動します（GitHub Wiki）。`,
         fullscreen: `画面いっぱいに表示します（疑似フルスクリーン）。`,
+        skinType: `スキンを切り替えます。切り替え後は画面を再読み込みします。`,
         laneSpread: `レーン間隔をNormal / Wide / Widerの3段階で変更します。\nWide / Widerはプレイ可能な余白に合わせて自動調整されます。`,
         dataReset: `この作品で保存されているハイスコアや\nAdjustment情報等をリセットします。`,
         github: `Dancing☆Onigiri (CW Edition)のGitHubページへ移動します。`,
@@ -5669,8 +5695,8 @@ const g_lang_msgObj = {
             `[OuterSwap] InnerSwapの逆側（外側）をグループ単位で入れ替えます。\n` +
             `[Mirror] ステップゾーンの位置をグループ単位で入れ替えます。\n` +
             `[Mirror+] ステップゾーンの位置をグループに関係なく全体的に反転します。`,
-        judgRange: `判定の許容範囲を設定します。\n[Normal] 通常、[Narrow/Hard] 辛判定、[ExHard] 激辛判定`,
-        autoRetry: `自動リトライの条件を設定します。\n[Miss] ミス時、[Matari] マターリ時、[Shakin] シャキン時、[FS] Fast/Slow発生時`,
+        judgRange: `判定の許容範囲を設定します。\n[Normal] 通常\n[Narrow] 辛判定\n[Hard] 辛判定\n[ExHard] 激辛判定`,
+        autoRetry: `自動リトライの条件を設定します。\n[Miss] ミス時\n[Matari(Good)] マターリ時\n[Shakin(Great)] シャキン時\n[Fast/Slow] Fast/Slow発生時`,
 
         lnkSpeedG: `譜面の進行別の速度変化状況を表示`,
         lnkSpeedTarget: `速度変化の表示対象を、矢印・フリーズアローとリングノートで切り替えます。`,
@@ -5703,7 +5729,7 @@ const g_lang_msgObj = {
         displayPreview: `プレイ画面上のオブジェクトの表示状態をプレビューします。\n判定キャラクタ部分をドラッグで移動するとその位置に補正されます。`,
         displayPreviewResetConfirm: `プレイ画面上のオブジェクトの位置を初期状態に戻します。よろしいですか？`,
 
-        colorType: `矢印・フリーズアローの配色セットをあらかじめ定義されたリストから選択できます。\nType1～4選択時は色変化が自動でOFFになり、カラーピッカーから好きな色に変更できます。\n[Type0] グラデーション切替, [Type1～4] デフォルトパターン`,
+        colorType: `矢印・フリーズアローの配色セットをあらかじめ定義されたリストから選択できます。\nType1～4選択時は色変化が自動でOFFになり、カラーピッカーから好きな色に変更できます。\n[Type0] グラデーション切替\n[Type1～4] デフォルトパターン`,
         imgType: `矢印・フリーズアローなどのオブジェクトの見た目を変更します。`,
         colorGroup: `矢印・フリーズアロー色グループの割り当てパターンを変更します。`,
         shuffleGroup: `Mirror/X-Mirror/Turning/Random/S-Random選択時、シャッフルするグループを変更します。\n矢印の上にある同じ数字同士でシャッフルします。`,
@@ -5724,6 +5750,7 @@ const g_lang_msgObj = {
     En: {
         howto: `Go to the page about the game screen and settings at GitHub Wiki.`,
         fullscreen: `Display the game in pseudo full screen.`,
+        skinType: `Switch the skin. The page will reload after switching.`,
         laneSpread: `Changes the lane spacing in three levels: Normal / Wide / Wider.\nWide and Wider are automatically adjusted to fit the available play area.`,
         dataReset: `Resets the high score, adjustment information, etc. saved in this game.`,
         github: `Go to the GitHub page of Dancing Onigiri "CW Edition".`,
@@ -5885,7 +5912,7 @@ const g_lang_msgObj = {
             `[OuterSwap] Swaps the outer portion (inverse of InnerSwap) within each shuffle group.\n` +
             `[Mirror] Swaps the positions of step zones within each shuffle group. \n` +
             `[Mirror+] Flips the position of all step zones, regardless of shuffle groups. `,
-        judgRange: `Set the allowable range of judgment.\n[Normal] Normal judgment, [Narrow/Hard] Hard judgment, [ExHard] Very hard judgment`,
+        judgRange: `Set the allowable range of judgment.\n[Normal] Normal judgment\n[Narrow] Hard judgment\n[Hard] Hard judgment\n[ExHard] Very hard judgment`,
         autoRetry: `Set the conditions for automatic retry.\n` +
             `[Miss] When missed\n` +
             `[Matari(Good)] When good\n` +
@@ -5925,7 +5952,7 @@ const g_lang_msgObj = {
         displayPreview: `Preview the display status of objects on the play screen.\nDragging the judgment character section will adjust it to that position.`,
         displayPreviewResetConfirm: `Reset the position of objects on the play screen to the initial state. Is it OK?`,
 
-        colorType: `Change the color scheme set for arrows and freeze-arrows from the predefined set.\nWhen Type1 to 4 is selected, color change is automatically turned off and can be changed to any color from the color picker.\n[Type0] Switch the sequences color gradations, [Type1～4] default color scheme`,
+        colorType: `Change the color scheme set for arrows and freeze-arrows from the predefined set.\nWhen Type1 to 4 is selected, color change is automatically turned off and can be changed to any color from the color picker.\n[Type0] Switch the sequences color gradations\n[Type1～4] default color scheme`,
         imgType: `Change the appearance of sequences.`,
         colorGroup: `Change the sequences color group assignment pattern.`,
         shuffleGroup: `Change the shuffle group when Mirror, X-Mirror, Turning, Random or S-Random are selected.\nShuffle with the same numbers listed above.`,

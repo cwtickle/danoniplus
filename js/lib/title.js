@@ -354,6 +354,40 @@ const titleInit = (_initFlg = false) => {
 		}, g_cssObj.button_Tweet),
 	);
 
+	// スキン切替 (候補が複数ある場合のみ。作品別ストレージへ保存して再読み込みする)
+	if (g_skinTypeObj.list.length > 1 && g_langStorage.safeMode === C_FLG_OFF) {
+		const switchSkinType = _num => {
+			const nextNum = (g_skinTypeObj.num + _num + g_skinTypeObj.list.length) % g_skinTypeObj.list.length;
+			const nextVal = g_skinTypeObj.list[nextNum];
+
+			// 選曲モードでは楽曲別ストレージへ切り替わっている場合があるため、
+			// 初期読み込み時に参照する作品別ストレージ (musicIdなしのURL) へ保存する
+			// 別タブで保存された内容を上書きしないよう、保存前に読み直して skinType だけを変更する
+			const workStorage = parseStorageData(g_localStorageUrlOrg);
+			workStorage.skinType = nextVal;
+			try {
+				localStorage.setItem(g_localStorageUrlOrg, JSON.stringify(workStorage));
+			} catch {
+				// 保存できない場合は選択を進めず、再試行で同じ候補へ切り替えられるようにする
+				return;
+			}
+			g_skinTypeObj.num = nextNum;
+			g_skinTypeObj.val = nextVal;
+			if (g_localStorageUrl === g_localStorageUrlOrg) {
+				g_localStorage.skinType = nextVal;
+			}
+			location.reload();
+		};
+		// スキンCSSのみで問題ない場合があるため、スキンJSの有無は警告しない
+		const skinTypeText = `Skin: ${g_skinTypeObj.val}`;
+		divRoot.appendChild(createCss2Button(`btnSkinType`, escapeHtml(skinTypeText), () => true, {
+			...g_lblPosObj.btnSkinType,
+			siz: getFontSize2(skinTypeText, g_lblPosObj.btnSkinType.w - 10, { maxSiz: 14, minSiz: 9 }),
+			resetFunc: () => switchSkinType(1),
+			cxtFunc: () => switchSkinType(-1),
+		}, g_cssObj.button_Start));
+	}
+
 	// コメントエリア作成
 	if (g_headerObj.commentVal !== ``) {
 
@@ -1147,7 +1181,15 @@ const dataMgtInit = () => {
 					if (g_resetFunc.has(key)) {
 						backupData.set(key, JSON.parse(JSON.stringify(g_localStorageMgt)));
 						g_resetFunc.get(key)();
-						localStorage.setItem(g_localStorageUrl, JSON.stringify(g_localStorageMgt));
+						// Environment のリセットではスキン選択も消すため、保存済みの値を引き継がない
+						saveLocalStorage(g_localStorageMgt, { preserveSkinType: key !== `environment` });
+						if (key === `environment` && g_localStorageUrl !== g_localStorageUrlOrg) {
+							// 選曲モードではスキン選択が作品別ストレージにあるため、そちらも消す (復元用に控える)
+							const workStorage = parseStorageData(g_localStorageUrlOrg);
+							backupData.set(`skinType`, { skinType: workStorage.skinType });
+							delete workStorage.skinType;
+							localStorage.setItem(g_localStorageUrlOrg, JSON.stringify(workStorage));
+						}
 
 					} else if (keyList.includes(key)) {
 						const storage = parseStorageData(`danonicw-${key}k`);
@@ -1159,7 +1201,7 @@ const dataMgtInit = () => {
 						} else {
 							backupData.set(`XX` + key, JSON.parse(JSON.stringify(g_localStorageMgt)));
 							g_settings.keyStorages.forEach(val => delete g_localStorageMgt[`${val}${key}`]);
-							localStorage.setItem(g_localStorageUrl, JSON.stringify(g_localStorageMgt));
+							saveLocalStorage(g_localStorageMgt);
 						}
 					}
 				});
@@ -1181,9 +1223,22 @@ const dataMgtInit = () => {
 			const backup = JSON.parse(sessionStorage.getItem(`resetBackup${g_settings.musicIdxNum}`));
 			if (backup && window.confirm(g_msgObj.dataRestoreConfirm)) {
 				backup.forEach(([key, data]) => {
-					if (g_resetFunc.has(key) || keyList.includes(key.slice(`XX`.length))) {
+					if (key === `skinType`) {
+						const workStorage = parseStorageData(g_localStorageUrlOrg);
+						if (data.skinType === undefined) {
+							delete workStorage.skinType;
+						} else {
+							workStorage.skinType = data.skinType;
+						}
+						localStorage.setItem(g_localStorageUrlOrg, JSON.stringify(workStorage));
+					} else if (g_resetFunc.has(key) || keyList.includes(key.slice(`XX`.length))) {
 						Object.assign(g_localStorageMgt, data);
-						localStorage.setItem(g_localStorageUrl, JSON.stringify(g_localStorageMgt));
+						if (key === `environment` && data.skinType === undefined) {
+							// バックアップにスキン選択が無い場合は、未選択の状態に戻す
+							delete g_localStorageMgt.skinType;
+						}
+						// Environment の復元ではバックアップのスキン選択に戻す
+						saveLocalStorage(g_localStorageMgt, { preserveSkinType: key !== `environment` });
 					} else if (keyList.includes(key)) {
 						localStorage.setItem(`danonicw-${key}k`, JSON.stringify(data));
 					}

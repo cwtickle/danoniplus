@@ -45,8 +45,9 @@ g_presetObj.tuningUrl = `https://www.google.co.jp/`;
 ------------------------------------------------------------------------
 */
 
-/** 既定スキン (デフォルトは default) */
+/** 既定スキン (デフォルトは default。$ 区切りでタイトル画面から切り替える候補を指定でき、省略した候補は default) */
 g_presetObj.skinType = `default`;
+//g_presetObj.skinType = `$light$default,sidemenu`;
 
 /** skinTypeがdefaultのとき、Canvas背景を有効にするかどうかのフラグ (デフォルトは有効(true)。falseで無効化) */
 //g_presetObj.bgCanvasUse = false;

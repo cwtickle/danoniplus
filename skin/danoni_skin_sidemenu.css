@@ -1,0 +1,44 @@
+﻿@charset "UTF-8";
+
+/* ----------------------------------------
+  Dancing☆Onigiri (CW Edition)
+  スキンcssファイル (sidemenu)
+
+  設定画面を一覧＋詳細の構成に組み替えるサンプルスキン。
+  色などの見た目は default / light / skyblue と組み合わせて使う。
+  例: |skinType=default,sidemenu|
+
+  https://github.com/cwtickle/danoniplus
+------------------------------------------ */
+#sidemenuHost, #sidemenuHost * { pointer-events: none !important; }
+#sidemenuDif { white-space: normal; overflow: hidden; }
+#scoreDetail { margin-left: auto; }
+#sidemenuSide, #sidemenuPanel { transition: opacity .2s; }
+#sidemenuSide.sidemenuLocked *, #sidemenuPanel.sidemenuLocked * { pointer-events: none !important; }
+
+#sidemenuPanel #appearanceSlider { width: 100%; }
+
+/* スライダー: 移動できる範囲 (線) とつまみを見えるようにする */
+#sidemenuPanel input[type="range"]::-webkit-slider-runnable-track {
+	height: 6px;
+	background: #666666;
+	border-radius: 3px;
+}
+#sidemenuPanel input[type="range"]::-webkit-slider-thumb {
+	margin-top: -7px;
+	background: #cccccc;
+	opacity: 1;
+	border: 2px solid #888888;
+	box-sizing: border-box;
+}
+#sidemenuPanel input[type="range"]::-moz-range-track {
+	height: 6px;
+	background: #666666;
+	border-radius: 3px;
+}
+#sidemenuPanel input[type="range"]::-moz-range-thumb {
+	background: #cccccc;
+	opacity: 1;
+	border: 2px solid #888888;
+	box-sizing: border-box;
+}

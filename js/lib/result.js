@@ -508,7 +508,7 @@ const resultInit = () => {
 				g_localStorage.highscores[scoreName].clearLamps =
 					makeDedupliArray(g_localStorage.highscores[scoreName].clearLamps, [g_stateObj.gauge]);
 			}
-			localStorage.setItem(g_localStorageUrl, JSON.stringify(g_localStorage));
+			saveLocalStorage();
 		}
 
 		// ハイスコア差分値適用、ハイスコア部分作成

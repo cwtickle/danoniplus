@@ -586,13 +586,14 @@ input[type="color"] {
 .settings_gaugeDivCover {
 	border: 1px #666666 solid;
 	border-image: var(--settings-bc-gaugeTable, #666666) var(--settings-slice-gaugeTable-x, 1)/var(--settings-border-gaugeTable-x, 1px);
-	width: 305px;
+	box-sizing: border-box;
+	width: 100%;
 	line-height: 14px;
 }
 
 .settings_gaugeDivTable {
 	display: table;
-	width: 304px;
+	width: 100%;
 }
 
 .settings_gaugeDivTableCol {
@@ -601,11 +602,45 @@ input[type="color"] {
 }
 
 .settings_gaugeStart {
-	width: 85px;
+	width: 28%;
 }
 
 .settings_gaugeEtc {
-	width: 55px;
+	width: 18%;
+}
+
+/* 設定画面：判定範囲詳細 */
+.settings_judgRangeTable {
+	display: table;
+	table-layout: fixed;
+	box-sizing: border-box;
+	width: 100%;
+	border: 1px solid #666666;
+	border-collapse: collapse;
+	line-height: 11px;
+}
+
+.settings_judgRangeTable + .settings_judgRangeTable {
+	margin-top: 2px;
+}
+
+.settings_judgRangeCell {
+	display: table-cell;
+	box-sizing: border-box;
+	overflow: hidden;
+	border: 1px solid #444444;
+	padding: 1px 4px;
+	text-align: center;
+	vertical-align: middle;
+}
+
+.settings_judgRangeName,
+.settings_judgRangeValue {
+	display: block;
+}
+
+.settings_judgRangeValue {
+	font-weight: bold;
 }
 
 /* ライフゲージボーダー */

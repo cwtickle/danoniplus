@@ -593,6 +593,22 @@ const parseStorageData = (_keyName, _default = {}) => {
 }
 
 /**
+ * 作品別ストレージの保存
+ * (別タブで切り替えたスキン選択を、古いメモリ上の内容で上書きしないよう skinType は保存済みの値を引き継ぐ)
+ */
+const saveLocalStorage = (_storage = g_localStorage, { preserveSkinType = true } = {}) => {
+	if (preserveSkinType && g_localStorageUrl === g_localStorageUrlOrg) {
+		const savedSkinType = parseStorageData(g_localStorageUrlOrg).skinType;
+		if (savedSkinType === undefined) {
+			delete _storage.skinType;
+		} else {
+			_storage.skinType = savedSkinType;
+		}
+	}
+	localStorage.setItem(g_localStorageUrl, JSON.stringify(_storage));
+}
+
+/**
  * オブジェクトをキー名でソート
  * @param {Object} _obj 
  * @returns {Object}
