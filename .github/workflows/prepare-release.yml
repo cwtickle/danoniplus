@@ -147,6 +147,39 @@ jobs:
           ref: ${{ github.ref_name }}
           fetch-depth: 0
 
+      # 旧メジャーの support ブランチが未作成なら警告する (作成は本実行時)
+      - name: Check support branch
+        id: support_branch
+        if: ${{ steps.kind.outputs.support != 'true' }}
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          MAJOR=${VERSION%%.*}
+          PREV=$((MAJOR - 1))
+          BRANCH="support/v${PREV}"
+          BASE_TAG=$(git tag -l "v${PREV}.*" | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n1 || true)
+          echo "branch=${BRANCH}" >> "$GITHUB_OUTPUT"
+          echo "base_tag=${BASE_TAG}" >> "$GITHUB_OUTPUT"
+          if [ -z "$BASE_TAG" ] || git ls-remote --exit-code --heads origin "$BRANCH" >/dev/null 2>&1; then
+            echo "needed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "needed=true" >> "$GITHUB_OUTPUT"
+          echo "::warning::${BRANCH} ブランチが未作成です (起点タグ: ${BASE_TAG})"
+          {
+            echo "## ⚠️ support ブランチ未作成"
+            echo ""
+            if [ "$DRY_RUN" = "true" ]; then
+              echo "- \`${BRANCH}\` がありません。dry_run を false にして再実行すると、\`${BASE_TAG}\` から自動で作成します"
+              echo "- 同じ回にサポート版も出す場合は、サポート版の R01 より前に作成が必要です (最新版 R01 の dry_run を先に回すか、手動で作成してください)"
+            else
+              echo "- \`${BRANCH}\` が無いため、この実行で \`${BASE_TAG}\` から作成します"
+            fi
+            echo ""
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Setup Node.js
         uses: actions/setup-node@v7
         with:
@@ -385,6 +418,24 @@ jobs:
           # Job summary が新しいコミットを指すよう、ローカルも同期する
           git fetch origin "${GITHUB_REF_NAME}"
           git reset --hard "origin/${GITHUB_REF_NAME}"
+
+      # 旧メジャーの support ブランチを作成する (リリース PR 作成より前。失敗したら止める)
+      - name: Create support branch
+        if: ${{ steps.support_branch.outputs.needed == 'true' && inputs.dry_run == false }}
+        env:
+          BRANCH: ${{ steps.support_branch.outputs.branch }}
+          BASE_TAG: ${{ steps.support_branch.outputs.base_tag }}
+        run: |
+          set -euo pipefail
+          if git push origin "${BASE_TAG}:refs/heads/${BRANCH}"; then
+            echo "- \`${BRANCH}\` を \`${BASE_TAG}\` から作成しました" >> "$GITHUB_STEP_SUMMARY"
+          elif git ls-remote --exit-code --heads origin "$BRANCH" >/dev/null 2>&1; then
+            # チェック後に手動作成された場合。存在するなら問題なし
+            echo "::notice::${BRANCH} は既に作成されています"
+          else
+            echo "::error::${BRANCH} の作成に失敗しました"
+            exit 1
+          fi
 
       - name: Commit & push to develop and create PR to master
         if: ${{ steps.kind.outputs.support != 'true' && steps.kind.outputs.force_dry != 'true' && inputs.dry_run == false }}
