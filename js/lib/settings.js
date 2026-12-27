@@ -2457,6 +2457,86 @@ const notifySettingChange = _key => {
 };
 
 /**
+ * 設定の表示名 (大文字小文字の違いや d_ 接頭辞、末尾の Type を吸収して g_lblNameObj から探す)
+ * @param {string} _settingName 設定名 (speed, d_stepzone, appearanceType など)
+ * @returns {string} 表示名 (見つからない場合は設定名そのまま。末尾が Type の場合は「表示名 Type」)
+ */
+const getSettingLabel = _settingName => {
+	const baseName = _settingName.endsWith(`Type`) ? _settingName.slice(0, -4) : _settingName;
+	const key = Object.keys(g_lblNameObj).find(k => k.toLowerCase() === baseName.toLowerCase()
+		|| k.toLowerCase() === `d_${baseName.toLowerCase().replace(/^d_/, ``)}`);
+	const label = g_lblNameObj[key] ?? _settingName;
+	return _settingName.endsWith(`Type`) ? `${label} Type` : label;
+};
+
+/**
+ * 設定のグループ一覧 (Settings / Display / Ex-Settings)
+ * - visible は、その画面を使うかどうか (displayWindowUse / exSettingWindowUse が false の画面は false)
+ * @returns {Array<{name: string, label: string, page: string, visible: boolean}>}
+ */
+const getSettingGroups = () => [
+	{ name: `settings`, label: g_lblNameObj.settings, page: `option`, visible: true },
+	{ name: `display`, label: g_lblNameObj.display, page: `settingsDisplay`,
+		visible: setBoolVal(g_rootObj.displayWindowUse, true) },
+	{ name: `exSetting`, label: `EX`, page: `exSetting`,
+		visible: setBoolVal(g_rootObj.exSettingWindowUse, true) },
+];
+
+/**
+ * 画面に登録された設定の一覧 (設定定義の page による自動列挙)
+ * - Display は Appearance から始め、表示・非表示の設定 (StepZone など) を後ろに回す
+ * - 標準の部品を作成した後 (prepareSettingScreens の後) に呼ぶこと
+ * @param {string} _page 画面名 (option, settingsDisplay, exSetting)
+ * @returns {Array<{name: string, label: string}>}
+ */
+const getSettingItems = _page => {
+	let names = Object.values(g_settingDefs)
+		.filter(def => def.page === _page).map(def => def.name);
+	if (_page === `settingsDisplay`) {
+		const idx = names.indexOf(`appearance`);
+		if (idx > 0) {
+			names = [...names.slice(idx), ...names.slice(0, idx)];
+		}
+	}
+	return names.map(name => ({ name, label: getSettingLabel(name) }));
+};
+
+/**
+ * 標準の設定画面の部品を、非表示の領域に作る
+ * - カスタム設定画面で、設定の定義登録と値の保持・更新を標準の部品に任せるための準備
+ * - displayWindowUse / exSettingWindowUse が false の画面は部品も作らない
+ * - Display は、譜面を切り替えても作り直さないため、リング設定も先に作成する
+ *   (リングノートが無い譜面では無効化され、一覧からも詰めて表示される)
+ * - 標準の部品がショートカットの表示を作るため、ショートカットの用意はこの前に行うこと
+ * @param {HTMLDivElement} _divRoot 配置先 (画面のルート要素)
+ * @param {string} _page 呼び出し側の画面名 (部品作成後に g_currentPage を戻す先)
+ * @param {object} [object]
+ * @param {string} [object.hostId=settingHost] 非表示領域のID
+ * @param {string} [object.idPrefix=settingStd] 各画面のルート要素 (optionsprite) の付け替え先IDの接頭辞
+ * @returns {{host: HTMLDivElement, visibleGroups: Array}} host: 非表示領域、visibleGroups: 使うグループ (getSettingGroups の visible なもの)
+ */
+const prepareSettingScreens = (_divRoot, _page, { hostId = `settingHost`, idPrefix = `settingStd` } = {}) => {
+	const visibleGroups = getSettingGroups().filter(group => group.visible);
+	// 透明にして操作不可にする。display:none にはしない (ショートカットキーからの操作を妨げないため)
+	const host = createEmptySprite(_divRoot, hostId, { x: 0, y: 0, w: g_sWidth, h: g_sHeight });
+	Object.assign(host.style, { opacity: 0, pointerEvents: C_DIS_NONE });
+	const builders = {
+		option: createOptionWindow,
+		settingsDisplay: _host => createSettingsDisplayWindow(_host, { createRingSettings: true }),
+		exSetting: createExSettingWindow,
+	};
+	visibleGroups.forEach((group, i) => {
+		// 設定の定義には作成時の画面名が記録されるため、標準の画面名にしてから作る
+		g_currentPage = group.page;
+		builders[group.page](host);
+		g_currentPage = _page;
+		// 各画面が同じID (optionsprite) で作るため、続けて作れるように別のIDへ変更する
+		document.getElementById(`optionsprite`).id = `${idPrefix}${i}`;
+	});
+	return { host, visibleGroups };
+};
+
+/**
  * 設定値の変更部品。設定画面のボタンとは別の場所に、同じ設定を操作する部品を置く
  * - 表示パターンは設定定義の pattern が既定で、呼び出し側の pattern で上書きできる
  *   slider: スライダーと左右ボタンで選ぶ (左右ボタンは1目盛りずつ微調整) / toggle: 2択ボタン / stepper: 「 < 」 現在値 「 > 」 / popup: ボタンを押すと全選択肢が出て選ぶ
@@ -2687,7 +2767,7 @@ const createSettingList = (_parent, _items, {
 	if (document.getElementById(id) !== null) {
 		return null;
 	}
-	const items = [...new Map(_items.map(item => typeof item === `string` ? { name: item, label: g_lblNameObj[toCapitalize(item)] ?? item } : item).map(item => [item.name, item])).values()];
+	const items = [...new Map(_items.map(item => typeof item === `string` ? { name: item, label: getSettingLabel(item) } : item).map(item => [item.name, item])).values()];
 	const names = items.map(item => item.name);
 	// 縦スクロールバーの分だけ行がはみ出して横スクロールバーが出ないよう、横方向は隠して行幅を実表示幅に合わせる
 	const outer = createEmptySprite(_parent, id, { x, y, w, h, overflowX: `hidden`, overflowY: C_DIS_AUTO, pointerEvents: C_DIS_AUTO });
