@@ -2462,16 +2462,25 @@ const notifySettingChange = _key => {
  * @returns {string} 表示名 (見つからない場合は設定名そのまま。末尾が Type の場合は「表示名 Type」)
  */
 const getSettingLabel = _settingName => {
+	// 大文字小文字の違いと d_ 接頭辞の有無を吸収して表示名を探す
+	const findLabel = _name => {
+		const lowerName = _name.toLowerCase();
+		const altName = lowerName.startsWith(`d_`) ? lowerName.slice(2) : `d_${lowerName}`;
+		const keys = Object.keys(g_lblNameObj);
+		const key = keys.find(k => k.toLowerCase() === lowerName)
+			?? keys.find(k => k.toLowerCase() === altName);
+		return key === undefined ? undefined : g_lblNameObj[key];
+	};
 	// 明示的に定義された表示名 (カスタムスキンの PlayWindowType など) を最優先する
-	const explicitLabel = g_lblNameObj[toCapitalize(_settingName)];
+	const explicitLabel = findLabel(_settingName);
 	if (explicitLabel !== undefined) {
 		return explicitLabel;
 	}
-	const baseName = _settingName.endsWith(`Type`) ? _settingName.slice(0, -4) : _settingName;
-	const key = Object.keys(g_lblNameObj).find(k => k.toLowerCase() === baseName.toLowerCase()
-		|| k.toLowerCase() === `d_${baseName.toLowerCase().replace(/^d_/, ``)}`);
-	const label = g_lblNameObj[key] ?? _settingName;
-	return _settingName.endsWith(`Type`) ? `${label} Type` : label;
+	if (!_settingName.toLowerCase().endsWith(`type`) || _settingName.length <= 4) {
+		return _settingName;
+	}
+	const baseLabel = findLabel(_settingName.slice(0, -4));
+	return baseLabel === undefined ? _settingName : `${baseLabel} Type`;
 };
 
 /**
