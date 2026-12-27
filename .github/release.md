@@ -40,7 +40,7 @@ R11 [→ R21 → R22] → R12 (サポート版 → 最新版) → 英語版 Chan
 | :-- | :-- | :-- | :--: | :--: | :-- |
 | R01 | Prepare release<br>(`prepare-release.yml`) | **[manual]** | ○ | ○ | バージョンを更新する。最新版は develop へコミットしてリリース PR を作成 (SECURITY.md は自メジャー行に加え、他メジャー行 (サポート版) の Latest Version も実在する最新タグへ同期する)。サポート版は support/vXX へコミットし、そのままタグを付ける (SECURITY.md は更新しない。`prs` を指定すると、Release Notes に取り込む PR をコミットメッセージに残す)。`dry_run` が true (既定) の間は、コミット・タグ・push・リリース PR の作成はせず、変更内容を要約に出すだけ) |
 | R02 | Check release version<br>(`check-release-version.yml`) | **[auto]** リリース PR の作成・更新時 | ○ | − | package.json / danoni_main.js / SECURITY.md のバージョン整合を検査する (SECURITY.md は、他メジャー行の Latest Version がサポート版の最新タグと一致しているかも検査) |
-| R03 | Post release<br>(`post-release.yml`) | **[auto]** リリース PR のマージ時 | ○ | − | develop へ逆マージし、master にタグを付ける |
+| R03 | Post release<br>(`post-release.yml`) | **[auto]** リリース PR のマージ時 | ○ | − | develop へ逆マージし、master にタグを付ける。旧メジャーの `support/vXX` ブランチが無ければ、タグ付けの前に旧メジャーの最新タグから作成する |
 | R04 | Publish Package<br>(`publish-to-npm.yml`) | **[auto]** タグ作成時 | ○ | ○ | npm へ公開する (過去バージョンは `legacy` タグ) |
 | R05 | Release assets (draft)<br>(`release-assets.yml`) | **[auto]** タグ作成時 / 再実行は **[manual]** | ○ | ○ | Assets を生成・検証し、**ドラフト**の Release を作る。最新版は Release Notes 本文も自動で書き込む (サポート版は R01 の `prs` を指定した場合のみ) |
 | R06 | Release facts<br>(`release-facts.yml`) | **[manual]** | 再実行時のみ | ○ (R01 で `prs` 省略時・指定の修正時) | Release Notes の下書きを作り直す。サポート版は取り込む PR を指定して本文を作る |
@@ -60,10 +60,12 @@ R02・R03 はリリース PR を経由する最新版だけで動きます。サ
 サポート版を先に出し、最新版を最後に出します。
 最新版は機能追加を含み片付くのが遅いことと、Release の表示順が「最新 → サポート」だと利用者が最新版を取り違えるためです。
 
+![リリース全体フロー](release-flow.svg)
+
 | 段階 | サポート版 (support/vXX) | 最新版 (develop → master) |
 | :-- | :-- | :-- |
 | 1. バージョン更新 | R01 を **support/vXX** を選んで実行 (まず `dry_run` で確認 → false で再実行すると、コミット+タグまで自動) | R01 を **develop** を選んで実行 (まず `dry_run` で確認 → false で再実行すると、リリース PR を作成) |
-| 2. 検査・タグ付け | − | R02 が PR を検査。PR をマージすると R03 がタグを付ける |
+| 2. 検査・タグ付け | − | R02 が PR を検査。PR をマージすると R03 がタグを付ける (旧メジャーの `support/vXX` が無ければ、このとき作成される) |
 | 3. 自動で動くもの | タグ作成で R04 (npm) と R05 (ドラフト Release) | タグ作成で R04 (npm) と R05 (ドラフト Release + Release Notes 本文) |
 | 4. Release Notes | R01 の `prs` 指定で R05 が自動作成 → 本文を確認・修正 (`prs` 省略時・やり直し時は R06 を `update_draft` を true で実行) | 本文を確認・修正 (やり直したいときだけ R06) |
 | 5. 公開 | ドラフトを **Publish** (最新版より先) | ドラフトを **Publish** (最後。「Set as latest」はここだけ) |
@@ -158,7 +160,7 @@ R02・R03 はリリース PR を経由する最新版だけで動きます。サ
 
 `vXX` は新メジャーの 1 つ前のメジャー (例: `v54.0.0` なら `v53`) です。R21・R22 の `major_version` にはこれを指定します。
 
-前提: `support/vXX` ブランチが作成済みであること (R21 が書き換えるバッジのリンク先)。
+`support/vXX` ブランチは、最新版 R01 の本実行時 (未作成なら `dry_run` で警告) または R03 のタグ付け時に、旧メジャーの最新タグから自動で作成されます。同じ回にサポート版 vXX も出す場合は、サポート版 R01 より前に必要になるため、最新版 R01 の `dry_run` の警告を確認してください (R21 の実行時にも、無ければ作成されます)。
 
 手順:
 
