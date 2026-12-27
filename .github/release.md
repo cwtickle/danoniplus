@@ -64,7 +64,7 @@ R02・R03 はリリース PR を経由する最新版だけで動きます。サ
 
 | 段階 | サポート版 (support/vXX) | 最新版 (develop → master) |
 | :-- | :-- | :-- |
-| 1. バージョン更新 | R01 を **support/vXX** を選んで実行 (まず `dry_run` で確認 → false で再実行すると、コミット+タグまで自動) | R01 を **develop** を選んで実行 (まず `dry_run` で確認 → false で再実行すると、リリース PR を作成) |
+| 1. バージョン更新 | R01 を **support/vXX** を選んで実行 (まず `dry_run` で確認 → false で再実行すると、コミット+タグまで自動)。`support/vXX` が未作成の場合は、R01 の前に旧メジャーの最新タグから作成しておく | R01 を **develop** を選んで実行 (まず `dry_run` で確認 → false で再実行すると、リリース PR を作成) |
 | 2. 検査・タグ付け | − | R02 が PR を検査。PR をマージすると R03 がタグを付ける (旧メジャーの `support/vXX` が無ければ、このとき作成される) |
 | 3. 自動で動くもの | タグ作成で R04 (npm) と R05 (ドラフト Release) | タグ作成で R04 (npm) と R05 (ドラフト Release + Release Notes 本文) |
 | 4. Release Notes | R01 の `prs` 指定で R05 が自動作成 → 本文を確認・修正 (`prs` 省略時・やり直し時は R06 を `update_draft` を true で実行) | 本文を確認・修正 (やり直したいときだけ R06) |
