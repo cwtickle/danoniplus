@@ -189,11 +189,7 @@ const makePlayButton = _func => createCss2Button(`btnPlay`, g_lblNameObj.b_play,
  */
 const optionInit = () => {
 
-	clearWindow();
-	pauseBGM();
-	const divRoot = document.getElementById(`divRoot`);
-	g_currentPage = `option`;
-	g_stateObj.filterKeys = ``;
+	const divRoot = beginSettingScreen(`option`, { entryFlg: true });
 
 	// 初回のみガイドを表示 (g_initialFlg が true になる前に判定。保存先は言語設定と同じ danoni-locale)
 	const guideFlg = !g_initialFlg && !isGuideSeen(`option`);
@@ -222,8 +218,7 @@ const optionInit = () => {
 
 	// キー操作イベント（デフォルト）
 	setShortcutEvent(g_currentPage, () => true, { dfEvtFlg: true });
-	document.oncontextmenu = () => true;
-	g_initialFlg = true;
+	finishSettingScreen({ entryFlg: true });
 
 	safeExecuteCustomHooks(`g_skinJsObj.option`, g_skinJsObj.option);
 
@@ -5723,9 +5718,7 @@ const makeMiniCssButton = (_id, _directionFlg, _heightPos, _func, {
 
 const settingsDisplayInit = () => {
 
-	clearWindow();
-	const divRoot = document.getElementById(`divRoot`);
-	g_currentPage = `settingsDisplay`;
+	const divRoot = beginSettingScreen(`settingsDisplay`);
 
 	// 譜面初期情報ロード許可フラグ
 	g_canLoadDifInfoFlg = false;
@@ -5758,7 +5751,7 @@ const settingsDisplayInit = () => {
 
 	// キー操作イベント（デフォルト）
 	setShortcutEvent(g_currentPage);
-	document.oncontextmenu = () => true;
+	finishSettingScreen();
 
 	safeExecuteCustomHooks(`g_skinJsObj.settingsDisplay`, g_skinJsObj.settingsDisplay);
 
@@ -6972,8 +6965,7 @@ const interlockingButton = (_headerObj, _name, _current, _next, _buttonFlg = fal
 /*-----------------------------------------------------------*/
 
 const exSettingInit = () => {
-	clearWindow();
-	g_currentPage = `exSetting`;
+	const divRoot = beginSettingScreen(`exSetting`);
 
 	multiAppend(divRoot,
 
@@ -6995,7 +6987,7 @@ const exSettingInit = () => {
 
 	// キー操作イベント（デフォルト）
 	setShortcutEvent(g_currentPage, () => true, { dfEvtFlg: true });
-	document.oncontextmenu = () => true;
+	finishSettingScreen();
 
 	safeExecuteCustomHooks(`g_skinJsObj.exSetting`, g_skinJsObj.exSetting);
 };
