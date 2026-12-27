@@ -31,11 +31,7 @@
 
     /** 設定のグループ。items を省略した場合は、page に登録された設定をすべて並べる */
     const groups = [
-        {
-            name: `settings`, label: () => g_lblNameObj.settings, page: `option`,
-            items: [`speed`, `motion`, `reverse`, `scroll`, `shuffle`, `autoPlay`, `gauge`, `adjustment`, `fadein`, `volume`],
-            borders: [`adjustment`],
-        },
+        { name: `settings`, label: () => g_lblNameObj.settings, page: `option`, borders: [`adjustment`] },
         { name: `display`, label: () => g_lblNameObj.display, page: `settingsDisplay`, borders: [`d_stepzone`, `d_velocity`] },
         { name: `exSetting`, label: () => `EX`, page: `exSetting` },
     ];
