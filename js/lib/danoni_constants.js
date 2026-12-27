@@ -3784,6 +3784,7 @@ const g_cssObj = {
     button_Help: `button_Help`,
     button_Back: `button_Back`,
     button_Setting: `button_Setting`,
+    setting_Host: `setting_Host`,
     button_Next: `button_Next`,
     button_Reset: `button_Reset`,
     button_Tweet: `button_Tweet`,

@@ -2462,6 +2462,11 @@ const notifySettingChange = _key => {
  * @returns {string} 表示名 (見つからない場合は設定名そのまま。末尾が Type の場合は「表示名 Type」)
  */
 const getSettingLabel = _settingName => {
+	// 明示的に定義された表示名 (カスタムスキンの PlayWindowType など) を最優先する
+	const explicitLabel = g_lblNameObj[toCapitalize(_settingName)];
+	if (explicitLabel !== undefined) {
+		return explicitLabel;
+	}
 	const baseName = _settingName.endsWith(`Type`) ? _settingName.slice(0, -4) : _settingName;
 	const key = Object.keys(g_lblNameObj).find(k => k.toLowerCase() === baseName.toLowerCase()
 		|| k.toLowerCase() === `d_${baseName.toLowerCase().replace(/^d_/, ``)}`);
@@ -2519,6 +2524,9 @@ const prepareSettingScreens = (_divRoot, _page, { hostId = `settingHost`, idPref
 	const visibleGroups = getSettingGroups().filter(group => group.visible);
 	// 透明にして操作不可にする。display:none にはしない (ショートカットキーからの操作を妨げないため)
 	const host = createEmptySprite(_divRoot, hostId, { x: 0, y: 0, w: g_sWidth, h: g_sHeight });
+	// 子要素のボタンは pointerEvents: auto を持つため、クラス側の子孫ルールでまとめて操作不可にする
+	// (ホスト外へ移した部品はこのルールの対象外になり、操作可能に戻る)
+	host.classList.add(g_cssObj.setting_Host);
 	Object.assign(host.style, { opacity: 0, pointerEvents: C_DIS_NONE });
 	const builders = {
 		option: createOptionWindow,

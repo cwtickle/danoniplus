@@ -24,6 +24,11 @@
 	overflow: hidden;
 }
 
+/* 設定画面の標準部品を非表示で保持する領域 (子要素のボタンも操作不可にする) */
+.setting_Host, .setting_Host * {
+	pointer-events: none !important;
+}
+
 /* 疑似フルスクリーン */
 html.danoni-pseudo-fullscreen,
 html.danoni-pseudo-fullscreen body {
