@@ -2463,11 +2463,20 @@ const notifySettingChange = _key => {
  */
 const getSettingLabel = _settingName => {
 	// 大文字小文字の違いと d_ 接頭辞の有無を吸収して表示名を探す
+	// 正確な形 (先頭を大文字化したキーなど) を最優先し、大小だけ違うキーが
+	// 両方定義されている場合に意図しない方を拾わないようにする
 	const findLabel = _name => {
 		const lowerName = _name.toLowerCase();
-		const altName = lowerName.startsWith(`d_`) ? lowerName.slice(2) : `d_${lowerName}`;
+		const hasPrefix = lowerName.startsWith(`d_`);
+		const altName = hasPrefix ? lowerName.slice(2) : `d_${lowerName}`;
+		const exactKeys = [toCapitalize(_name), _name];
+		const altExactKeys = hasPrefix
+			? [toCapitalize(_name.slice(2)), _name.slice(2)]
+			: [`d_${toCapitalize(_name)}`, `d_${_name}`];
 		const keys = Object.keys(g_lblNameObj);
-		const key = keys.find(k => k.toLowerCase() === lowerName)
+		const key = exactKeys.find(k => g_lblNameObj[k] !== undefined)
+			?? keys.find(k => k.toLowerCase() === lowerName)
+			?? altExactKeys.find(k => g_lblNameObj[k] !== undefined)
 			?? keys.find(k => k.toLowerCase() === altName);
 		return key === undefined ? undefined : g_lblNameObj[key];
 	};
