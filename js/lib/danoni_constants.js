@@ -1779,12 +1779,45 @@ const g_settingPages = new Map([
 ]);
 
 /**
+ * 設定画面の初期化の共通処理 (開始)
+ * - 標準の設定画面と、registerSettingScreen で登録したカスタム画面の両方で使う
+ * - clearWindow は、移動前の画面名 (g_currentPage) を見て後始末をするため、画面名の設定より先に行う
+ * @param {string} _pageName 画面名 (g_currentPage に設定する)
+ * @param {object} [object]
+ * @param {boolean} [object.entryFlg=false] option画面の入口としての処理 (BGM停止・譜面フィルタ初期化) を行うか
+ * @returns {HTMLDivElement} divRoot
+ */
+const beginSettingScreen = (_pageName, { entryFlg = false } = {}) => {
+    clearWindow();
+    if (entryFlg) {
+        pauseBGM();
+        g_stateObj.filterKeys = ``;
+    }
+    g_currentPage = _pageName;
+    return document.getElementById(`divRoot`);
+};
+
+/**
+ * 設定画面の初期化の共通処理 (終了)
+ * @param {object} [object]
+ * @param {boolean} [object.entryFlg=false] option画面の入口としての処理 (初期表示フラグ) を行うか
+ */
+const finishSettingScreen = ({ entryFlg = false } = {}) => {
+    document.oncontextmenu = () => true;
+    if (entryFlg) {
+        g_initialFlg = true;
+    }
+};
+
+/**
  * 設定画面の登録・差し替え (スキン・カスタムJS用)
  * - replace に既存の画面名を指定すると、その画面を差し替える (タイトル画面からの遷移や、設定画面間の移動も新しい画面になる)
  * - replace を省略すると新しい画面として追加する (nav が true なら、設定画面間の移動 (> ボタン) の順番に加える)
- * - 初期化関数は、標準の設定画面と同様に clearWindow() で始め、g_currentPage を設定する
+ * - 初期化の共通処理 (画面クリア・画面名設定など) は本体側で行うため、初期化関数は画面の構築だけを行えばよい。
+ *   初期化関数には divRoot が引数で渡される
+ * - option を差し替える場合は、BGM停止などの option 入口の処理も引き継ぐ
  * @param {string} _name 画面名
- * @param {function} _initFunc 画面の初期化関数
+ * @param {function} _initFunc 画面の初期化関数 (引数: divRoot)
  * @param {object} [object]
  * @param {string} [object.replace=''] 差し替える画面名 (option, settingsDisplay, exSetting など)
  * @param {boolean} [object.nav=true] 新規追加の画面を設定画面間の移動の順番に加えるか
@@ -1796,19 +1829,26 @@ const registerSettingScreen = (_name, _initFunc, { replace = ``, nav = true } = 
     if (replace !== `` && prevFunc === undefined) {
         return false;
     }
+    // 初期化の共通処理は本体側で包む (option を差し替える場合は、option 入口の処理も引き継ぐ)
+    const entryFlg = targetName === `option`;
+    const wrappedInit = () => {
+        const divRoot = beginSettingScreen(_name, { entryFlg });
+        _initFunc(divRoot);
+        finishSettingScreen({ entryFlg });
+    };
     if (prevFunc !== undefined) {
         // 差し替え: 移動の順番・ボタンの説明文は元の画面を引き継ぐ
         const idx = g_settings.settingWindows.indexOf(prevFunc);
         if (idx >= 0) {
-            g_settings.settingWindows[idx] = _initFunc;
+            g_settings.settingWindows[idx] = wrappedInit;
         }
         if (g_settingWindowTitleKeys.has(prevFunc)) {
-            g_settingWindowTitleKeys.set(_initFunc, g_settingWindowTitleKeys.get(prevFunc));
+            g_settingWindowTitleKeys.set(wrappedInit, g_settingWindowTitleKeys.get(prevFunc));
         }
     } else if (nav) {
-        g_settings.settingWindows.push(_initFunc);
+        g_settings.settingWindows.push(wrappedInit);
     }
-    g_settingPages.set(targetName, _initFunc);
+    g_settingPages.set(targetName, wrappedInit);
     return true;
 };
 

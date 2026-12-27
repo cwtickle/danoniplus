@@ -31,11 +31,7 @@
 
     /** 設定のグループ。items を省略した場合は、page に登録された設定をすべて並べる */
     const groups = [
-        {
-            name: `settings`, label: () => g_lblNameObj.settings, page: `option`,
-            items: [`speed`, `motion`, `reverse`, `scroll`, `shuffle`, `autoPlay`, `gauge`, `adjustment`, `fadein`, `volume`],
-            borders: [`adjustment`],
-        },
+        { name: `settings`, label: () => g_lblNameObj.settings, page: `option`, borders: [`adjustment`] },
         { name: `display`, label: () => g_lblNameObj.display, page: `settingsDisplay`, borders: [`d_stepzone`, `d_velocity`] },
         { name: `exSetting`, label: () => `EX`, page: `exSetting` },
     ];
@@ -84,12 +80,7 @@
         });
     };
 
-    const sidemenuOptionInit = () => {
-        clearWindow();
-        pauseBGM();
-        const divRoot = document.getElementById(`divRoot`);
-        g_currentPage = PAGE;
-        g_stateObj.filterKeys = ``;
+    const sidemenuOptionInit = divRoot => {
 
         // 楽曲データの表示 (譜面切り替え時に標準の部品が更新するため必要)
         const musicText = getMusicInfoView();
@@ -400,8 +391,6 @@
         Object.assign(btnSave.style, { left: wUnit(panelX + panelW - 38 - saveW), top: wUnit(47) });
 
         setShortcutEvent(g_currentPage, () => true, { dfEvtFlg: true });
-        document.oncontextmenu = () => true;
-        g_initialFlg = true;
     };
 
     // 標準の設定画面 (option) を差し替える。Display, Ex-Settings はグループとして含めるため、設定画面間の移動からは外す
