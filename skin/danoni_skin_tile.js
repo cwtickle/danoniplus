@@ -12,7 +12,8 @@
  *   (スライダー型はチップの代わりに横長のスライダーを表示し、←→キーで微調整できる)
  * - Displayプレビューでは、破線枠の要素を直接触ってON/OFFを切り替えられる
  * - 画面下部に、選択中の設定の詳細ヘルプ (Displayはプレビュー) を表示する
- * - キー操作: ↑↓で段の移動、←→で列の移動 (スライダー型の選択中は値の微調整)、Tab でグループ切り替え
+ * - キー操作: ↑↓で段の移動、←→で列の移動 (スライダー型の選択中は値の微調整)、, / . で選択中の設定の値を切り替え
+ *   (Shift+, / Shift+. で大きく変更)、Tab でグループ切り替え
  *
  * 幅は最小500px以上で可変、高さは基本500pxでパラメータ変更可を前提とし、
  * 列数は幅から決め、高さが伸びた分はカード一覧と詳細領域に配分する。
@@ -93,6 +94,11 @@
         const countLabel = createDivCss2Label(`tileNonDefaultCount`, ``,
             { x: 0, y: 70, w: areaW, h: 16, siz: 12, align: C_ALIGN_RIGHT });
         main.appendChild(countLabel);
+        // キー操作の案内 (件数表示と同じ行の左側。キーボードだけでも値を変更できることが分かるように)
+        const shortcutDesc = createDivCss2Label(`tileShortcutDesc`, g_lblNameObj.tileShortcutDesc,
+            { x: 0, y: 70, w: areaW - 200, h: 16, siz: 11, align: C_ALIGN_LEFT });
+        shortcutDesc.style.opacity = `0.75`;
+        main.appendChild(shortcutDesc);
         const updateCount = () => {
             const count = visibleGroups.flatMap(group => getSettingItems(group.page))
                 .filter(({ name }) => getSettingHighlight(name, true).nonDefault).length;
@@ -174,7 +180,7 @@
             });
             cards = createSettingCards(main, getSettingItems(group.page), {
                 id: `tileCards`, x: 0, y: cardsY, w: areaW, h: cardsH, cardH, gap: 8, rows: 2,
-                shortcutPage: PAGE, highlightNonDefault: true, toggleOnClick: true,
+                shortcutPage: PAGE, highlightNonDefault: true, toggleOnClick: true, valueKeys: true,
                 onSelect: (name, info) => { detail.show(name); showChips(name); placeChipBand(info); },
                 onRefresh: placeChipBand,
             });

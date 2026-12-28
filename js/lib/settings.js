@@ -3203,12 +3203,15 @@ const getSettingHighlight = (_name, _highlightNonDefault) => {
  *   (↑↓: 段の移動、←→: 列の移動。ただしスライダー型の設定を選択中は、←→で値を微調整する。
  *   次の列が少し見切れる幅にし、スクロールできることが分かるようにする)
  * @param {function(object): void} [object.onRefresh] 再配置のたびに呼ぶ処理 (引数: 選択中カードの位置情報)
- * @returns {{id: string, select: function, getSelected: function, getSelectedInfo: function, moveItem: function, refresh: function, remove: function}|null}
+ * @param {boolean} [object.valueKeys=false] , / . キーで選択中の設定の値を前後に切り替えられるようにするか
+ *   (Shift+, / Shift+. で大きく変更。shortcutPage の指定が必要。矢印キーがカード移動に使われる画面で、
+ *   キーボードだけでも値を変更できるようにするためのもの。無効な設定では stepSetting 側で弾かれる)
+ * @returns {{id: string, select: function, getSelected: function, getSelectedInfo: function, moveItem: function, stepValue: function, refresh: function, remove: function}|null}
  */
 const createSettingCards = (_parent, _items, {
 	id = `settingCards`, x = g_btnX(), y = 0, w = g_sWidth - g_btnX() * 2, h = g_sHeight - 200,
 	cols, cardH = 72, gap = 8, selected, onSelect = () => { }, shortcutPage, highlightNonDefault = false, toggleOnClick = false,
-	rows, onRefresh = () => { },
+	rows, onRefresh = () => { }, valueKeys = false,
 } = {}) => {
 	if (document.getElementById(id) !== null) {
 		return null;
@@ -3385,8 +3388,12 @@ const createSettingCards = (_parent, _items, {
 		return def.pattern !== undefined ? def.pattern === `slider`
 			: (def.list?.() ?? g_settings[`${name}s`] ?? []).length > 12;
 	};
+	/** 選択中の設定の値を前後に動かす (level は stepSetting と同じ。一覧部品の stepValue と同じ形) */
+	const stepValue = (dir, level = 1) => current !== `` && stepSetting(current, dir, { level });
+
 	// ショートカットキー (←→: 左右のカード、↑↓: 上下のカードへ移動。
-	// 横スクロール時は ↑↓ が段の移動、←→ が列の移動で、スライダー型の選択中は ←→ で値を微調整する)
+	// 横スクロール時は ↑↓ が段の移動、←→ が列の移動で、スライダー型の選択中は ←→ で値を微調整する。
+	// valueKeys 指定時は , / . で選択中の設定の値を切り替える (Shift 併用で大きく変更。一覧部品の Shift+←→ と同じ幅))
 	const prevShortcuts = new Map();
 	const ownShortcuts = new Map();
 	let shortcutReg = null;
@@ -3399,12 +3406,17 @@ const createSettingCards = (_parent, _items, {
 			}
 		};
 		const actions = [[`Left`, stepOrMove(-1)], [`Right`, stepOrMove(1)],
-			[`Up`, () => moveItem(horizontal ? -1 : -colNum)], [`Down`, () => moveItem(horizontal ? 1 : colNum)]];
+			[`Up`, () => moveItem(horizontal ? -1 : -colNum)], [`Down`, () => moveItem(horizontal ? 1 : colNum)],
+			...(valueKeys ? [[`Dec`, () => stepValue(-1)], [`Inc`, () => stepValue(1)],
+				[`DecL`, () => stepValue(-1, 0)], [`IncL`, () => stepValue(1, 0)]] : [])];
 		actions.forEach(([suffix, func]) =>
 			outer.appendChild(createCss2Button(`${id}Sc${suffix}`, ``, func, { x: 0, y: 0, w: 0, h: 0, groupName: g_currentPage })));
+		const keyMap = [[`ArrowLeft`, `Left`], [`ArrowRight`, `Right`], [`ArrowUp`, `Up`], [`ArrowDown`, `Down`],
+			...(valueKeys ? [[`Comma`, `Dec`], [`Period`, `Inc`],
+				[`ShiftLeft_Comma`, `DecL`], [`ShiftRight_Comma`, `DecL`],
+				[`ShiftLeft_Period`, `IncL`], [`ShiftRight_Period`, `IncL`]] : [])];
 		g_shortcutObj[shortcutPage] ??= {};
-		actions.forEach(([suffix]) => {
-			const key = `Arrow${suffix}`;
+		keyMap.forEach(([key, suffix]) => {
 			prevShortcuts.set(key, g_shortcutObj[shortcutPage][key]);
 			ownShortcuts.set(key, { id: `${id}Sc${suffix}` });
 			g_shortcutObj[shortcutPage][key] = ownShortcuts.get(key);
@@ -3454,7 +3466,7 @@ const createSettingCards = (_parent, _items, {
 		}
 	};
 	g_settingCleanups.push(remove);
-	return { id, select, getSelected: () => current, getSelectedInfo: selectedInfo, moveItem, refresh, remove };
+	return { id, select, getSelected: () => current, getSelectedInfo: selectedInfo, moveItem, stepValue, refresh, remove };
 };
 
 /**
@@ -6680,7 +6692,10 @@ const createDisplayPreview = (_parent, { x = 0, y = 0, w = g_sWidth, h = g_sHeig
 							&& (e.target === el || el.contains(e.target));
 						endGesture();
 						if (toggleFlg) {
-							stepSetting(name, 1);
+							// 切り替えはドラッグ終了処理の後に回す
+							// (windowキャプチャで先に切り替えると、プレビュー再構築でドラッグ側リスナーが消え、
+							//  5px未満ドラッグの位置保存がされず元の位置に戻ってしまうため)
+							setTimeout(() => stepSetting(name, 1), 0);
 						}
 					};
 					el.addEventListener(`pointerdown`, e => {
