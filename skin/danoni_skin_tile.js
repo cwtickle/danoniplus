@@ -7,7 +7,8 @@
  * - 使えない設定 (譜面ヘッダーの xxxUse など) は、カード一覧から詰めて表示する
  * - カードには設定名と現在値を表示し、初期値と異なる設定は強調する
  * - ON/OFF型の設定は、カードのクリックで選択と同時に切り替わる (右上に ⇄ 表示。スライダー型・popup型は選択のみ)
- * - カード一覧は2段で右方向へスクロールする。選択中のカードと反対の段に、その設定の選択肢をチップで表示する
+ * - カード一覧は2段で行方向に並べ (1段目に1,2,3…、2段目に続き)、見える範囲を超える分は右方向へスクロールする。
+ *   選択中のカードと反対の段に、その設定の選択肢をチップで表示する
  *   (チップ帯の右端の段切り替えボタンで、タッチだけでも反対段のカードへ選択を移せる)
  *   (スライダー型はチップの代わりに横長のスライダーを表示する)
  * - 選択肢のチップ帯は、初期表示とグループ切り替え直後は閉じた状態で、2段ともカードが見える。
@@ -143,12 +144,8 @@
             if (cards === null) {
                 return;
             }
-            // 同じ列の反対段へ移る。端の列で反対段にカードが無い場合は、回り込んで反対段に届くまで進める
-            const startRow = currentRow;
-            const dir = startRow === 0 ? 1 : -1;
-            for (let i = 0; i < 3 && cards.getSelectedInfo().row === startRow; i++) {
-                cards.moveItem(dir);
-            }
+            // 同じ列の反対段へ移る (端の列で反対段にカードが無い場合は、その段の最後のカードへ移る)
+            cards.moveRow(currentRow === 0 ? 1 : -1);
         }, {
             x: areaW - bandCloseW - rowSwitchW - 12, y: 4, w: rowSwitchW, h: Math.max(24, cardH - 8), siz: 12, groupName: PAGE,
         }, g_cssObj.button_Default);
@@ -239,7 +236,8 @@
                     g === group ? g_cssObj.button_Setting : g_cssObj.button_Default);
             });
             cards = createSettingCards(main, getSettingItems(group.page), {
-                id: `tileCards`, x: 0, y: cardsY, w: areaW, h: cardsH, cardH, gap: 8, rows: 2,
+                // 並びは行方向 (1段目に1,2,3…、2段目に続き) にし、見える範囲を超える分は右へスクロールする
+                id: `tileCards`, x: 0, y: cardsY, w: areaW, h: cardsH, cardH, gap: 8, rows: 2, rowMajor: true,
                 // カード幅は固定し、広い幅では見える列数が増える形にする (最小500px幅では従来どおり幅に合わせる)
                 cardW: g_sWidth <= 500 ? undefined : 128,
                 // ←→は設定によらず列の移動に統一し、値の調整は , / . キーに寄せる

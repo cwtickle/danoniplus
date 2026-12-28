@@ -3206,18 +3206,20 @@ const getSettingHighlight = (_name, _highlightNonDefault) => {
  * @param {number} [object.rows] 段数。指定すると、段方向に詰めて列方向へ並べ、横スクロールする形になる
  *   (↑↓: 段の移動、←→: 列の移動。ただしスライダー型の設定を選択中は、←→で値を微調整する。
  *   次の列が少し見切れる幅にし、スクロールできることが分かるようにする)
+ * @param {boolean} [object.rowMajor=false] 横スクロール時に、段方向ではなく行方向へ並べるか
+ *   (1段目に先頭から並べ、2段目に続きを並べる形。←→は前後の項目、↑↓は同じ列の段移動になる)
  * @param {function(object): void} [object.onRefresh] 再配置のたびに呼ぶ処理 (引数: 選択中カードの位置情報)
  * @param {boolean} [object.valueKeys=false] , / . キーで選択中の設定の値を前後に切り替えられるようにするか
  *   (Shift+, / Shift+. で大きく変更。shortcutPage の指定が必要。矢印キーがカード移動に使われる画面で、
  *   キーボードだけでも値を変更できるようにするためのもの。無効な設定では stepSetting 側で弾かれる)
  * @param {boolean} [object.sliderArrowValue=true] 横スクロール時に、スライダー型の設定を選択中の ←→ で値を微調整するか
  *   (false の場合は ←→ は常に列の移動になり、値の調整は , / . キーなどに寄せる)
- * @returns {{id: string, select: function, getSelected: function, getSelectedInfo: function, moveItem: function, stepValue: function, refresh: function, remove: function}|null}
+ * @returns {{id: string, select: function, getSelected: function, getSelectedInfo: function, moveItem: function, moveRow: function, stepValue: function, refresh: function, remove: function}|null}
  */
 const createSettingCards = (_parent, _items, {
 	id = `settingCards`, x = g_btnX(), y = 0, w = g_sWidth - g_btnX() * 2, h = g_sHeight - 200,
 	cols, cardW: fixedCardW, cardH = 72, gap = 8, selected, onSelect = () => { }, onReselect = () => { }, shortcutPage, highlightNonDefault = false, toggleOnClick = false,
-	rows, onRefresh = () => { }, valueKeys = false, sliderArrowValue = true,
+	rows, onRefresh = () => { }, valueKeys = false, sliderArrowValue = true, rowMajor = false,
 } = {}) => {
 	if (document.getElementById(id) !== null) {
 		return null;
@@ -3238,12 +3240,22 @@ const createSettingCards = (_parent, _items, {
 	if (!horizontal) {
 		inner.style.width = `100%`;
 	}
+	// 並び順での位置 (段・列)。rowMajor の場合は1段目に先頭から並べ、2段目に続きを並べる
+	const posOf = (pos, usableNum) => {
+		const totalCols = Math.max(1, Math.ceil(usableNum / rowNum));
+		if (horizontal && rowMajor) {
+			return { row: Math.floor(pos / totalCols), col: pos % totalCols, cols: totalCols };
+		}
+		return horizontal
+			? { row: pos % rowNum, col: Math.floor(pos / rowNum), cols: totalCols }
+			: { row: Math.floor(pos / colNum), col: pos % colNum, cols: colNum };
+	};
 	// 選択中カードの位置 (段・列)。使える設定だけを詰めた並びでの位置
 	const selectedInfo = () => {
 		const usable = names.filter(isUsable);
 		const idx = usable.indexOf(current);
-		return idx < 0 ? { name: current, index: -1, row: 0, col: 0 }
-			: { name: current, index: idx, row: horizontal ? idx % rowNum : Math.floor(idx / colNum), col: horizontal ? Math.floor(idx / rowNum) : idx % colNum };
+		return idx < 0 ? { name: current, index: -1, row: 0, col: 0, cols: posOf(0, usable.length).cols }
+			: { name: current, index: idx, ...posOf(idx, usable.length) };
 	};
 	let current = selected !== undefined && names.includes(selected) ? selected : ``;
 	const isUsable = name => hasSettingDef(name) && !isSettingDisabled(name);
@@ -3324,11 +3336,9 @@ const createSettingCards = (_parent, _items, {
 			if (!visible) {
 				return;
 			}
-			Object.assign(card.style, horizontal ? {
-				left: wUnit(Math.floor(pos / rowNum) * (cardW + gap)), top: wUnit((pos % rowNum) * (cardH + gap)),
-				width: wUnit(cardW), height: wUnit(cardH),
-			} : {
-				left: wUnit((pos % colNum) * (cardW + gap)), top: wUnit(Math.floor(pos / colNum) * (cardH + gap)),
+			const { row, col } = posOf(pos, usable.length);
+			Object.assign(card.style, {
+				left: wUnit(col * (cardW + gap)), top: wUnit(row * (cardH + gap)),
 				width: wUnit(cardW), height: wUnit(cardH),
 			});
 			const { nonDefault, subText, color } = getSettingHighlight(name, highlightNonDefault);
@@ -3386,6 +3396,26 @@ const createSettingCards = (_parent, _items, {
 		const offset = (dir || 1) % usable.length;
 		return select(usable[nextPos(idx < 0 ? 0 : idx, offset, usable.length)]);
 	};
+	/** 同じ列のまま段を移動する (端の段では反対側の段へ回る。移る先の段に同じ列が無い場合はその段の最後の項目) */
+	const moveRow = dir => {
+		const usable = names.filter(isUsable);
+		if (usable.length === 0) {
+			return false;
+		}
+		if (!horizontal) {
+			return moveItem(dir * colNum);
+		}
+		if (!rowMajor) {
+			return moveItem(dir);
+		}
+		const idx = Math.max(0, usable.indexOf(current));
+		const totalCols = Math.max(1, Math.ceil(usable.length / rowNum));
+		const row = Math.floor(idx / totalCols);
+		const col = idx % totalCols;
+		const targetRow = (row + dir + rowNum) % rowNum;
+		const colsInTarget = targetRow < rowNum - 1 ? totalCols : usable.length - (rowNum - 1) * totalCols;
+		return select(usable[targetRow * totalCols + Math.min(col, colsInTarget - 1)]);
+	};
 	const unsubscribe = onSettingChange(null, refresh);
 	refresh();
 	if (current === `` && names.some(isUsable)) {
@@ -3417,11 +3447,12 @@ const createSettingCards = (_parent, _items, {
 			if (horizontal && sliderArrowValue && isSlider(current)) {
 				stepSetting(current, dir);
 			} else {
-				moveItem(dir * (horizontal ? rowNum : 1));
+				// rowMajor の場合は ←→ が前後の項目への移動になる
+				moveItem(dir * (horizontal && !rowMajor ? rowNum : 1));
 			}
 		};
 		const actions = [[`Left`, stepOrMove(-1)], [`Right`, stepOrMove(1)],
-			[`Up`, () => moveItem(horizontal ? -1 : -colNum)], [`Down`, () => moveItem(horizontal ? 1 : colNum)],
+			[`Up`, () => moveRow(-1)], [`Down`, () => moveRow(1)],
 			...(valueKeys ? [[`Dec`, () => stepValue(-1)], [`Inc`, () => stepValue(1)],
 				[`DecL`, () => stepValue(-1, 0)], [`IncL`, () => stepValue(1, 0)]] : [])];
 		actions.forEach(([suffix, func]) =>
@@ -3504,7 +3535,7 @@ const createSettingCards = (_parent, _items, {
 		}
 	};
 	g_settingCleanups.push(remove);
-	return { id, select, getSelected: () => current, getSelectedInfo: selectedInfo, moveItem, stepValue, refresh, remove };
+	return { id, select, getSelected: () => current, getSelectedInfo: selectedInfo, moveItem, moveRow, stepValue, refresh, remove };
 };
 
 /**
