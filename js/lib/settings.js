@@ -3171,11 +3171,13 @@ const getSettingHighlight = (_name, _highlightNonDefault) => {
  * @param {function(string): void} [object.onSelect] 選択が変わったときの処理
  * @param {string} [object.shortcutPage] 矢印キー (←→↑↓: カード移動) を登録する画面名
  * @param {boolean} [object.highlightNonDefault=false] 初期値と異なる設定を強調するか
+ * @param {boolean} [object.toggleOnClick=false] ON/OFF型 (選択肢2つ) の設定は、カードのクリックで選択と同時に値を切り替えるか
+ *   (スライダー型・popup型は選択のみ。切り替えられるカードには右上に ⇄ を表示する)
  * @returns {{id: string, select: function, getSelected: function, moveItem: function, refresh: function, remove: function}|null}
  */
 const createSettingCards = (_parent, _items, {
 	id = `settingCards`, x = g_btnX(), y = 0, w = g_sWidth - g_btnX() * 2, h = g_sHeight - 200,
-	cols, cardH = 72, gap = 8, selected, onSelect = () => { }, shortcutPage, highlightNonDefault = false,
+	cols, cardH = 72, gap = 8, selected, onSelect = () => { }, shortcutPage, highlightNonDefault = false, toggleOnClick = false,
 } = {}) => {
 	if (document.getElementById(id) !== null) {
 		return null;
@@ -3189,9 +3191,22 @@ const createSettingCards = (_parent, _items, {
 	inner.style.width = `100%`;
 	let current = selected !== undefined && names.includes(selected) ? selected : ``;
 	const isUsable = name => hasSettingDef(name) && !isSettingDisabled(name);
+	// ON/OFF型かどうか (pickerのtoggle判定と同じ: pattern指定があればそれを優先し、無ければ選択肢2つ)
+	const isToggle = name => {
+		const def = g_settingDefs[name];
+		if (def === undefined || (def.pattern !== undefined && def.pattern !== `toggle`)) {
+			return false;
+		}
+		return (def.list?.() ?? g_settings[`${name}s`] ?? []).length === 2;
+	};
 	const cards = new Map();
 	items.forEach(({ name, label }) => {
-		const card = createCss2Button(`${id}Card${name}`, ``, () => select(name), {
+		const card = createCss2Button(`${id}Card${name}`, ``, () => {
+			// ON/OFF型は選択と同時に切り替える (選択を先に行い、詳細ペインを表示してから値を変える)
+			if (select(name) && toggleOnClick && isToggle(name)) {
+				stepSetting(name, 1);
+			}
+		}, {
 			x: 0, y: 0, w: cardW, h: cardH, siz: 13, groupName: g_currentPage, display: C_DIS_NONE, ariaLabel: label,
 		}, g_cssObj.button_Default);
 		inner.appendChild(card);
@@ -3239,7 +3254,11 @@ const createSettingCards = (_parent, _items, {
 				width: wUnit(cardW), height: wUnit(cardH),
 			});
 			const { nonDefault, subText, color } = getSettingHighlight(name, highlightNonDefault);
-			card.innerHTML = `${escapeHtml(label)}<br><span style="font-size:130%;${nonDefault ? `color:${color};font-weight:bold` : ``}">${escapeHtml(getSettingText(name))}</span>`
+			const toggleFlg = toggleOnClick && isToggle(name);
+			card.title = toggleFlg ? `${label}: ${g_lblNameObj.cardToggleHint}` : ``;
+			card.style.cursor = toggleFlg ? `pointer` : ``;
+			card.innerHTML = (toggleFlg ? `<span style="position:absolute;top:2px;right:6px;opacity:0.55;font-size:90%">⇄</span>` : ``)
+				+ `${escapeHtml(label)}<br><span style="font-size:130%;${nonDefault ? `color:${color};font-weight:bold` : ``}">${escapeHtml(getSettingText(name))}</span>`
 				+ (subText === `` ? `` : `<br><span style="font-size:80%;color:${color};font-weight:bold">${escapeHtml(subText)}</span>`);
 			card.classList.toggle(g_cssObj.button_Setting, name === current);
 			card.classList.toggle(g_cssObj.button_Default, name !== current);
@@ -3339,10 +3358,11 @@ const createSettingCards = (_parent, _items, {
  * @param {number} [object.w] 幅 (既定: g_btnWidth(3 / 4))
  * @param {number} [object.h=g_sHeight - 200] 高さ (付随部品で足りない分はスクロールする)
  * @param {boolean} [object.compact=false] 下部ストリップ向けに縦の間隔を詰めるか
+ * @param {boolean} [object.toggleHint=false] Displayプレビューで、クリックでON/OFFできる要素を破線枠と案内で示すか
  * @returns {{show: function(string): void, clear: function, getCurrent: function(): string}}
  */
 const createSettingDetail = (_parent, {
-	idPrefix = `settingDetail`, host, page = g_currentPage, x = 0, y = 0, w = g_btnWidth(3 / 4), h = g_sHeight - 200, compact = false,
+	idPrefix = `settingDetail`, host, page = g_currentPage, x = 0, y = 0, w = g_btnWidth(3 / 4), h = g_sHeight - 200, compact = false, toggleHint = false,
 } = {}) => {
 	const panel = createEmptySprite(_parent, `${idPrefix}DetailPanel`, { x, y, w, h, overflowX: `hidden`, overflowY: C_DIS_AUTO, pointerEvents: C_DIS_AUTO });
 	const heading = createDivCss2Label(`${idPrefix}Heading`, ``, { x: 0, y: 0, w: w - 40, h: compact ? 24 : 30, siz: compact ? 16 : 18, align: C_ALIGN_LEFT });
@@ -3456,8 +3476,8 @@ const createSettingDetail = (_parent, {
 			desc.title = `${g_msgObj[name] ?? ``}`;
 			helpArea.appendChild(desc);
 			const preview = createDisplayPreview(helpArea, sideFlg
-				? { x: descW + 8, y: 0, w: w - descW - 8, h: Math.max(60, h - helpY), toggleOnClick: true }
-				: { x: 0, y: 24, w, h: Math.max(60, h - helpY - 24), toggleOnClick: true });
+				? { x: descW + 8, y: 0, w: w - descW - 8, h: Math.max(60, h - helpY), toggleOnClick: true, toggleHint }
+				: { x: 0, y: 24, w, h: Math.max(60, h - helpY - 24), toggleOnClick: true, toggleHint });
 			// ドラッグで調整した位置を初期状態に戻す (標準画面のResetボタンと同じ処理)
 			const resetBtn = createCss2Button(`${idPrefix}PreviewReset`, `Reset`, () => {
 				if (resetDisplayPreviewPositions()) {
@@ -6430,9 +6450,11 @@ const resetDisplayPreviewPositions = () => {
  * @param {number} [_pos.w=g_sWidth]
  * @param {number} [_pos.h=g_sHeight]
  * @param {number} [_pos.rate] 縮小率 (省略時は領域に収まる率)
+ * @param {boolean} [_pos.toggleOnClick=false] 要素を直接触って、対応する表示設定のON/OFFを切り替えられるようにするか
+ * @param {boolean} [_pos.toggleHint=false] 切り替えられる要素を破線枠 (ホバーで実線) と案内表示で示すか
  * @returns {{root: HTMLElement, refresh: Function, remove: Function}}
  */
-const createDisplayPreview = (_parent, { x = 0, y = 0, w = g_sWidth, h = g_sHeight, rate, toggleOnClick = false } = {}) => {
+const createDisplayPreview = (_parent, { x = 0, y = 0, w = g_sWidth, h = g_sHeight, rate, toggleOnClick = false, toggleHint = false } = {}) => {
 	const playW = g_headerObj.playingWidth || g_sWidth;
 	const playH = g_headerObj.playingHeight || g_sHeight;
 	const scale = rate ?? Math.min(w / playW, h / playH);
@@ -6451,6 +6473,18 @@ const createDisplayPreview = (_parent, { x = 0, y = 0, w = g_sWidth, h = g_sHeig
 		transform: `scale(${scale})`,
 		transformOrigin: `top left`,
 	});
+
+	if (toggleOnClick && toggleHint) {
+		// タッチでも分かるよう、プレビュー左上に短い案内を出す (操作は通す)
+		const hint = createDivCss2Label(`previewToggleHint`, g_lblNameObj.previewToggleHint,
+			{ x: 4, y: 4, w: Math.min(w - 8, 280), h: 18, siz: 11, align: C_ALIGN_LEFT });
+		Object.assign(hint.style, {
+			width: `auto`, maxWidth: wUnit(Math.min(w - 8, 320)),
+			background: `rgba(0,0,0,0.55)`, color: `#ffffff`, borderRadius: `4px`,
+			padding: `1px 6px`, pointerEvents: C_DIS_NONE, whiteSpace: `nowrap`, overflow: `hidden`,
+		});
+		root.appendChild(hint);
+	}
 
 	const refresh = () => {
 		if (!root.isConnected) {
@@ -6472,7 +6506,17 @@ const createDisplayPreview = (_parent, { x = 0, y = 0, w = g_sWidth, h = g_sHeig
 				frame.querySelectorAll(selector).forEach(el => {
 					el.style.pointerEvents = C_DIS_AUTO;
 					el.style.cursor = `pointer`;
-					el.title = `${getSettingLabel(name)}: ${g_stateObj[name]}`;
+					el.title = `${getSettingLabel(name)}: ${g_stateObj[name]}`
+						+ (toggleHint ? ` (${g_lblNameObj.cardToggleHint})` : ``);
+					if (toggleHint) {
+						// 押せる要素が分かるよう常時うっすら破線枠を出し、ホバーで実線にする
+						// (OFF時の「✕ ○○」表示も同じ対象に含まれる)
+						const hintColor = g_headerObj.baseBrightFlg ? `rgba(204,102,0,0.65)` : `rgba(255,204,102,0.65)`;
+						el.style.outline = `2px dashed ${hintColor}`;
+						el.style.outlineOffset = `-2px`;
+						el.addEventListener(`mouseenter`, () => { el.style.outlineStyle = `solid`; });
+						el.addEventListener(`mouseleave`, () => { el.style.outlineStyle = `dashed`; });
+					}
 					let downPos = null;
 					el.addEventListener(`pointerdown`, e => { downPos = { x: e.clientX, y: e.clientY }; });
 					el.addEventListener(`pointerup`, e => {

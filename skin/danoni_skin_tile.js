@@ -6,6 +6,8 @@
  * - 設定 (Settings) / 表示 (Display) / 拡張設定 (Ex-Settings) を、同じ画面のグループとして切り替える
  * - 使えない設定 (譜面ヘッダーの xxxUse など) は、カード一覧から詰めて表示する
  * - カードには設定名と現在値を表示し、初期値と異なる設定は強調する
+ * - ON/OFF型の設定は、カードのクリックで選択と同時に切り替わる (右上に ⇄ 表示。スライダー型・popup型は選択のみ)
+ * - Displayプレビューでは、破線枠の要素を直接触ってON/OFFを切り替えられる
  * - 画面下部に、選択中の設定の変更ボタンと詳細ヘルプ (Displayはプレビュー) を表示する
  * - キー操作: 矢印キーでカードの切り替え、Tab でグループ切り替え
  *
@@ -95,7 +97,7 @@
         updateCount();
 
         // 下部の詳細 (選択中の設定の変更ボタンと詳細ヘルプ / Displayプレビュー)
-        const detail = createSettingDetail(detailArea, { idPrefix: `tile`, host, page: PAGE, x: 0, y: 0, w: areaW, h: detailH, compact: true });
+        const detail = createSettingDetail(detailArea, { idPrefix: `tile`, host, page: PAGE, x: 0, y: 0, w: areaW, h: detailH, compact: true, toggleHint: true });
 
         let cards = null;
         const selectGroup = group => {
@@ -114,7 +116,7 @@
             });
             cards = createSettingCards(main, getSettingItems(group.page), {
                 id: `tileCards`, x: 0, y: cardsY, w: areaW, h: cardsH, cardH: 60, gap: 8,
-                shortcutPage: PAGE, onSelect: name => detail.show(name), highlightNonDefault: true,
+                shortcutPage: PAGE, onSelect: name => detail.show(name), highlightNonDefault: true, toggleOnClick: true,
             });
             const first = cards.getSelected();
             if (first !== ``) {
