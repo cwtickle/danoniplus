@@ -10,8 +10,8 @@
  * - カード一覧は2段で右方向へスクロールする。選択中のカードと反対の段に、その設定の選択肢をチップで表示する
  *   (チップ帯の右端の段切り替えボタンで、タッチだけでも反対段のカードへ選択を移せる)
  *   (スライダー型はチップの代わりに横長のスライダーを表示し、←→キーで微調整できる)
- * - 選択肢のチップ帯は閉じられる (選択中のカードをもう一度押す、帯の「✕ 閉じる」、Oキー)。
- *   閉じると2段ともカードが見え、別のカードを選ぶか選択中のカードをもう一度押すと再び開く。
+ * - 選択肢のチップ帯は、初期表示とグループ切り替え直後は閉じた状態で、2段ともカードが見える。
+ *   別のカードを選ぶか選択中のカードをもう一度押すと開き、選択中のカードの再押し・帯の「✕ 閉じる」・Oキーで閉じられる。
  *   ON/OFF型のカードはクリックで値を切り替えるため、開いているときの再押しでは閉じない (閉じるのは帯のボタンかOキー)
  * - Displayプレビューでは、破線枠の要素を直接触ってON/OFFを切り替えられる
  * - 画面下部に、選択中の設定の詳細ヘルプ (Displayはプレビュー) を表示する
@@ -132,8 +132,9 @@
         });
         let cards = null;
         let currentRow = 0;
-        // 選択肢帯の開閉 (閉じると2段ともカードが見える。別のカードの選択で再び開く)
-        let bandOpen = true;
+        // 選択肢帯の開閉 (初期表示とグループ切り替え直後は閉じた状態で、2段ともカードが見える。
+        // 別のカードの選択で開く。ON/OFF型は再押しで閉じられないため、閉じた状態から始める)
+        let bandOpen = false;
         let markedCard = null;
         const rowSwitchW = 72;
         const bandCloseW = 64;
@@ -228,7 +229,8 @@
             g_shortcutObj[PAGE].Tab = { id: `tileTab${nextGroup.name}` };
             g_shortcutObj[PAGE].ShiftLeft_Tab = { id: `tileTab${prevGroup.name}` };
             g_shortcutObj[PAGE].ShiftRight_Tab = { id: `tileTab${prevGroup.name}` };
-            bandOpen = true;
+            // グループ切り替え直後も、全体の設定が見えるよう閉じた状態にする
+            bandOpen = false;
             cards?.remove();
             visibleGroups.forEach(g => {
                 const tab = document.getElementById(`tileTab${g.name}`);
@@ -248,6 +250,9 @@
                 onRefresh: placeChipBand,
             });
             main.appendChild(chipBand);
+            // カード一覧の生成時の初期選択でも onSelect が呼ばれるため、ここで閉じた状態に戻す
+            bandOpen = false;
+            applyBandMark();
             const first = cards.getSelected();
             if (first !== ``) {
                 detail.show(first);
