@@ -13,6 +13,7 @@
  * - 選択肢のチップ帯は、初期表示とグループ切り替え直後は閉じた状態で、2段ともカードが見える。
  *   別のカードを選ぶか選択中のカードをもう一度押すと開き、選択中のカードの再押し・帯の「✕ 閉じる」・Oキーで閉じられる。
  *   ON/OFF型のカードはクリックで値を切り替えるため、開いているときの再押しでは閉じない (閉じるのは帯のボタンかOキー)
+ * - Setting Summary の開閉ボタンは「初期値と異なる設定」の件数の横に置き、開いたときはカード2段の上にオーバーラップして表示する
  * - Displayプレビューでは、破線枠の要素を直接触ってON/OFFを切り替えられる
  * - 画面下部に、選択中の設定の詳細ヘルプ (Displayはプレビュー) を表示する
  * - キー操作: ↑↓で段の移動、←→で列の移動 (スライダー型の選択中は値の微調整)、, / . で選択中の設定の値を切り替え
@@ -98,12 +99,13 @@
             }, g_cssObj.button_Default)
         ));
         // 初期値と異なる設定の件数 (全グループ分)。タブやData Saveと重ならないよう、タブの下の行に置く
+        // 右端には Setting Summary の開閉ボタンを置くため、その分だけ幅を空ける
         const countLabel = createDivCss2Label(`tileNonDefaultCount`, ``,
-            { x: 0, y: 70, w: areaW, h: 16, siz: 12, align: C_ALIGN_RIGHT });
+            { x: 0, y: 70, w: areaW - 96, h: 16, siz: 12, align: C_ALIGN_RIGHT });
         main.appendChild(countLabel);
         // キー操作の案内 (件数表示と同じ行の左側。キーボードだけでも値を変更できることが分かるように)
         const shortcutDesc = createDivCss2Label(`tileShortcutDesc`, g_lblNameObj.tileShortcutDesc,
-            { x: 0, y: 70, w: areaW - 200, h: 16, siz: 11, align: C_ALIGN_LEFT });
+            { x: 0, y: 70, w: Math.max(120, areaW - 306), h: 16, siz: 11, align: C_ALIGN_LEFT });
         shortcutDesc.style.opacity = `0.75`;
         // 狭い幅では件数表示に重なるため、省略表示にして全文は title で出す
         Object.assign(shortcutDesc.style, { overflow: `hidden`, textOverflow: `ellipsis`, whiteSpace: `nowrap` });
@@ -277,9 +279,40 @@
             top: wUnit(g_sHeight - 50), height: wUnit(g_limitObj.btnHeight / 2),
             fontSize: wUnit(g_limitObj.btnSiz * 2 / 3),
         }));
-        // 設定内容サマリの入口は詳細領域の右端に置く
-        Object.assign(document.getElementById(`btnSettingSummary`).style,
-            { left: wUnit(marginX + areaW + 2), top: wUnit(detailY), height: wUnit(60) });
+        // Setting Summary の開閉ボタンは「初期値と異なる設定」の件数の横 (同じ行の右端) に置く
+        const btnSummary = document.getElementById(`btnSettingSummary`);
+        Object.assign(btnSummary.style, {
+            left: wUnit(marginX + areaW - 88), top: wUnit(66), width: wUnit(88), height: wUnit(18),
+            fontSize: wUnit(12), paddingLeft: wUnit(20), boxSizing: `border-box`,
+        });
+        if (btnSummary.childNodes[0]?.nodeType === Node.TEXT_NODE) {
+            btnSummary.childNodes[0].textContent = `Summary`;
+        }
+        btnSummary.title = g_lblNameObj.settingSummary;
+        const scSummary = document.getElementById(`scSettingSummary`);
+        if (scSummary !== null) {
+            Object.assign(scSummary.style, { left: wUnit(2), top: wUnit(0), width: wUnit(24), textAlign: C_ALIGN_LEFT });
+        }
+        // Setting Summary 自体は、開いたときにカード2段の上にオーバーラップして表示する
+        // (詳細領域は押し下げない。閉じればカードがそのまま見える。選択肢帯より上に置く)
+        const summarySprite = document.getElementById(`settingSumSprite`);
+        if (summarySprite !== null) {
+            Object.assign(summarySprite.style, {
+                left: wUnit(marginX), top: wUnit(cardsY), width: wUnit(areaW), height: wUnit(cardsH), zIndex: `6`,
+            });
+            // 中身の幅もカード一覧の幅に合わせる (狭い幅ではみ出して横スクロールになるのを避ける)
+            const summaryEnv = document.getElementById(`lblSummaryEnvironment`);
+            if (summaryEnv !== null) {
+                summaryEnv.style.width = wUnit(Math.max(80, areaW - 160));
+            }
+            [`lblSummaryDifInfo`, `lblSummaryPlaystyleInfo`, `lblSummaryDisplayInfo`, `lblSummaryDisplay2Info`]
+                .forEach(id => {
+                    const label = document.getElementById(id);
+                    if (label !== null) {
+                        label.style.width = wUnit(Math.max(80, areaW - 80));
+                    }
+                });
+        }
         // Data Save はタブの行の右端に置く
         const btnSave = document.getElementById(`btnSave`);
         Object.assign(btnSave.style, { left: wUnit(marginX + areaW - 90), top: wUnit(44), width: wUnit(90) });
