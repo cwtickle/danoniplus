@@ -29,56 +29,12 @@
     const SIDE_W = 190;
     const PAGE = `sidemenuOption`;
 
-    /** 設定のグループ。items を省略した場合は、page に登録された設定をすべて並べる */
-    const groups = [
-        { name: `settings`, label: () => g_lblNameObj.settings, page: `option`, borders: [`adjustment`] },
-        { name: `display`, label: () => g_lblNameObj.display, page: `settingsDisplay`, borders: [`d_stepzone`, `d_velocity`] },
-        { name: `exSetting`, label: () => `EX`, page: `exSetting` },
-    ];
+    /** グループごとのカテゴリ境界 (一覧の区切り線を引く設定)。グループ自体は本体の getSettingGroups を使う */
+    const groupBorders = { settings: [`adjustment`], display: [`d_stepzone`, `d_velocity`] };
     /** スライダーではなく、< > ボタンで値を変える設定 */
     const stepperItems = [];
-    let currentGroup = groups[0];
+    let currentGroupName = `settings`;
     let currentItem = ``;
-
-    /** 設定の表示名 (大文字小文字の違いを吸収して g_lblNameObj から探す) */
-    const getLabel = name => {
-        const baseName = name.endsWith(`Type`) ? name.slice(0, -4) : name;
-        const key = Object.keys(g_lblNameObj).find(k => k.toLowerCase() === baseName.toLowerCase() || k.toLowerCase() === `d_${baseName.toLowerCase().replace(/^d_/, ``)}`);
-        const label = g_lblNameObj[key] ?? name;
-        return name.endsWith(`Type`) ? `${label} Type` : label;
-    };
-
-    const getItems = group => {
-        let names = group.items ?? Object.values(g_settingDefs)
-            .filter(def => def.page === group.page).map(def => def.name);
-        // Display は Appearance から始め、表示・非表示の設定 (StepZone など) を後ろに回す
-        if (group.name === `display`) {
-            const idx = names.indexOf(`appearance`);
-            if (idx > 0) {
-                names = [...names.slice(idx), ...names.slice(0, idx)];
-            }
-        }
-        return names.map(name => ({ name, label: getLabel(name) }));
-    };
-
-    /** 標準の設定画面の部品を、非表示の領域に作る (設定の値の保持・更新は、標準の部品が行う) */
-    const buildStandardParts = (host, visibleGroups) => {
-        // Display は、譜面を切り替えても作り直さないため、リング設定も先に作成しておく
-        // (リングノートが無い譜面では無効化され、一覧からも詰めて表示される)
-        // displayWindowUse / exSettingWindowUse が false の画面は、タブごと出さないため部品も作らない
-        [[createOptionWindow, `option`],
-            [host => createSettingsDisplayWindow(host, { createRingSettings: true }), `settingsDisplay`],
-            [createExSettingWindow, `exSetting`]]
-            .filter(([, page]) => visibleGroups.some(group => group.page === page))
-            .forEach(([func, page], i) => {
-            // 設定の定義には作成時の画面名が記録されるため、標準の画面名にしてから作る
-            g_currentPage = page;
-            func(host);
-            g_currentPage = PAGE;
-            // 各画面が同じID (optionsprite) で作るため、続けて作れるように別のIDへ変更する
-            document.getElementById(`optionsprite`).id = `sidemenuStd${i}`;
-        });
-    };
 
     const sidemenuOptionInit = divRoot => {
 
@@ -89,14 +45,10 @@
 
         // ショートカット (標準の option からカーソルキー系を除いたものを引き継ぎ、一覧のキー操作を加える)
         // 標準の部品がショートカットの表示を作るため、部品を作る前に用意する
-        // displayWindowUse / exSettingWindowUse が false の場合は、その画面のタブを出さない
-        // (本体は settingWindows から外すだけのため、ヘッダーの値をここで見る)
-        const visibleGroups = groups.filter(group =>
-            group.page === `option`
-            || setBoolVal(g_rootObj[group.page === `settingsDisplay` ? `displayWindowUse` : `exSettingWindowUse`], true));
-        if (!visibleGroups.includes(currentGroup)) {
-            currentGroup = visibleGroups[0];
-        }
+        // displayWindowUse / exSettingWindowUse が false の画面は、タブごと出さない
+        const visibleGroups = getSettingGroups().filter(group => group.visible);
+        const currentGroup = visibleGroups.find(group => group.name === currentGroupName) ?? visibleGroups[0];
+        currentGroupName = currentGroup.name;
         // 標準画面の設定ショートカット (S: Shuffle など) は引き継がず、画面操作のものだけ残す
         // (タブを切り替えても裏で設定が変わってしまうため)
         const keepShortcutIds = new Set([`btnGuide`, `lnkDifficultyL`, `lnkDifficultyR`, `lnkDifficulty`, `btnKeymodeHelp`,
@@ -108,10 +60,8 @@
         // ショートカット表示 (Back / KeyConfig / PLAY / Data Save) の対象ボタン
         g_btnPatterns[PAGE] = { Back: 0, KeyConfig: 0, Play: 0, Save: -10, SettingSummary: -10 };
 
-        // 標準の部品 (透明にして操作不可にする)。display:none にはしない (ショートカットキーからの操作を妨げないため)
-        const host = createEmptySprite(divRoot, `sidemenuHost`, { x: 0, y: 0, w: g_sWidth, h: g_sHeight });
-        Object.assign(host.style, { opacity: 0, pointerEvents: C_DIS_NONE });
-        buildStandardParts(host, visibleGroups);
+        // 標準の部品を非表示の領域に作る (設定の値の保持・更新は、標準の部品が行う)
+        const { host } = prepareSettingScreens(divRoot, PAGE, { hostId: `sidemenuHost`, idPrefix: `sidemenuStd` });
 
         const panelX = SIDE_W + 50;
         const panelW = g_sWidth - panelX - 15;
@@ -122,7 +72,7 @@
         // 画面上部の左側: グループの切り替え
         const tabW = (SIDE_W - 4) / visibleGroups.length;
         visibleGroups.forEach((group, i) => side.appendChild(
-            createCss2Button(`sidemenuTab${group.name}`, group.label(), () => selectGroup(group), {
+            createCss2Button(`sidemenuTab${group.name}`, group.label, () => selectGroup(group), {
                 x: i * (tabW + 2), y: 10, w: tabW, h: 26, siz: 11, groupName: PAGE,
             }, g_cssObj.button_Default)
         ));
@@ -283,7 +233,7 @@
             previewCleanup?.();
             previewCleanup = null;
             closeHelpPane();
-            heading.textContent = getLabel(name);
+            heading.textContent = getSettingLabel(name);
             // 値の幅が大きい設定は、< > のボタンで変更する (スライダーは、そのままでは細かい値を選びにくいため)
             const pattern = stepperItems.includes(name) ? `stepper` : undefined;
             picker = createSettingPicker(pickerArea, name, { id: `sidemenuPk`, x: 0, y: 0, w: panelW, h: 44, pattern });
@@ -350,7 +300,7 @@
 
         let list = null;
         const selectGroup = group => {
-            currentGroup = group;
+            currentGroupName = group.name;
             // Tab / Shift+Tab で、グループを前後に切り替える
             const groupIdx = visibleGroups.indexOf(group);
             const nextGroup = visibleGroups[(groupIdx + 1) % visibleGroups.length];
@@ -364,9 +314,9 @@
                 tab.classList.replace(g === group ? g_cssObj.button_Default : g_cssObj.button_Setting,
                     g === group ? g_cssObj.button_Setting : g_cssObj.button_Default);
             });
-            list = createSettingList(side, getItems(group), {
+            list = createSettingList(side, getSettingItems(group.page), {
                 id: `sidemenuList`, x: 0, y: 86, w: SIDE_W, h: g_sHeight - 86 - 110, rowH: 30, siz: 14,
-                shortcutPage: PAGE, onSelect: showItem, borders: group.borders ?? [], highlightNonDefault: true,
+                shortcutPage: PAGE, onSelect: showItem, borders: groupBorders[group.name] ?? [], highlightNonDefault: true,
             });
             const first = list.getSelected();
             if (first !== ``) {

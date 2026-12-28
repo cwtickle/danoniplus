@@ -10,7 +10,6 @@
 
   https://github.com/cwtickle/danoniplus
 ------------------------------------------ */
-#sidemenuHost, #sidemenuHost * { pointer-events: none !important; }
 #sidemenuDif { white-space: normal; overflow: hidden; }
 #scoreDetail { margin-left: auto; }
 #sidemenuSide, #sidemenuPanel { transition: opacity .2s; }
