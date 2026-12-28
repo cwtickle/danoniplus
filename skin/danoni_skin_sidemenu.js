@@ -93,14 +93,12 @@
         runHooks();
 
         // ボタン描画 (設定画面間の移動ボタンは、グループの切り替えがあるため使わない)
-        commonSettingBtn();
-        document.getElementById(`btnNextSetting`).style.display = C_DIS_NONE;
         // Data Save は「i」ボタンの左横に置く (BPM表示・Δv表示とは重ならない)
-        const btnSave = document.getElementById(`btnSave`);
-        const saveW = parseFloat(btnSave.style.width) || g_btnWidth(1 / 5);
-        Object.assign(btnSave.style, { left: wUnit(panelX + panelW - 38 - saveW), top: wUnit(47) });
-
-        setShortcutEvent(g_currentPage, () => true, { dfEvtFlg: true });
+        commonSettingBtn({
+            hideNextSetting: true,
+            savePos: { right: panelX + panelW - 38, y: 47 },
+            setShortcuts: true,
+        });
     };
 
     registerGroupedSettingScreen(PAGE, sidemenuOptionInit);
