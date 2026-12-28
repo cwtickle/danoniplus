@@ -911,7 +911,7 @@ const C_MRK_CURRENT_DIRECTORY = `(..)`;
 
 // デフォルトセット（リモート取得対象）
 const g_defaultSets = {
-    skinType: [`default`, `light`, `skyblue`, `sidemenu`],
+    skinType: [`default`, `light`, `skyblue`, `sidemenu`, `tile`],
     imgType: [``, `classic`, `classic-thin`, `note`],
     imgList: [],
 };
@@ -5414,6 +5414,8 @@ const g_lang_lblNameObj = {
         colorTypeDesc: `現在のColorTypeの設定では、色変化(Display:Color)は自動的にOFFになります`,
         sdShortcutDesc: `Hid+/Sud+時ショートカット：「pageUp」カバーを上へ / 「pageDown」下へ`,
         sidemenuShortcutDesc: `↑↓: 設定の切り替え / ←→: 値の変更 (Shift+←→: 大きく変更) / Tab: グループ切り替え`,
+        tileShortcutDesc: `矢印キー: カードの切り替え / Tab: グループ切り替え`,
+        tileNonDefaultCount: `初期値と異なる設定`,
         displayPreviewDesc: `判定キャラクタ、ショートカット、速度途中変更の表示はドラッグで移動するとその位置に補正されます`,
         displayPreviewDesc2: `枠外への移動はショートカットがデフォルトと異なるか、位置が通常と異なる場合のみ有効です`,
         arrowJdgUpdate: `矢印判定の座標を更新`,
@@ -5499,6 +5501,8 @@ const g_lang_lblNameObj = {
         colorTypeDesc: `With the current ColorType setting, color change (Display:Color) will be automatically turned OFF.`,
         sdShortcutDesc: `When "Hidden+" or "Sudden+" select, "pageUp" cover up / "pageDown" cover down`,
         sidemenuShortcutDesc: `↑↓: Switch setting / ←→: Change value (Shift+←→: Large step) / Tab: Switch group`,
+        tileShortcutDesc: `Arrow keys: Switch card / Tab: Switch group`,
+        tileNonDefaultCount: `Changed from default`,
         displayPreviewDesc: `The display of judgment characters, shortcuts, and speed changes can be adjusted by dragging them to the desired position.`,
         displayPreviewDesc2: `Moving outside the frame is only effective when the shortcut display position differs from the default.`,
         arrowJdgUpdate: `Update the coordinates (arrow)`,

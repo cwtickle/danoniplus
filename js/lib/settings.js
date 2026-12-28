@@ -3330,35 +3330,37 @@ const createSettingCards = (_parent, _items, {
  * @param {number} [object.y=0]
  * @param {number} [object.w] 幅 (既定: g_btnWidth(3 / 4))
  * @param {number} [object.h=g_sHeight - 200] 高さ (付随部品で足りない分はスクロールする)
+ * @param {boolean} [object.compact=false] 下部ストリップ向けに縦の間隔を詰めるか
  * @returns {{show: function(string): void, clear: function, getCurrent: function(): string}}
  */
 const createSettingDetail = (_parent, {
-	idPrefix = `settingDetail`, host, page = g_currentPage, x = 0, y = 0, w = g_btnWidth(3 / 4), h = g_sHeight - 200,
+	idPrefix = `settingDetail`, host, page = g_currentPage, x = 0, y = 0, w = g_btnWidth(3 / 4), h = g_sHeight - 200, compact = false,
 } = {}) => {
-	const panel = createEmptySprite(_parent, `${idPrefix}Panel`, { x, y, w, h, overflowX: `hidden`, overflowY: C_DIS_AUTO, pointerEvents: C_DIS_AUTO });
-	const heading = createDivCss2Label(`${idPrefix}Heading`, ``, { x: 0, y: 0, w: w - 40, h: 30, siz: 18, align: C_ALIGN_LEFT });
-	const pickerArea = createEmptySprite(panel, `${idPrefix}PickerArea`, { x: 0, y: 36, w, h: 90 });
-	const helpArea = createEmptySprite(panel, `${idPrefix}HelpArea`, { x: 0, y: 90, w, h: Math.max(0, h - 90) });
+	const panel = createEmptySprite(_parent, `${idPrefix}DetailPanel`, { x, y, w, h, overflowX: `hidden`, overflowY: C_DIS_AUTO, pointerEvents: C_DIS_AUTO });
+	const heading = createDivCss2Label(`${idPrefix}Heading`, ``, { x: 0, y: 0, w: w - 40, h: compact ? 24 : 30, siz: compact ? 16 : 18, align: C_ALIGN_LEFT });
+	const pickerArea = createEmptySprite(panel, `${idPrefix}PickerArea`, { x: 0, y: compact ? 26 : 36, w, h: 90 });
+	const helpBaseY = compact ? 72 : 90;
+	const helpArea = createEmptySprite(panel, `${idPrefix}HelpArea`, { x: 0, y: helpBaseY, w, h: Math.max(0, h - helpBaseY) });
 	panel.appendChild(heading);
 	// ゲージ詳細・Excessive (Gauge を選んだときだけ表示。表の幅は設定ボタンに合わせる)
 	const gaugeParts = [`lblGauge2`, `lblExcessive`, `lnkExcessive`].map(id => document.getElementById(id)).filter(el => el !== null);
 	gaugeParts.forEach(el => panel.appendChild(el));
 	if (gaugeParts.length > 0) {
-		Object.assign(gaugeParts[0].style, { left: wUnit(0), top: wUnit(90), width: wUnit(w) });
+		Object.assign(gaugeParts[0].style, { left: wUnit(0), top: wUnit(helpBaseY), width: wUnit(w) });
 	}
-	gaugeParts.slice(1).forEach(el => Object.assign(el.style, { left: wUnit(0), top: wUnit(150) }));
+	gaugeParts.slice(1).forEach(el => Object.assign(el.style, { left: wUnit(0), top: wUnit(helpBaseY + 60) }));
 	// 判定範囲詳細 (JudgRange を選んだときだけ表示)
 	const judgRangePart = document.getElementById(`lblJudgRangeView`);
 	if (judgRangePart !== null) {
 		panel.appendChild(judgRangePart);
-		Object.assign(judgRangePart.style, { left: wUnit(0), top: wUnit(90), width: wUnit(w), fontSize: wUnit(Math.min(12, 12 * w / 405)) });
+		Object.assign(judgRangePart.style, { left: wUnit(0), top: wUnit(helpBaseY), width: wUnit(w), fontSize: wUnit(Math.min(12, 12 * w / 405)) });
 	}
 	// 曲中変更 (Speed を選んだときだけ表示。タッチでも切り替えられるようにする)
 	const speedChangeParts = [`lblSpeedChange`, `btnSpeedChange`].map(id => document.getElementById(id)).filter(el => el !== null);
 	speedChangeParts.forEach(el => panel.appendChild(el));
 	if (speedChangeParts.length === 2) {
-		Object.assign(speedChangeParts[0].style, { left: wUnit(0), top: wUnit(86), width: wUnit(80) });
-		Object.assign(speedChangeParts[1].style, { left: wUnit(84), top: wUnit(84), width: wUnit(50) });
+		Object.assign(speedChangeParts[0].style, { left: wUnit(0), top: wUnit(helpBaseY - 4), width: wUnit(80) });
+		Object.assign(speedChangeParts[1].style, { left: wUnit(84), top: wUnit(helpBaseY - 6), width: wUnit(50) });
 	}
 	let current = ``;
 	let picker = null;
@@ -3408,9 +3410,9 @@ const createSettingDetail = (_parent, {
 		const appearanceFlg = name === `appearance`;
 		const rangeFlg = appearanceFlg && g_appearanceRanges.includes(g_stateObj.appearance);
 		const appearanceParts = {
-			lblAppearancePos: { left: 0, top: 104, width: w - 50, visible: appearanceFlg },
-			lblAppearanceBar: { left: 0, top: 84, width: w - 50, visible: rangeFlg },
-			lnkLockBtn: { left: w - 44, top: 84, width: 40, visible: rangeFlg },
+			lblAppearancePos: { left: 0, top: helpBaseY + 14, width: w - 50, visible: appearanceFlg },
+			lblAppearanceBar: { left: 0, top: helpBaseY - 6, width: w - 50, visible: rangeFlg },
+			lnkLockBtn: { left: w - 44, top: helpBaseY - 6, width: 40, visible: rangeFlg },
 		};
 		Object.entries(appearanceParts).forEach(([id, pos]) => {
 			const el = document.getElementById(id);
@@ -3428,7 +3430,7 @@ const createSettingDetail = (_parent, {
 		if (judgRangePart !== null) judgRangePart.style.visibility = judgRangeFlg ? `visible` : `hidden`;
 		const speedChangeFlg = name === `speed` && speedChangeParts.length === 2;
 		speedChangeParts.forEach(el => el.style.visibility = speedChangeFlg ? `visible` : `hidden`);
-		const helpY = appearanceFlg ? 132 : gaugeFlg ? 180 : judgRangeFlg ? 166 : speedChangeFlg ? 116 : 90;
+		const helpY = helpBaseY + (appearanceFlg ? 42 : gaugeFlg ? 90 : judgRangeFlg ? 76 : speedChangeFlg ? 26 : 0);
 		helpArea.style.top = wUnit(helpY);
 		helpArea.style.height = wUnit(Math.max(60, h - helpY));
 		if (previewItems.includes(name)) {

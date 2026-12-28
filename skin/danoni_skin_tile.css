@@ -1,0 +1,42 @@
+﻿@charset "UTF-8";
+
+/* ----------------------------------------
+  Dancing☆Onigiri (CW Edition)
+  スキンcssファイル (tile)
+
+  設定画面をカード一覧＋下部詳細のタイル型構成に組み替えるサンプルスキン。
+  色などの見た目は default / light / skyblue と組み合わせて使う。
+  例: |skinType=default,tile|
+
+  https://github.com/cwtickle/danoniplus
+------------------------------------------ */
+#tileDif { white-space: normal; overflow: hidden; }
+#scoreDetail { margin-left: auto; }
+#tileMain, #tileDetailArea { transition: opacity .2s; }
+
+#tileDetailArea #appearanceSlider { width: 100%; }
+
+/* スライダー: 移動できる範囲 (線) とつまみを見えるようにする */
+#tileDetailArea input[type="range"]::-webkit-slider-runnable-track {
+	height: 6px;
+	background: #666666;
+	border-radius: 3px;
+}
+#tileDetailArea input[type="range"]::-webkit-slider-thumb {
+	margin-top: -7px;
+	background: #cccccc;
+	opacity: 1;
+	border: 2px solid #888888;
+	box-sizing: border-box;
+}
+#tileDetailArea input[type="range"]::-moz-range-track {
+	height: 6px;
+	background: #666666;
+	border-radius: 3px;
+}
+#tileDetailArea input[type="range"]::-moz-range-thumb {
+	background: #cccccc;
+	opacity: 1;
+	border: 2px solid #888888;
+	box-sizing: border-box;
+}
