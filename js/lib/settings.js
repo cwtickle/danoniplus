@@ -3210,12 +3210,14 @@ const getSettingHighlight = (_name, _highlightNonDefault) => {
  * @param {boolean} [object.valueKeys=false] , / . キーで選択中の設定の値を前後に切り替えられるようにするか
  *   (Shift+, / Shift+. で大きく変更。shortcutPage の指定が必要。矢印キーがカード移動に使われる画面で、
  *   キーボードだけでも値を変更できるようにするためのもの。無効な設定では stepSetting 側で弾かれる)
+ * @param {boolean} [object.sliderArrowValue=true] 横スクロール時に、スライダー型の設定を選択中の ←→ で値を微調整するか
+ *   (false の場合は ←→ は常に列の移動になり、値の調整は , / . キーなどに寄せる)
  * @returns {{id: string, select: function, getSelected: function, getSelectedInfo: function, moveItem: function, stepValue: function, refresh: function, remove: function}|null}
  */
 const createSettingCards = (_parent, _items, {
 	id = `settingCards`, x = g_btnX(), y = 0, w = g_sWidth - g_btnX() * 2, h = g_sHeight - 200,
 	cols, cardW: fixedCardW, cardH = 72, gap = 8, selected, onSelect = () => { }, onReselect = () => { }, shortcutPage, highlightNonDefault = false, toggleOnClick = false,
-	rows, onRefresh = () => { }, valueKeys = false,
+	rows, onRefresh = () => { }, valueKeys = false, sliderArrowValue = true,
 } = {}) => {
 	if (document.getElementById(id) !== null) {
 		return null;
@@ -3404,7 +3406,7 @@ const createSettingCards = (_parent, _items, {
 	const stepValue = (dir, level = 1) => current !== `` && stepSetting(current, dir, { level });
 
 	// ショートカットキー (←→: 左右のカード、↑↓: 上下のカードへ移動。
-	// 横スクロール時は ↑↓ が段の移動、←→ が列の移動で、スライダー型の選択中は ←→ で値を微調整する。
+	// 横スクロール時は ↑↓ が段の移動、←→ が列の移動で、sliderArrowValue 指定時はスライダー型の選択中だけ ←→ で値を微調整する。
 	// valueKeys 指定時は , / . で選択中の設定の値を切り替える (Shift 併用で大きく変更。一覧部品の Shift+←→ と同じ幅))
 	const prevShortcuts = new Map();
 	const ownShortcuts = new Map();
@@ -3412,7 +3414,7 @@ const createSettingCards = (_parent, _items, {
 	let shortcutReg = null;
 	if (shortcutPage !== undefined) {
 		const stepOrMove = dir => () => {
-			if (horizontal && isSlider(current)) {
+			if (horizontal && sliderArrowValue && isSlider(current)) {
 				stepSetting(current, dir);
 			} else {
 				moveItem(dir * (horizontal ? rowNum : 1));
