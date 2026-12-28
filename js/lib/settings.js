@@ -2539,6 +2539,12 @@ const getSettingItems = _page => {
  * @returns {{host: HTMLDivElement, visibleGroups: Array}} host: 非表示領域、visibleGroups: 使うグループ (getSettingGroups の visible なもの)
  */
 const prepareSettingScreens = (_divRoot, _page, { hostId = `settingHost`, idPrefix = `settingStd` } = {}) => {
+	// 楽曲データの表示は標準の部品が譜面切り替え時に更新するため、部品を作る前に用意する
+	if (document.getElementById(`lblMusicInfo`) === null) {
+		const musicText = getMusicInfoView();
+		_divRoot.appendChild(createDivCss2Label(`lblMusicInfo`, musicText,
+			{ ...g_lblPosObj.lblMusicInfo, siz: getFontSize2(musicText, g_btnWidth(3 / 4), { maxSiz: 12 }) }));
+	}
 	const visibleGroups = getSettingGroups().filter(group => group.visible);
 	// 透明にして操作不可にする。display:none にはしない (ショートカットキーからの操作を妨げないため)
 	const host = createEmptySprite(_divRoot, hostId, { x: 0, y: 0, w: g_sWidth, h: g_sHeight });
@@ -2560,6 +2566,126 @@ const prepareSettingScreens = (_divRoot, _page, { hostId = `settingHost`, idPref
 		document.getElementById(`optionsprite`).id = `${idPrefix}${i}`;
 	});
 	return { host, visibleGroups };
+};
+
+/**
+ * 設定画面のヘッダー部品 (楽曲情報・譜面選択・scoreDetail入口)
+ * - 標準の部品を作成した後 (prepareSettingScreens の後) に呼ぶこと
+ * - 譜面選択は標準の譜面選択ボタンを操作し、譜面名は括弧の前で折り返して幅に合わせて縮小する
+ * - 譜面一覧・scoreDetail は画面中央に置き、開いている間は lockTargets を半透明にして操作不可にする
+ *   (scoreDetail入口は lockTargets の外に置くため、開いている間も押せる)
+ * @param {HTMLDivElement} _divRoot 配置先 (画面のルート要素。楽曲情報とscoreDetail入口を置く)
+ * @param {string} _page 呼び出し側の画面名 (ボタンのグループ名)
+ * @param {object} [object]
+ * @param {HTMLDivElement} [object.parent] 譜面選択の配置先 (既定: _divRoot。ロック対象の中に置く場合はその要素)
+ * @param {string} [object.idPrefix=setting] 譜面選択ボタンのIDの接頭辞 (DifPrev / Dif / DifNext)
+ * @param {number} [object.x] 譜面選択の左位置 (既定: g_btnX())
+ * @param {number} [object.y=44] 譜面選択の上位置
+ * @param {number} [object.w] 譜面選択全体の幅 (既定: g_btnWidth(1 / 4))
+ * @param {Array<HTMLDivElement>} [object.lockTargets=[]] 譜面一覧・scoreDetail表示中にロックする要素
+ * @param {number} [object.scoreDetailX] scoreDetail入口の左位置 (既定: g_sWidth - g_btnX() - 30)
+ * @param {number} [object.scoreDetailY=40] scoreDetail入口の上位置
+ * @returns {{updateLock: function}} updateLock: ロック状態を現在の表示に合わせる
+ */
+const createSettingHeader = (_divRoot, _page, {
+	parent = _divRoot, idPrefix = `setting`, x = g_btnX(), y = 44, w = g_btnWidth(1 / 4),
+	lockTargets = [], scoreDetailX = g_sWidth - g_btnX() - 30, scoreDetailY = 40,
+} = {}) => {
+	// 楽曲データの表示 (通常は prepareSettingScreens が用意する。無い場合だけ作る)
+	if (document.getElementById(`lblMusicInfo`) === null) {
+		const musicText = getMusicInfoView();
+		_divRoot.appendChild(createDivCss2Label(`lblMusicInfo`, musicText,
+			{ ...g_lblPosObj.lblMusicInfo, siz: getFontSize2(musicText, g_btnWidth(3 / 4), { maxSiz: 12 }) }));
+	}
+
+	// 譜面選択 (標準の譜面選択ボタンを操作する)
+	const lnkDifficulty = document.getElementById(`lnkDifficulty`);
+	const clickStd = id => () => document.getElementById(id).click();
+	multiAppend(parent,
+		createCss2Button(`${idPrefix}DifPrev`, `<`, clickStd(`lnkDifficultyL`), { x, y, w: 26, h: 32, siz: 16, groupName: _page }, g_cssObj.button_Default),
+		createCss2Button(`${idPrefix}Dif`, ``, clickStd(`lnkDifficulty`), {
+			x: x + 28, y, w: w - 86, h: 32, siz: 13, groupName: _page, cxtFunc: clickStd(`lnkDifficultyL`),
+		}, g_cssObj.button_Default),
+		createCss2Button(`${idPrefix}DifNext`, `>`, clickStd(`lnkDifficultyR`), { x: x + w - 56, y, w: 26, h: 32, siz: 16, groupName: _page }, g_cssObj.button_Default),
+	);
+	// キーモードヘルプ (「?」ボタン) は非表示の標準部品側に残るため、譜面選択の右横へ移して押せるようにする
+	// 表示・非表示は標準側 (setDifficulty) が切り替える
+	const btnKeymodeHelp = document.getElementById(`btnKeymodeHelp`);
+	if (btnKeymodeHelp !== null) {
+		Object.assign(btnKeymodeHelp.style, {
+			left: wUnit(x + w - 28), top: wUnit(y), width: wUnit(28), height: wUnit(32),
+		});
+		parent.appendChild(btnKeymodeHelp);
+	}
+	// 譜面選択のショートカット表示は非表示の標準部品側に作られるため、譜面選択ボタンの両端へ移す
+	// 譜面一覧 (L) を使う場合は L) だけ、使わない場合は D) だけを表示する
+	const scDif = document.getElementById(g_headerObj.difSelectorUse ? `scDifficultyList` : `scDifficulty`);
+	if (scDif !== null) {
+		Object.assign(scDif.style, { left: wUnit(x), top: wUnit(y), width: wUnit(26) });
+		parent.appendChild(scDif);
+	}
+	// 譜面名は括弧の前で折り返し、幅に合わせて文字を縮小する
+	const updateDif = () => {
+		const dif = document.getElementById(`${idPrefix}Dif`);
+		if (dif === null) {
+			return;
+		}
+		const text = lnkDifficulty.textContent;
+		const parenIdx = Math.max(text.lastIndexOf(`(`), text.lastIndexOf(`（`));
+		const lines = parenIdx > 0 ? [text.slice(0, parenIdx), text.slice(parenIdx)] : [text];
+		dif.textContent = ``;
+		lines.forEach((line, i) => {
+			if (i > 0) {
+				dif.appendChild(document.createElement(`br`));
+			}
+			dif.appendChild(document.createTextNode(line));
+		});
+		Object.assign(dif.style, {
+			whiteSpace: `normal`, lineHeight: `1.1`, overflow: `hidden`,
+			fontSize: wUnit(getFontSize2(lines.join(`<br>`), w - 94, { maxSiz: 13, minSiz: 7 })),
+		});
+	};
+	updateDif();
+	// 譜面名の更新を、標準のボタンの表示から追従する
+	const difObserver = new MutationObserver(updateDif);
+	difObserver.observe(lnkDifficulty, { childList: true, characterData: true, subtree: true });
+	g_settingCleanups.push(() => difObserver.disconnect());
+	// 譜面一覧は scoreDetail と同じく画面中央に置く
+	const difX = (g_sWidth - 445) / 2;
+	setDifSelectorArea(_divRoot, {
+		cover: { ...g_windowObj.difCover, x: difX, y: g_windowObj.difCover.y + 30 },
+		list: { ...g_windowObj.difList, x: difX + 165, y: g_windowObj.difList.y + 30 },
+	});
+	// 譜面一覧・scoreDetail が開いている間は、ロック対象を半透明にして操作不可にする
+	const updateLock = () => {
+		const sd = document.getElementById(`scoreDetail`);
+		const v = document.getElementById(`difList`) !== null
+			|| (sd !== null && sd.style.visibility !== `hidden`);
+		lockTargets.forEach(el => {
+			el.style.opacity = v ? 0.4 : 1;
+			el.classList.toggle(g_cssObj.setting_Locked, v);
+		});
+	};
+	const lockObserver = new MutationObserver(updateLock);
+	lockObserver.observe(_divRoot, { childList: true });
+	g_settingCleanups.push(() => lockObserver.disconnect());
+
+	// 譜面明細: 入口 (i ボタン) を指定位置へ、明細は画面中央へ
+	const btnGraph = document.getElementById(`btnGraph`);
+	if (btnGraph !== null) {
+		[`btnGraph`, `btnGraphB`].forEach(id => {
+			const btn = document.getElementById(id);
+			Object.assign(btn.style, { left: wUnit(scoreDetailX), top: wUnit(scoreDetailY) });
+			_divRoot.appendChild(btn);
+		});
+		const sd = document.getElementById(`scoreDetail`);
+		const sdObserver = new MutationObserver(updateLock);
+		sdObserver.observe(sd, { attributes: true, attributeFilter: [`style`] });
+		g_settingCleanups.push(() => sdObserver.disconnect());
+		sd.style.left = wUnit((g_sWidth - 460) / 2);
+		_divRoot.appendChild(sd);
+	}
+	return { updateLock };
 };
 
 /**
