@@ -1853,6 +1853,33 @@ const registerSettingScreen = (_name, _initFunc, { replace = ``, nav = true } = 
 };
 
 /**
+ * グループ切り替え型の設定画面の登録 (Settings / Display / Ex-Settings を1画面に含めるサンプルスキン用)
+ * - 標準の設定画面 (option) を差し替える。Display, Ex-Settings はグループとして含めるため、
+ *   設定画面間の移動の順番からは外す (openSettingPage で開くことはできる)
+ * - カスタムイベントは、標準の option とは分けて画面名のプロパティを使う
+ *   (従来の option 向けに div 要素を指定するような処理が、この画面でエラーになるのを避けるため)。
+ *   スキンjsとカスタムjsの読み込み順は保証されないため、登録側でも ??= で用意してから push する
+ * - 初期化関数には divRoot と、カスタムイベントの実行関数が渡される。
+ *   実行関数は、標準の option と同じ位置 (画面の構築後、ボタン描画の前) で呼ぶこと
+ * @param {string} _name 画面名 (カスタムイベントのプロパティ名も兼ねる)
+ * @param {function} _initFunc 画面の初期化関数 (引数: divRoot, カスタムイベントの実行関数)
+ * @returns {boolean} 登録できた場合は true
+ */
+const registerGroupedSettingScreen = (_name, _initFunc) => {
+    g_customJsObj[_name] ??= [];
+    g_skinJsObj[_name] ??= [];
+    const runHooks = () => {
+        safeExecuteCustomHooks(`g_skinJsObj.${_name}`, g_skinJsObj[_name]);
+        safeExecuteCustomHooks(`g_customJsObj.${_name}`, g_customJsObj[_name]);
+    };
+    const result = registerSettingScreen(_name, divRoot => _initFunc(divRoot, runHooks), { replace: `option` });
+    [`settingsDisplay`, `exSetting`].forEach(name => {
+        g_settings.settingWindows = g_settings.settingWindows.filter(func => func !== g_settingPages.get(name));
+    });
+    return result;
+};
+
+/**
  * 設定画面へ移動 (標準の設定画面・カスタム画面共通)
  * - 設定画面間の移動 (> ボタン)、キーコンフィグ等から戻る画面も、この画面になる
  * @param {string} [_name=`option`] 画面名

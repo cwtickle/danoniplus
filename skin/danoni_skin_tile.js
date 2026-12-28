@@ -38,27 +38,14 @@
  *   (g_skinJsObj.tileOption ??= []).push(() => { ... });
  */
 (() => {
-    // カスタムイベント用の拡張プロパティ (本体の g_customJsObj / g_skinJsObj には無いため、ここで定義する)
-    g_customJsObj.tileOption ??= [];
-    g_skinJsObj.tileOption ??= [];
-
     const PAGE = `tileOption`;
     let currentGroupName = `settings`;
 
-    const tileOptionInit = divRoot => {
+    const tileOptionInit = (divRoot, runHooks) => {
         const visibleGroups = getSettingGroups().filter(group => group.visible);
         const currentGroup = visibleGroups.find(group => group.name === currentGroupName) ?? visibleGroups[0];
         currentGroupName = currentGroup.name;
-        // 標準画面の設定ショートカット (S: Shuffle など) は引き継がず、画面操作のものだけ残す
-        // (タブを切り替えても裏で設定が変わってしまうため)
-        const keepShortcutIds = new Set([`btnGuide`, `lnkDifficultyL`, `lnkDifficultyR`, `lnkDifficulty`, `btnKeymodeHelp`,
-            `btnGraph`, `lnkDensityG`, `lnkSpeedG`, `lnkToolDifG`, `lnkHighScoreG`, `lnkMiniMapG`, `lnkDifInfo`,
-            `lnkMiniMapRev`, `btnSave`, `lnkHighScore`, `btnBack`, `btnKeyConfig`, `btnPlay`, `btnSettingSummary`, ``]);
-        g_shortcutObj[PAGE] = { ...Object.fromEntries(Object.entries(g_shortcutObj.option)
-            .filter(([key, val]) => !key.includes(`Arrow`) && keepShortcutIds.has(val.id))),
-            Tab: { id: `tileTab${visibleGroups[1]?.name ?? `settings`}` }, ShiftLeft_Tab: { id: `tileTabsettings` }, ShiftRight_Tab: { id: `tileTabsettings` },
-            KeyO: { id: `tileBandToggle` } };
-        g_btnPatterns[PAGE] = { Back: 0, KeyConfig: 0, Play: 0, Save: -10, SettingSummary: -10 };
+        inheritSettingShortcuts(PAGE, { visibleGroups, idPrefix: `tile`, extra: { KeyO: { id: `tileBandToggle` } } });
 
         // 標準の部品を非表示の領域に作る (設定の値の保持・更新は、標準の部品が行う)
         const { host } = prepareSettingScreens(divRoot, PAGE, { hostId: `tileHost`, idPrefix: `tileStd` });
@@ -80,39 +67,21 @@
         const detailArea = createEmptySprite(divRoot, `tileDetailArea`, { x: marginX, y: detailY, w: areaW, h: detailH, compact: true });
 
         // ヘッダー (楽曲情報は左、譜面選択とscoreDetail入口は右。譜面一覧・scoreDetail表示中はロックする)
-        const lblMusicInfo = document.getElementById(`lblMusicInfo`);
-        if (lblMusicInfo !== null) {
-            Object.assign(lblMusicInfo.style, {
-                left: wUnit(marginX), top: wUnit(4), width: wUnit(Math.max(120, areaW - 330)), height: wUnit(16),
-                textAlign: C_ALIGN_LEFT,
-            });
-            lblMusicInfo.textContent = getMusicInfoView();
-        }
         // Δv表示は標準では右上 (画面右端) に置かれるが、タイル型では全体幅の上限の外に出て
         // scoreDetail入口と重なって見切れるため、左端の楽曲情報 (BPM) の下へ移す
-        const lblBaseSpd = document.getElementById(`lblBaseSpd`);
-        if (lblBaseSpd !== null) {
-            Object.assign(lblBaseSpd.style, {
-                left: wUnit(marginX), top: wUnit(23), width: wUnit(100), height: wUnit(16), textAlign: C_ALIGN_LEFT,
-            });
-        }
         createSettingHeader(divRoot, PAGE, {
             parent: main, idPrefix: `tile`, x: areaW - 276, y: 6, w: 240,
             lockTargets: [main, detailArea], scoreDetailX: marginX + areaW - 30, scoreDetailY: 6,
+            musicInfoPos: { x: marginX, y: 4, w: Math.max(120, areaW - 330), h: 16, align: C_ALIGN_LEFT },
+            baseSpeedPos: { x: marginX, y: 23, w: 100, h: 16, align: C_ALIGN_LEFT },
         });
 
-        // グループの切り替えタブ
-        const tabW = 110;
-        visibleGroups.forEach((group, i) => main.appendChild(
-            createCss2Button(`tileTab${group.name}`, group.label, () => selectGroup(group), {
-                x: i * (tabW + 6), y: 42, w: tabW, h: 26, siz: 13, groupName: PAGE,
-            }, g_cssObj.button_Default)
-        ));
+        const tabs = createSettingGroupTabs(main, visibleGroups, {
+            page: PAGE, idPrefix: `tile`, y: 42, tabW: 110, onSelect: group => selectGroup(group),
+        });
         // 初期値と異なる設定の件数 (全グループ分)。タブやData Saveと重ならないよう、タブの下の行に置く
         // 右端には Setting Summary の開閉ボタンを置くため、その分だけ幅を空ける
-        const countLabel = createDivCss2Label(`tileNonDefaultCount`, ``,
-            { x: 0, y: 70, w: areaW - 88, h: 16, siz: 12, align: C_ALIGN_RIGHT });
-        main.appendChild(countLabel);
+        createNonDefaultCountLabel(main, { id: `tileNonDefaultCount`, groups: visibleGroups, y: 70, w: areaW - 88 });
         // キー操作の案内 (件数表示と同じ行の左側。キーボードだけでも値を変更できることが分かるように)
         // 最小500px幅でも省略されず全文が見えるよう、文言は短くし、件数表示とSummaryボタンの分だけ幅を空ける
         const shortcutDesc = createDivCss2Label(`tileShortcutDesc`, g_lblNameObj.tileShortcutDesc,
@@ -120,15 +89,6 @@
         shortcutDesc.style.opacity = `0.75`;
         Object.assign(shortcutDesc.style, { overflow: `visible`, whiteSpace: `nowrap` });
         main.appendChild(shortcutDesc);
-        const updateCount = () => {
-            const count = visibleGroups.flatMap(group => getSettingItems(group.page))
-                .filter(({ name }) => getSettingHighlight(name, true).nonDefault).length;
-            countLabel.textContent = count === 0 ? `` : `${g_lblNameObj.tileNonDefaultCount}: ${count}`;
-            countLabel.style.color = g_headerObj.baseBrightFlg ? `#cc6600` : `#ffcc66`;
-        };
-        onSettingChange(null, updateCount);
-        updateCount();
-
         // 下部の詳細 (選択中の設定の詳細ヘルプ / Displayプレビュー。選択肢はカードの反対段のチップで出すため、pickerは表示しない)
         const detail = createSettingDetail(detailArea, { idPrefix: `tile`, host, page: PAGE, x: 0, y: 0, w: areaW, h: detailH, compact: true, toggleOnClick: true, toggleHint: true, showPicker: false, helpPreviewSide: true });
 
@@ -231,20 +191,10 @@
 
         const selectGroup = group => {
             currentGroupName = group.name;
-            const groupIdx = visibleGroups.indexOf(group);
-            const nextGroup = visibleGroups[(groupIdx + 1) % visibleGroups.length];
-            const prevGroup = visibleGroups[(groupIdx + visibleGroups.length - 1) % visibleGroups.length];
-            g_shortcutObj[PAGE].Tab = { id: `tileTab${nextGroup.name}` };
-            g_shortcutObj[PAGE].ShiftLeft_Tab = { id: `tileTab${prevGroup.name}` };
-            g_shortcutObj[PAGE].ShiftRight_Tab = { id: `tileTab${prevGroup.name}` };
+            tabs.select(group);
             // グループ切り替え直後も、全体の設定が見えるよう閉じた状態にする
             bandOpen = false;
             cards?.remove();
-            visibleGroups.forEach(g => {
-                const tab = document.getElementById(`tileTab${g.name}`);
-                tab.classList.replace(g === group ? g_cssObj.button_Default : g_cssObj.button_Setting,
-                    g === group ? g_cssObj.button_Setting : g_cssObj.button_Default);
-            });
             cards = createSettingCards(main, getSettingItems(group.page), {
                 // 並びは行方向 (1段目に1,2,3…、2段目に続き) にし、見える範囲を超える分は右へスクロールする
                 id: `tileCards`, x: 0, y: cardsY, w: areaW, h: cardsH, cardH, gap: 8, rows: 2, rowMajor: true,
@@ -275,63 +225,30 @@
         };
         selectGroup(currentGroup);
 
-        // ユーザカスタムイベント(初期)。標準の option とは分けて tileOption を呼ぶ
-        safeExecuteCustomHooks(`g_skinJsObj.tileOption`, g_skinJsObj.tileOption);
-        safeExecuteCustomHooks(`g_customJsObj.tileOption`, g_customJsObj.tileOption);
+        runHooks();
 
         // ボタン描画 (設定画面間の移動ボタンは、グループの切り替えがあるため使わない)
-        commonSettingBtn();
-        document.getElementById(`btnNextSetting`).style.display = C_DIS_NONE;
-        // 下部ボタン3種は、タイル型でのみ高さを半分にする (文字も合わせて小さくする)
-        [`btnBack`, `btnKeyConfig`, `btnPlay`].forEach(id => Object.assign(document.getElementById(id).style, {
-            top: wUnit(g_sHeight - 50), height: wUnit(g_limitObj.btnHeight / 2),
-            fontSize: wUnit(g_limitObj.btnSiz * 2 / 3),
-        }));
-        // Setting Summary の開閉ボタンは「初期値と異なる設定」の件数の横 (同じ行の右端) に置く
-        const btnSummary = document.getElementById(`btnSettingSummary`);
-        Object.assign(btnSummary.style, {
-            left: wUnit(marginX + areaW - 80), top: wUnit(66), width: wUnit(80), height: wUnit(18),
-            fontSize: wUnit(12), paddingLeft: wUnit(20), boxSizing: `border-box`,
+        commonSettingBtn({
+            hideNextSetting: true,
+            // 下部ボタン3種は、タイル型でのみ高さを半分にする (文字も合わせて小さくする)
+            bottomBtn: { y: g_sHeight - 50, h: g_limitObj.btnHeight / 2, siz: g_limitObj.btnSiz * 2 / 3 },
+            // Data Save はタブの行の右端に置く
+            savePos: { x: marginX + areaW - 90, y: 44, w: 90 },
+            // Setting Summary の開閉ボタンは「初期値と異なる設定」の件数の横 (同じ行の右端) に置く
+            summaryBtn: {
+                x: marginX + areaW - 80, y: 66, w: 80, h: 18, siz: 12, label: `Summary`,
+                title: g_lblNameObj.settingSummary, paddingLeft: 20,
+                shortcut: { x: 2, y: 0, w: 24, align: C_ALIGN_LEFT },
+            },
+            // Setting Summary 自体は、開いたときにカード2段の上にオーバーラップして表示する
+            // (詳細領域は押し下げない。閉じればカードがそのまま見える。選択肢帯より上に置く)
+            summary: {
+                x: marginX, y: cardsY, w: areaW, h: cardsH, zIndex: 6,
+                envW: Math.max(80, areaW - 160), labelW: Math.max(80, areaW - 80),
+            },
+            setShortcuts: true,
         });
-        if (btnSummary.childNodes[0]?.nodeType === Node.TEXT_NODE) {
-            btnSummary.childNodes[0].textContent = `Summary`;
-        }
-        btnSummary.title = g_lblNameObj.settingSummary;
-        // Setting Summary 自体は、開いたときにカード2段の上にオーバーラップして表示する
-        // (詳細領域は押し下げない。閉じればカードがそのまま見える。選択肢帯より上に置く)
-        const summarySprite = document.getElementById(`settingSumSprite`);
-        if (summarySprite !== null) {
-            Object.assign(summarySprite.style, {
-                left: wUnit(marginX), top: wUnit(cardsY), width: wUnit(areaW), height: wUnit(cardsH), zIndex: `6`,
-            });
-            // 中身の幅もカード一覧の幅に合わせる (狭い幅ではみ出して横スクロールになるのを避ける)
-            const summaryEnv = document.getElementById(`lblSummaryEnvironment`);
-            if (summaryEnv !== null) {
-                summaryEnv.style.width = wUnit(Math.max(80, areaW - 160));
-            }
-            [`lblSummaryDifInfo`, `lblSummaryPlaystyleInfo`, `lblSummaryDisplayInfo`, `lblSummaryDisplay2Info`]
-                .forEach(id => {
-                    const label = document.getElementById(id);
-                    if (label !== null) {
-                        label.style.width = wUnit(Math.max(80, areaW - 80));
-                    }
-                });
-        }
-        // Data Save はタブの行の右端に置く
-        const btnSave = document.getElementById(`btnSave`);
-        Object.assign(btnSave.style, { left: wUnit(marginX + areaW - 90), top: wUnit(44), width: wUnit(90) });
-
-        setShortcutEvent(g_currentPage, () => true, { dfEvtFlg: true });
-        // ショートカット表示 (scSettingSummary) は setShortcutEvent で生成されるため、生成後に配置を合わせる
-        const scSummary = document.getElementById(`scSettingSummary`);
-        if (scSummary !== null) {
-            Object.assign(scSummary.style, { left: wUnit(2), top: wUnit(0), width: wUnit(24), textAlign: C_ALIGN_LEFT });
-        }
     };
 
-    // 標準の設定画面 (option) を差し替える。Display, Ex-Settings はグループとして含めるため、設定画面間の移動からは外す
-    registerSettingScreen(PAGE, tileOptionInit, { replace: `option` });
-    [`settingsDisplay`, `exSetting`].forEach(name => {
-        g_settings.settingWindows = g_settings.settingWindows.filter(func => func !== g_settingPages.get(name));
-    });
+    registerGroupedSettingScreen(PAGE, tileOptionInit);
 })();

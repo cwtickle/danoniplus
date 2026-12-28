@@ -51,7 +51,21 @@ const createSettingPageNav = (_parent, {
 	return nav;
 };
 
-const commonSettingBtn = () => {
+/**
+ * 設定画面の共通ボタン (Back / KeyConfig / PLAY / 次画面 / Data Save / Setting Summary) の描画
+ * - 既定は標準画面の配置。グループ切り替え型の画面では、オプションで配置を変えられる
+ * @param {object} [object]
+ * @param {boolean} [object.hideNextSetting=false] 次の設定画面への移動ボタンを隠すか (グループ切り替えがある画面用)
+ * @param {object} [object.bottomBtn] 下部ボタン3種 (Back / KeyConfig / PLAY) の配置 ({y, h, siz}。指定した項目だけ変える)
+ * @param {object} [object.savePos] Data Save ボタンの配置 ({x, y, w}。x の代わりに right で右端位置も指定できる)
+ * @param {object} [object.summaryBtn] Setting Summary 開閉ボタンの配置 ({x, y, w, h, siz, label, title, paddingLeft,
+ *   shortcut: {x, y, w, align} ショートカット表示の配置。setShortcuts と合わせて使う})
+ * @param {object} [object.summary] Setting Summary 本体の配置 ({x, y, w, h, zIndex, envW, labelW}。
+ *   envW は環境情報の幅、labelW は明細行の幅)
+ * @param {boolean} [object.setShortcuts=false] ボタン描画後にショートカットを設定するか
+ *   (summaryBtn.shortcut の配置は、ショートカット表示の生成後に合わせる)
+ */
+const commonSettingBtn = ({ hideNextSetting = false, bottomBtn, savePos, summaryBtn, summary, setShortcuts = false } = {}) => {
 
 	const switchSave = evt => {
 		const from = boolToSwitch(g_stateObj.dataSaveFlg);
@@ -116,7 +130,76 @@ const commonSettingBtn = () => {
 			},
 		}, g_cssObj.button_Mini),
 	);
+	if (hideNextSetting) {
+		document.getElementById(`btnNextSetting`).style.display = C_DIS_NONE;
+	}
+	if (bottomBtn !== undefined) {
+		[`btnBack`, `btnKeyConfig`, `btnPlay`].forEach(id => {
+			const style = document.getElementById(id).style;
+			if (bottomBtn.y !== undefined) style.top = wUnit(bottomBtn.y);
+			if (bottomBtn.h !== undefined) style.height = wUnit(bottomBtn.h);
+			if (bottomBtn.siz !== undefined) style.fontSize = wUnit(bottomBtn.siz);
+		});
+	}
+	if (savePos !== undefined) {
+		const btnSave = document.getElementById(`btnSave`);
+		const saveW = savePos.w ?? (parseFloat(btnSave.style.width) || g_btnWidth(1 / 5));
+		Object.assign(btnSave.style, {
+			left: wUnit(savePos.right !== undefined ? savePos.right - saveW : savePos.x),
+			...(savePos.y !== undefined ? { top: wUnit(savePos.y) } : {}),
+			...(savePos.w !== undefined ? { width: wUnit(savePos.w) } : {}),
+		});
+	}
+	if (summaryBtn !== undefined) {
+		const btnSummary = document.getElementById(`btnSettingSummary`);
+		Object.assign(btnSummary.style, {
+			left: wUnit(summaryBtn.x), top: wUnit(summaryBtn.y), width: wUnit(summaryBtn.w), height: wUnit(summaryBtn.h),
+			fontSize: wUnit(summaryBtn.siz), boxSizing: `border-box`,
+			...(summaryBtn.paddingLeft !== undefined ? { paddingLeft: wUnit(summaryBtn.paddingLeft) } : {}),
+		});
+		if (summaryBtn.label !== undefined && btnSummary.childNodes[0]?.nodeType === Node.TEXT_NODE) {
+			btnSummary.childNodes[0].textContent = summaryBtn.label;
+		}
+		if (summaryBtn.title !== undefined) {
+			btnSummary.title = summaryBtn.title;
+		}
+	}
 	makeSettingSummary();
+	if (summary !== undefined) {
+		const summarySprite = document.getElementById(`settingSumSprite`);
+		if (summarySprite !== null) {
+			Object.assign(summarySprite.style, {
+				left: wUnit(summary.x), top: wUnit(summary.y), width: wUnit(summary.w), height: wUnit(summary.h),
+				...(summary.zIndex !== undefined ? { zIndex: `${summary.zIndex}` } : {}),
+			});
+			// 中身の幅も本体の幅に合わせる (狭い幅ではみ出して横スクロールになるのを避ける)
+			const summaryEnv = document.getElementById(`lblSummaryEnvironment`);
+			if (summaryEnv !== null && summary.envW !== undefined) {
+				summaryEnv.style.width = wUnit(summary.envW);
+			}
+			if (summary.labelW !== undefined) {
+				[`lblSummaryDifInfo`, `lblSummaryPlaystyleInfo`, `lblSummaryDisplayInfo`, `lblSummaryDisplay2Info`]
+					.forEach(id => {
+						const label = document.getElementById(id);
+						if (label !== null) {
+							label.style.width = wUnit(summary.labelW);
+						}
+					});
+			}
+		}
+	}
+	if (setShortcuts) {
+		setShortcutEvent(g_currentPage, () => true, { dfEvtFlg: true });
+		// ショートカット表示 (scSettingSummary) は setShortcutEvent で生成されるため、生成後に配置を合わせる
+		const scSummary = document.getElementById(`scSettingSummary`);
+		if (scSummary !== null && summaryBtn?.shortcut !== undefined) {
+			const sc = summaryBtn.shortcut;
+			Object.assign(scSummary.style, {
+				left: wUnit(sc.x), top: wUnit(sc.y), width: wUnit(sc.w),
+				...(sc.align !== undefined ? { textAlign: sc.align } : {}),
+			});
+		}
+	}
 };
 
 const makeSettingSummary = () => {
@@ -2525,6 +2608,119 @@ const getSettingItems = _page => {
 };
 
 /**
+ * グループ切り替え型の設定画面で引き継ぐ、標準画面のショートカット対象ID
+ * - 設定そのものを変更するショートカット (S: Shuffle など) は含めない
+ *   (タブを切り替えても裏で設定が変わってしまうため)
+ */
+const g_settingShortcutKeepIds = [`btnGuide`, `lnkDifficultyL`, `lnkDifficultyR`, `lnkDifficulty`, `btnKeymodeHelp`,
+	`btnGraph`, `lnkDensityG`, `lnkSpeedG`, `lnkToolDifG`, `lnkHighScoreG`, `lnkMiniMapG`, `lnkDifInfo`,
+	`lnkMiniMapRev`, `btnSave`, `lnkHighScore`, `btnBack`, `btnKeyConfig`, `btnPlay`, `btnSettingSummary`, ``];
+
+/**
+ * 標準画面 (option) のショートカットを、グループ切り替え型の設定画面へ引き継ぐ
+ * - カーソルキー系と、設定そのものを変更するものは引き継がず、画面操作のものだけ残す
+ * - Tab / Shift+Tab はグループ切り替えに割り当てる (切り替え先は createSettingGroupTabs の選択で更新する)
+ * - 標準の部品がショートカットの表示を作るため、prepareSettingScreens の前に呼ぶこと
+ * @param {string} _page 呼び出し側の画面名
+ * @param {object} [object]
+ * @param {Array} [object.visibleGroups] 使うグループ (既定: getSettingGroups の visible なもの)
+ * @param {string} [object.idPrefix=setting] タブのIDの接頭辞 (タブは ${idPrefix}Tab${グループ名})
+ * @param {object} [object.extra] 画面固有のショートカット ({キー名: {id}}。引き継いだものより優先する)
+ */
+const inheritSettingShortcuts = (_page, { visibleGroups, idPrefix = `setting`, extra = {} } = {}) => {
+	const groups = visibleGroups ?? getSettingGroups().filter(group => group.visible);
+	const keepIds = new Set(g_settingShortcutKeepIds);
+	g_shortcutObj[_page] = { ...Object.fromEntries(Object.entries(g_shortcutObj.option)
+		.filter(([key, val]) => !key.includes(`Arrow`) && keepIds.has(val.id))),
+		Tab: { id: `${idPrefix}Tab${groups[1]?.name ?? `settings`}` },
+		ShiftLeft_Tab: { id: `${idPrefix}Tabsettings` }, ShiftRight_Tab: { id: `${idPrefix}Tabsettings` },
+		...extra };
+	// ショートカット表示 (Back / KeyConfig / PLAY / Data Save / Setting Summary) の対象ボタン
+	g_btnPatterns[_page] = { Back: 0, KeyConfig: 0, Play: 0, Save: -10, SettingSummary: -10 };
+};
+
+/**
+ * 設定グループの切り替えタブ (Settings / Display / Ex-Settings)
+ * - 選択中のタブは選択中の色で表示し、Tab / Shift+Tab の切り替え先も選択に合わせて更新する
+ * - タブを押すと選択状態を更新してから onSelect を呼ぶ。プログラムから切り替える場合は
+ *   戻り値の select を呼ぶ (onSelect は呼ばないため、呼び出し側の切り替え処理から使える)
+ * @param {HTMLDivElement} _parent 配置先
+ * @param {Array} _visibleGroups 使うグループ (getSettingGroups の visible なもの)
+ * @param {object} [object]
+ * @param {string} [object.page] 呼び出し側の画面名 (ボタンのグループ名と、Tab の付け替え先)
+ * @param {string} [object.idPrefix=setting] タブのIDの接頭辞 (タブは ${idPrefix}Tab${グループ名})
+ * @param {number} [object.x=0] 先頭タブの左位置
+ * @param {number} [object.y=0] タブの上位置
+ * @param {number} [object.tabW] 1タブの幅 (既定: g_btnWidth(1 / 4) をタブ数で等分)
+ * @param {number} [object.h=26] タブの高さ
+ * @param {number} [object.siz=13] 文字サイズ
+ * @param {number} [object.gap=6] タブ同士の間隔
+ * @param {function} [object.onSelect] タブを押したときに呼ぶ関数 (引数: グループ)
+ * @returns {{select: function}} select: 選択状態と Tab の付け替えだけを行う
+ */
+const createSettingGroupTabs = (_parent, _visibleGroups, {
+	page, idPrefix = `setting`, x = 0, y = 0, tabW, h = 26, siz = 13, gap = 6, onSelect,
+} = {}) => {
+	const width = tabW ?? (g_btnWidth(1 / 4) - gap * (_visibleGroups.length - 1)) / _visibleGroups.length;
+	const select = group => {
+		const groupIdx = _visibleGroups.indexOf(group);
+		const nextGroup = _visibleGroups[(groupIdx + 1) % _visibleGroups.length];
+		const prevGroup = _visibleGroups[(groupIdx + _visibleGroups.length - 1) % _visibleGroups.length];
+		if (page !== undefined && g_shortcutObj[page] !== undefined) {
+			g_shortcutObj[page].Tab = { id: `${idPrefix}Tab${nextGroup.name}` };
+			g_shortcutObj[page].ShiftLeft_Tab = { id: `${idPrefix}Tab${prevGroup.name}` };
+			g_shortcutObj[page].ShiftRight_Tab = { id: `${idPrefix}Tab${prevGroup.name}` };
+		}
+		_visibleGroups.forEach(g => {
+			const tab = document.getElementById(`${idPrefix}Tab${g.name}`);
+			tab.classList.replace(g === group ? g_cssObj.button_Default : g_cssObj.button_Setting,
+				g === group ? g_cssObj.button_Setting : g_cssObj.button_Default);
+		});
+	};
+	_visibleGroups.forEach((group, i) => _parent.appendChild(
+		createCss2Button(`${idPrefix}Tab${group.name}`, group.label, () => { select(group); onSelect?.(group); }, {
+			x: x + i * (width + gap), y, w: width, h, siz, groupName: page,
+		}, g_cssObj.button_Default)
+	));
+	return { select };
+};
+
+/**
+ * 初期値と異なる設定の件数表示 (全グループ分)
+ * - 設定の変更に追従して更新する。件数が0のときは何も表示しない
+ * - 標準の部品を作成した後 (prepareSettingScreens の後) に呼ぶこと
+ * @param {HTMLDivElement} _parent 配置先
+ * @param {object} [object]
+ * @param {string} [object.id=settingNonDefaultCount] 部品のID
+ * @param {Array} [object.groups] 集計するグループ (既定: getSettingGroups の visible なもの)
+ * @param {number} [object.x=0]
+ * @param {number} [object.y=0]
+ * @param {number} [object.w] 幅 (既定: g_btnWidth(1 / 4))
+ * @param {number} [object.h=16]
+ * @param {number} [object.siz=12] 文字サイズ
+ * @param {string} [object.align] 文字の寄せ (既定: 右寄せ)
+ * @param {string} [object.label] 件数の前に付ける表示名
+ * @returns {HTMLDivElement}
+ */
+const createNonDefaultCountLabel = (_parent, {
+	id = `settingNonDefaultCount`, groups, x = 0, y = 0, w = g_btnWidth(1 / 4), h = 16, siz = 12,
+	align = C_ALIGN_RIGHT, label = g_lblNameObj.tileNonDefaultCount,
+} = {}) => {
+	const visibleGroups = groups ?? getSettingGroups().filter(group => group.visible);
+	const countLabel = createDivCss2Label(id, ``, { x, y, w, h, siz, align });
+	_parent.appendChild(countLabel);
+	const updateCount = () => {
+		const count = visibleGroups.flatMap(group => getSettingItems(group.page))
+			.filter(({ name }) => getSettingHighlight(name, true).nonDefault).length;
+		countLabel.textContent = count === 0 ? `` : `${label}: ${count}`;
+		countLabel.style.color = g_headerObj.baseBrightFlg ? `#cc6600` : `#ffcc66`;
+	};
+	onSettingChange(null, updateCount);
+	updateCount();
+	return countLabel;
+};
+
+/**
  * 標準の設定画面の部品を、非表示の領域に作る
  * - カスタム設定画面で、設定の定義登録と値の保持・更新を標準の部品に任せるための準備
  * - displayWindowUse / exSettingWindowUse が false の画面は部品も作らない
@@ -2585,11 +2781,13 @@ const prepareSettingScreens = (_divRoot, _page, { hostId = `settingHost`, idPref
  * @param {Array<HTMLDivElement>} [object.lockTargets=[]] 譜面一覧・scoreDetail表示中にロックする要素
  * @param {number} [object.scoreDetailX] scoreDetail入口の左位置 (既定: g_sWidth - g_btnX() - 30)
  * @param {number} [object.scoreDetailY=40] scoreDetail入口の上位置
+ * @param {object} [object.musicInfoPos] 楽曲情報 (BPM) の配置 ({x, y, w, h, align}。省略時は標準の配置)
+ * @param {object} [object.baseSpeedPos] Δv表示の配置 ({x, y, w, h, align}。省略時は標準の配置)
  * @returns {{updateLock: function}} updateLock: ロック状態を現在の表示に合わせる
  */
 const createSettingHeader = (_divRoot, _page, {
 	parent = _divRoot, idPrefix = `setting`, x = g_btnX(), y = 44, w = g_btnWidth(1 / 4),
-	lockTargets = [], scoreDetailX = g_sWidth - g_btnX() - 30, scoreDetailY = 40,
+	lockTargets = [], scoreDetailX = g_sWidth - g_btnX() - 30, scoreDetailY = 40, musicInfoPos, baseSpeedPos,
 } = {}) => {
 	// 楽曲データの表示 (通常は prepareSettingScreens が用意する。無い場合だけ作る)
 	if (document.getElementById(`lblMusicInfo`) === null) {
@@ -2597,6 +2795,26 @@ const createSettingHeader = (_divRoot, _page, {
 		_divRoot.appendChild(createDivCss2Label(`lblMusicInfo`, musicText,
 			{ ...g_lblPosObj.lblMusicInfo, siz: getFontSize2(musicText, g_btnWidth(3 / 4), { maxSiz: 12 }) }));
 	}
+
+	// 楽曲情報・Δv表示の配置 (全体幅に上限がある画面など、標準の配置では見切れる場合に移す)
+	const applyLabelPos = (id, pos) => {
+		const label = document.getElementById(id);
+		if (label === null || pos === undefined) {
+			return;
+		}
+		Object.assign(label.style, {
+			...(pos.x !== undefined ? { left: wUnit(pos.x) } : {}),
+			...(pos.y !== undefined ? { top: wUnit(pos.y) } : {}),
+			...(pos.w !== undefined ? { width: wUnit(pos.w) } : {}),
+			...(pos.h !== undefined ? { height: wUnit(pos.h) } : {}),
+			...(pos.align !== undefined ? { textAlign: pos.align } : {}),
+		});
+	};
+	applyLabelPos(`lblMusicInfo`, musicInfoPos);
+	if (musicInfoPos !== undefined) {
+		document.getElementById(`lblMusicInfo`).textContent = getMusicInfoView();
+	}
+	applyLabelPos(`lblBaseSpd`, baseSpeedPos);
 
 	// 譜面選択 (標準の譜面選択ボタンを操作する)
 	const lnkDifficulty = document.getElementById(`lnkDifficulty`);
