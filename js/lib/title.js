@@ -407,12 +407,21 @@ const titleInit = (_initFlg = false) => {
 			}
 		}
 		const skinTypeText = `Skin: ${skinLabel}`;
+		// 幅が狭いときはタイトル文字 (DANCING) に重なるため、重なる場合だけボタン幅を縮める
+		const dancingElem = divRoot.querySelector(`#lblTitle .settings_Title`);
+		const dancingLeft = dancingElem === null ? 0
+			: dancingElem.getBoundingClientRect().left - divRoot.getBoundingClientRect().left;
+		const skinBtnWidth = dancingLeft > 0
+			? Math.max(60, Math.min(g_lblPosObj.btnSkinType.w,
+				Math.floor(dancingLeft - g_lblPosObj.btnSkinType.x - 8)))
+			: g_lblPosObj.btnSkinType.w;
 		divRoot.appendChild(createCss2Button(`btnSkinType`,
 			`<span style="max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(skinTypeText)}</span>`,
 			() => true, {
 				...g_lblPosObj.btnSkinType,
+				w: skinBtnWidth,
 				title: `${g_skinTypeObj.val}\n${g_msgObj.skinType}`,
-				siz: getFontSize2(skinTypeText, g_lblPosObj.btnSkinType.w - 10, { maxSiz: 14, minSiz: 9 }),
+				siz: getFontSize2(skinTypeText, skinBtnWidth - 10, { maxSiz: 14, minSiz: 9 }),
 				resetFunc: () => switchSkinType(1),
 				cxtFunc: () => switchSkinType(-1),
 			}, g_cssObj.button_Start));
