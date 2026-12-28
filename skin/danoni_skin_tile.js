@@ -109,7 +109,7 @@
         updateCount();
 
         // 下部の詳細 (選択中の設定の詳細ヘルプ / Displayプレビュー。選択肢はカードの反対段のチップで出すため、pickerは表示しない)
-        const detail = createSettingDetail(detailArea, { idPrefix: `tile`, host, page: PAGE, x: 0, y: 0, w: areaW, h: detailH, compact: true, toggleOnClick: true, toggleHint: true, showPicker: false });
+        const detail = createSettingDetail(detailArea, { idPrefix: `tile`, host, page: PAGE, x: 0, y: 0, w: areaW, h: detailH, compact: true, toggleOnClick: true, toggleHint: true, showPicker: false, helpPreviewSide: true });
 
         // 選択肢のチップ帯 (選択中のカードと反対の段に重ねて表示する)
         // 右端に段切り替えボタンを常時置き、タッチだけでも反対段のカードへ選択を移せるようにする

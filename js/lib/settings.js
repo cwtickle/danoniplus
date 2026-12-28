@@ -3487,10 +3487,11 @@ const createSettingCards = (_parent, _items, {
  * @param {boolean} [object.toggleOnClick=false] Displayプレビューの要素を直接触って、対応する表示設定のON/OFFを切り替えられるようにするか
  * @param {boolean} [object.toggleHint=false] Displayプレビューで、クリックでON/OFFできる要素を破線枠と案内で示すか (toggleOnClick と合わせて有効化する)
  * @param {boolean} [object.showPicker=true] 詳細ペイン内にpickerを表示するか (falseの場合は、選択肢を別の場所に置く想定で、ヘルプ・プレビューに高さを回す)
+ * @param {boolean} [object.helpPreviewSide=false] 詳細ヘルプのプレビューを、概要の右に高さいっぱいで大きく表示するか (横幅440px未満では従来の上下配置)
  * @returns {{show: function(string): void, clear: function, getCurrent: function(): string}}
  */
 const createSettingDetail = (_parent, {
-	idPrefix = `settingDetail`, host, page = g_currentPage, x = 0, y = 0, w = g_btnWidth(3 / 4), h = g_sHeight - 200, compact = false, toggleOnClick = false, toggleHint = false, showPicker = true,
+	idPrefix = `settingDetail`, host, page = g_currentPage, x = 0, y = 0, w = g_btnWidth(3 / 4), h = g_sHeight - 200, compact = false, toggleOnClick = false, toggleHint = false, showPicker = true, helpPreviewSide = false,
 } = {}) => {
 	const panel = createEmptySprite(_parent, `${idPrefix}DetailPanel`, { x, y, w, h, overflowX: `hidden`, overflowY: C_DIS_AUTO, pointerEvents: C_DIS_AUTO });
 	const heading = createDivCss2Label(`${idPrefix}Heading`, ``, { x: 0, y: 0, w: w - 40, h: compact ? 24 : 30, siz: compact ? 16 : 18, align: C_ALIGN_LEFT });
@@ -3625,7 +3626,7 @@ const createSettingDetail = (_parent, {
 		// Gauge は表と Excessive の下に、Excessive の説明も含めて表示する
 		const msg = gaugeFlg ? `${g_msgObj.gauge}\n\n[Excessive] ${g_msgObj.excessive}` : g_msgObj[name];
 		// プレビューがある場合は概要と現在値の説明だけを表示し、プレビュー・Canvas側を大きく見せる
-		openHelpPane(helpArea, msg, name, { x: 0, y: 0, w, h: Math.max(60, h - helpY), chips: false, previewRate: 0.68, summary: `current` });
+		openHelpPane(helpArea, msg, name, { x: 0, y: 0, w, h: Math.max(60, h - helpY), chips: false, previewRate: 0.68, previewSide: helpPreviewSide, summary: `current` });
 	};
 	return { show, clear, getCurrent: () => current };
 };
@@ -4140,13 +4141,15 @@ const withHelpPaneLock = _func => {
  * @param {boolean} [_area.chips=true] プレビューの選択肢ボタンを表示するか (Speedの加減速・リング設定・Display設定を含む。
  *   設定側にボタンがある場合に、プレビューを大きく表示したいときは false)
  * @param {number} [_area.previewRate=g_limitObj.helpPreviewRate] 領域の高さのうち、プレビューに使う割合
+ * @param {boolean} [_area.previewSide=false] 概要を左・プレビューを右に並べ、プレビューを高さいっぱいで大きく表示するか
+ *   (横幅440px未満では従来の上下配置。previewRate は使わない)
  */
 const openHelpPane = (_parent, _msg, _stateKey, {
-	x = 0, y = 0, w = g_sWidth, h = g_sHeight, summary = true, apply = true, chips = true, previewRate = g_limitObj.helpPreviewRate,
+	x = 0, y = 0, w = g_sWidth, h = g_sHeight, summary = true, apply = true, chips = true, previewRate = g_limitObj.helpPreviewRate, previewSide = false,
 } = {}) => {
 	closeHelpPane();
 	if (_parent === null || !hasVal(_msg)) return;
-	g_helpPane = { parent: _parent, msg: _msg, stateKey: _stateKey, area: { x, y, w, h }, summary, preview: { apply, chips, rate: previewRate }, rendered: false, stop: () => true };
+	g_helpPane = { parent: _parent, msg: _msg, stateKey: _stateKey, area: { x, y, w, h }, summary, preview: { apply, chips, rate: previewRate, side: previewSide }, rendered: false, stop: () => true };
 
 	// オーバーレイ表示中は、ID重複とプレビュー停止処理の競合を避けるため、作成を保留する
 	// (オーバーレイを閉じたときに、closeHelpOverlay が作成する)
@@ -4160,11 +4163,14 @@ const openHelpPane = (_parent, _msg, _stateKey, {
  */
 const renderHelpPane = () => {
 	const { parent, msg, stateKey, area: { x, y, w, h }, summary, preview } = g_helpPane;
-	const previewH = hasHelpPreview(stateKey) ? Math.round(h * preview.rate) : 0;
+	// 横幅に余裕がある場合は、Displayプレビューと同様に概要を左・プレビューを右に並べて大きく見せる
+	const sideFlg = preview.side && w >= 440 && hasHelpPreview(stateKey);
+	const previewH = hasHelpPreview(stateKey) ? (sideFlg ? h : Math.round(h * preview.rate)) : 0;
+	const bodyW = sideFlg ? Math.floor(w * 0.36) : w;
 
 	const root = createEmptySprite(parent, `helpPane`, { x, y, w, h });
 	const body = createEmptySprite(root, `helpPaneBody`, {
-		x: 0, y: 0, w, h: h - (previewH > 0 ? previewH + 10 : 0), overflowY: `auto`, pointerEvents: C_DIS_AUTO,
+		x: 0, y: 0, w: bodyW, h: sideFlg ? h : h - (previewH > 0 ? previewH + 10 : 0), overflowY: `auto`, pointerEvents: C_DIS_AUTO,
 	});
 	const { markHelpRows, markCurrentRows, hideOptionRows } = makeHelpBody(body, msg, stateKey);
 	g_helpPane.markCurrentRows = markCurrentRows;
@@ -4179,10 +4185,14 @@ const renderHelpPane = () => {
 		g_helpPreviewStop = () => true;
 		// 埋め込み表示は設定側のボタンと並ぶため、Displayプレビューの選択肢は設定リストの順 (OFF, ON, ...) に合わせる
 		// (オーバーレイは説明文の順 (ON, OFF, ...) のまま)
-		if (makeHelpPreviewArea(root, stateKey, h - previewH, previewH, { x: 0, w, apply: preview.apply, chips: preview.chips, optionOrder: `setting` })) {
+		const previewArea = sideFlg
+			? { x: bodyW + 8, w: w - bodyW - 8, apply: preview.apply, chips: preview.chips, optionOrder: `setting` }
+			: { x: 0, w, apply: preview.apply, chips: preview.chips, optionOrder: `setting` };
+		if (makeHelpPreviewArea(root, stateKey, sideFlg ? 0 : h - previewH, previewH, previewArea)) {
 			g_helpPane.stop = g_helpPreviewStop;
 		} else {
 			// プレビューが描画されなかった場合は、本文に領域を明け渡す
+			body.style.width = wUnit(w);
 			body.style.height = wUnit(h);
 		}
 	}
