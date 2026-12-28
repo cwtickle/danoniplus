@@ -101,15 +101,14 @@
         // 初期値と異なる設定の件数 (全グループ分)。タブやData Saveと重ならないよう、タブの下の行に置く
         // 右端には Setting Summary の開閉ボタンを置くため、その分だけ幅を空ける
         const countLabel = createDivCss2Label(`tileNonDefaultCount`, ``,
-            { x: 0, y: 70, w: areaW - 96, h: 16, siz: 12, align: C_ALIGN_RIGHT });
+            { x: 0, y: 70, w: areaW - 88, h: 16, siz: 12, align: C_ALIGN_RIGHT });
         main.appendChild(countLabel);
         // キー操作の案内 (件数表示と同じ行の左側。キーボードだけでも値を変更できることが分かるように)
+        // 最小500px幅でも省略されず全文が見えるよう、文言は短くし、件数表示とSummaryボタンの分だけ幅を空ける
         const shortcutDesc = createDivCss2Label(`tileShortcutDesc`, g_lblNameObj.tileShortcutDesc,
-            { x: 0, y: 70, w: Math.max(120, areaW - 306), h: 16, siz: 11, align: C_ALIGN_LEFT });
+            { x: 0, y: 70, w: Math.max(120, areaW - 218), h: 16, siz: 10.5, align: C_ALIGN_LEFT });
         shortcutDesc.style.opacity = `0.75`;
-        // 狭い幅では件数表示に重なるため、省略表示にして全文は title で出す
-        Object.assign(shortcutDesc.style, { overflow: `hidden`, textOverflow: `ellipsis`, whiteSpace: `nowrap` });
-        shortcutDesc.title = g_lblNameObj.tileShortcutDesc;
+        Object.assign(shortcutDesc.style, { overflow: `visible`, whiteSpace: `nowrap` });
         main.appendChild(shortcutDesc);
         const updateCount = () => {
             const count = visibleGroups.flatMap(group => getSettingItems(group.page))
@@ -283,7 +282,7 @@
         // Setting Summary の開閉ボタンは「初期値と異なる設定」の件数の横 (同じ行の右端) に置く
         const btnSummary = document.getElementById(`btnSettingSummary`);
         Object.assign(btnSummary.style, {
-            left: wUnit(marginX + areaW - 88), top: wUnit(66), width: wUnit(88), height: wUnit(18),
+            left: wUnit(marginX + areaW - 80), top: wUnit(66), width: wUnit(80), height: wUnit(18),
             fontSize: wUnit(12), paddingLeft: wUnit(20), boxSizing: `border-box`,
         });
         if (btnSummary.childNodes[0]?.nodeType === Node.TEXT_NODE) {
