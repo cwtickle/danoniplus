@@ -2504,9 +2504,12 @@ const g_settingShortcutRegs = [];
  * @returns {function} 登録解除用の関数
  */
 const onSettingChange = (_keys, _func) => {
-	const listener = { keys: _keys === null ? null : [_keys].flat(), func: _func };
+	const listener = { keys: _keys === null ? null : [_keys].flat(), func: _func, active: true };
 	g_settingListeners.push(listener);
 	return () => {
+		// 通知の途中で解除された場合も、その通知では呼ばれないようにする
+		// (通知先一覧のコピーを回しているため、配列から外すだけでは残ってしまう)
+		listener.active = false;
 		g_settingListeners = g_settingListeners.filter(val => val !== listener);
 	};
 };
@@ -2515,6 +2518,7 @@ const onSettingChange = (_keys, _func) => {
  * 設定画面に登録された通知先をすべて破棄する (画面の切り替え時)
  */
 const clearSettingListeners = () => {
+	g_settingListeners.forEach(listener => { listener.active = false; });
 	g_settingListeners = [];
 	g_settingCleanups.splice(0).reverse().forEach(func => func());
 	g_settingShortcutRegs.length = 0;
@@ -2528,8 +2532,9 @@ const clearSettingListeners = () => {
  */
 const notifySettingChange = _key => {
 	refreshHelpPane(_key);
-	[...g_settingListeners].forEach(({ keys, func }) => {
-		if (_key === undefined || keys === null || keys.includes(_key)) {
+	[...g_settingListeners].forEach(listener => {
+		const { keys, func } = listener;
+		if (listener.active && (_key === undefined || keys === null || keys.includes(_key))) {
 			try {
 				func(_key);
 			} catch (e) {
@@ -2973,8 +2978,12 @@ const createSettingPicker = (_parent, _settingName, {
 	let renderedList = [];
 	let slider = null;
 	let valEl = null;
+	let disposed = false;
 
 	const rebuild = () => {
+		if (disposed) {
+			return;
+		}
 		g_handler.removeByContainer(picker);
 		picker.textContent = ``;
 		controls.length = 0;
@@ -3112,7 +3121,7 @@ const createSettingPicker = (_parent, _settingName, {
 	};
 
 	const update = () => {
-		if (!picker.isConnected) {
+		if (disposed || !picker.isConnected) {
 			return;
 		}
 		const disabled = isSettingDisabled(_settingName);
@@ -3142,6 +3151,9 @@ const createSettingPicker = (_parent, _settingName, {
 	rebuild();
 	// 選択肢自体が変わる場合 (譜面切り替えなど) に備え、全体通知では作り直す
 	const unsubscribe = onSettingChange([_settingName, `${_settingName}Type`], key => {
+		if (disposed) {
+			return;
+		}
 		const list = getList();
 		if (key === undefined || list.length !== renderedList.length ||
 			list.some((val, idx) => `${val}` !== `${renderedList[idx]}`)) {
@@ -3151,6 +3163,11 @@ const createSettingPicker = (_parent, _settingName, {
 		}
 	});
 	const remove = () => {
+		if (disposed) {
+			return;
+		}
+		// 破棄後に通知や再描画が届いても、切り離した部品へリスナーを登録し直さない
+		disposed = true;
 		unsubscribe();
 		g_handler.removeByContainer(picker);
 		picker.remove();
@@ -3832,6 +3849,7 @@ const createSettingChoiceBand = (_parent, {
 	let bandOpen = open;
 	let current = ``;
 	let picker = null;
+	let disposed = false;
 	let pickerSliderFlg = false;
 	let markedEl = null;
 	// 対象要素に付けた印・開閉案内titleを外す (titleは帯が付けたものだけを消す)
@@ -3882,6 +3900,9 @@ const createSettingChoiceBand = (_parent, {
 	// 対象設定の選択肢を表示する (同じ設定の場合は表示の更新だけ行う。
 	// ただし譜面切り替えなどで選択肢数が変わり、スライダー型かどうかが変わった場合はpickerを作り直す)
 	const show = name => {
+		if (disposed) {
+			return;
+		}
 		if (name === current && picker !== null) {
 			if (pickerSliderFlg !== isSliderSetting(name)) {
 				picker.remove();
@@ -3908,6 +3929,10 @@ const createSettingChoiceBand = (_parent, {
 		}
 	});
 	const remove = () => {
+		if (disposed) {
+			return;
+		}
+		disposed = true;
 		unsubscribe();
 		picker?.remove();
 		picker = null;
