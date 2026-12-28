@@ -3191,6 +3191,8 @@ const getSettingHighlight = (_name, _highlightNonDefault) => {
  * @param {number} [object.w] 全体の幅 (既定: g_sWidth - g_btnX() * 2)
  * @param {number} [object.h=g_sHeight - 200]
  * @param {number} [object.cols] 列数 (省略時はカード幅120pxを目安に幅から決める)
+ * @param {number} [object.cardW] カードの固定幅。指定すると全体の幅に合わせて広がらず、広い幅では見える列数が増える
+ *   (横スクロール時、カードが全体の幅に収まる場合は中央に寄せる)
  * @param {number} [object.cardH=72] カードの高さ
  * @param {number} [object.gap=8] カード間の隙間
  * @param {string} [object.selected] 最初に選択する設定名
@@ -3210,7 +3212,7 @@ const getSettingHighlight = (_name, _highlightNonDefault) => {
  */
 const createSettingCards = (_parent, _items, {
 	id = `settingCards`, x = g_btnX(), y = 0, w = g_sWidth - g_btnX() * 2, h = g_sHeight - 200,
-	cols, cardH = 72, gap = 8, selected, onSelect = () => { }, shortcutPage, highlightNonDefault = false, toggleOnClick = false,
+	cols, cardW: fixedCardW, cardH = 72, gap = 8, selected, onSelect = () => { }, shortcutPage, highlightNonDefault = false, toggleOnClick = false,
 	rows, onRefresh = () => { }, valueKeys = false,
 } = {}) => {
 	if (document.getElementById(id) !== null) {
@@ -3222,9 +3224,9 @@ const createSettingCards = (_parent, _items, {
 	const rowNum = Math.max(1, rows ?? 1);
 	const horizontal = rows !== undefined;
 	// 横スクロール時は、次の列が少し見切れる分だけカード幅を詰める (スクロールできることが分かるように)
-	const cardWFor = usableNum => horizontal && Math.ceil(usableNum / rowNum) > colNum
+	const cardWFor = usableNum => fixedCardW ?? (horizontal && Math.ceil(usableNum / rowNum) > colNum
 		? (w - gap * (colNum - 1) - 24) / colNum
-		: (w - gap * (colNum - 1)) / colNum;
+		: (w - gap * (colNum - 1)) / colNum);
 	let cardW = cardWFor(names.length);
 	const outer = createEmptySprite(_parent, id, { x, y, w, h,
 		overflowX: horizontal ? C_DIS_AUTO : `hidden`, overflowY: horizontal ? `hidden` : C_DIS_AUTO, pointerEvents: C_DIS_AUTO });
@@ -3337,8 +3339,11 @@ const createSettingCards = (_parent, _items, {
 			pos++;
 		});
 		if (horizontal) {
-			inner.style.width = wUnit(Math.ceil(pos / rowNum) * (cardW + gap));
+			const contentW = Math.ceil(pos / rowNum) * (cardW + gap);
+			inner.style.width = wUnit(contentW);
 			inner.style.height = wUnit(rowNum * (cardH + gap));
+			// カードが全体の幅に収まる場合は中央に寄せる (固定幅のカードで右側だけ空くのを避ける)
+			inner.style.left = wUnit(Math.max(0, (w - contentW) / 2));
 		} else {
 			inner.style.height = wUnit(Math.ceil(pos / colNum) * (cardH + gap));
 		}

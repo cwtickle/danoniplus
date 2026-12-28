@@ -15,8 +15,9 @@
  * - キー操作: ↑↓で段の移動、←→で列の移動 (スライダー型の選択中は値の微調整)、, / . で選択中の設定の値を切り替え
  *   (Shift+, / Shift+. で大きく変更)、Tab でグループ切り替え
  *
- * 幅は最小500px以上で可変、高さは基本500pxでパラメータ変更可を前提とし、
- * 列数は幅から決め、高さが伸びた分はカード一覧と詳細領域に配分する。
+ * 幅は最小500px以上で可変、高さは基本500pxでパラメータ変更可を前提とする。
+ * カード幅は固定し、広い幅では見える列数が増える。全体の幅には上限があり、それより広い場合は中央に寄せる。
+ * 高さが伸びた分はカード一覧と詳細領域に配分する。
  *
  * 設定画面 (option) を差し替えるため、タイトル画面・設定画面間の移動・キーコンフィグなどから戻る画面も、この画面になる。
  * 標準の設定画面 (settingsDisplay, exSetting) は、設定画面間の移動の順番からは外すが、openSettingPage で開くこともできる。
@@ -56,8 +57,10 @@
         // 標準の部品を非表示の領域に作る (設定の値の保持・更新は、標準の部品が行う)
         const { host } = prepareSettingScreens(divRoot, PAGE, { hostId: `tileHost`, idPrefix: `tileStd` });
 
-        const marginX = 20;
-        const areaW = g_sWidth - marginX * 2;
+        // 全体の幅には上限を設け、それより広い場合は中央に寄せる
+        // (カードや詳細がウィンドウ幅に合わせて際限なく広がるのを避ける)
+        const areaW = Math.min(g_sWidth - 40, 760);
+        const marginX = (g_sWidth - areaW) / 2;
         // 下部ボタン3種 (Back / KeyConfig / PLAY) は高さを半分にし、浮いた分をカード一覧へ回す
         // (600x500でカードが2行見える形にする。高さが伸びた分は、カード一覧と詳細領域に配分する)
         const detailH = 220 + Math.max(0, Math.floor((g_sHeight - 500) * 2 / 3));
@@ -80,7 +83,7 @@
         }
         createSettingHeader(divRoot, PAGE, {
             parent: main, idPrefix: `tile`, x: areaW - 276, y: 6, w: 240,
-            lockTargets: [main, detailArea], scoreDetailX: g_sWidth - marginX - 30, scoreDetailY: 6,
+            lockTargets: [main, detailArea], scoreDetailX: marginX + areaW - 30, scoreDetailY: 6,
         });
 
         // グループの切り替えタブ
@@ -155,9 +158,11 @@
             const def = g_settingDefs[name];
             const list = def?.list?.() ?? g_settings[`${name}s`] ?? [];
             const sliderFlg = def?.pattern !== undefined ? def.pattern === `slider` : list.length > 12;
+            // 選択肢の幅にも上限を設ける (広い幅ではスライダーだけが伸びるのを避ける)
+            const chipW = Math.min(areaW, 560) - 16 - rowSwitchW;
             chipPicker = createSettingPicker(chipBand, name, sliderFlg
-                ? { id: `tileChipPk`, pattern: `slider`, x: 8, y: Math.max(0, (cardH - 44) / 2), w: areaW - 16 - rowSwitchW, maxW: areaW - 16 - rowSwitchW, h: 44 }
-                : { id: `tileChipPk`, pattern: `chips`, x: 8, y: 3, w: areaW - 16 - rowSwitchW, maxW: areaW - 16 - rowSwitchW, h: 24, siz: 13 });
+                ? { id: `tileChipPk`, pattern: `slider`, x: 8, y: Math.max(0, (cardH - 44) / 2), w: chipW, maxW: chipW, h: 44 }
+                : { id: `tileChipPk`, pattern: `chips`, x: 8, y: 3, w: chipW, maxW: chipW, h: 24, siz: 13 });
         };
         // チップ帯は、選択中のカードと反対の段に置く (再配置で段が変わった場合も追従する)
         // 段切り替えボタンの表示も、移る先の段に合わせる
@@ -183,6 +188,8 @@
             });
             cards = createSettingCards(main, getSettingItems(group.page), {
                 id: `tileCards`, x: 0, y: cardsY, w: areaW, h: cardsH, cardH, gap: 8, rows: 2,
+                // カード幅は固定し、広い幅では見える列数が増える形にする (最小500px幅では従来どおり幅に合わせる)
+                cardW: g_sWidth <= 500 ? undefined : 128,
                 shortcutPage: PAGE, highlightNonDefault: true, toggleOnClick: true, valueKeys: true,
                 onSelect: (name, info) => { detail.show(name); showChips(name); placeChipBand(info); },
                 onRefresh: placeChipBand,
@@ -214,10 +221,10 @@
         }));
         // 設定内容サマリの入口は詳細領域の右端に置く
         Object.assign(document.getElementById(`btnSettingSummary`).style,
-            { left: wUnit(g_sWidth - 18), top: wUnit(detailY), height: wUnit(60) });
+            { left: wUnit(marginX + areaW + 2), top: wUnit(detailY), height: wUnit(60) });
         // Data Save はタブの行の右端に置く
         const btnSave = document.getElementById(`btnSave`);
-        Object.assign(btnSave.style, { left: wUnit(g_sWidth - marginX - 90), top: wUnit(44), width: wUnit(90) });
+        Object.assign(btnSave.style, { left: wUnit(marginX + areaW - 90), top: wUnit(44), width: wUnit(90) });
 
         setShortcutEvent(g_currentPage, () => true, { dfEvtFlg: true });
     };
