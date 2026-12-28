@@ -3436,19 +3436,26 @@ const createSettingDetail = (_parent, {
 		if (previewItems.includes(name)) {
 			// Opacity・HitPosition・StepZone〜Score は、詳細ヘルプの領域にDisplayプレビューを表示する
 			// (設定変更に合わせて再描画され、判定キャラクタなどはドラッグで位置調整できる)
+			// 横幅に余裕がある場合は、説明を左・プレビューを右に並べてプレビューを大きく見せる
+			const sideFlg = w >= 440;
+			const descW = sideFlg ? Math.floor(w * 0.36) : w - 84;
 			const desc = createDivCss2Label(`${idPrefix}PreviewDesc`, `${g_msgObj[name] ?? ``}`.split(`\n`)[0],
-				{ x: 0, y: 0, w: w - 84, h: 24, siz: 12, align: C_ALIGN_LEFT });
-			Object.assign(desc.style, { whiteSpace: `nowrap`, overflow: `hidden`, textOverflow: `ellipsis`, pointerEvents: C_DIS_AUTO });
+				{ x: 0, y: 0, w: descW, h: sideFlg ? Math.max(60, h - helpY) : 24, siz: 12, align: C_ALIGN_LEFT });
+			Object.assign(desc.style, sideFlg
+				? { whiteSpace: `normal`, overflow: `hidden`, pointerEvents: C_DIS_AUTO }
+				: { whiteSpace: `nowrap`, overflow: `hidden`, textOverflow: `ellipsis`, pointerEvents: C_DIS_AUTO });
 			// 1行に収まらない説明は、マウスオーバーで全文を表示する
 			desc.title = `${g_msgObj[name] ?? ``}`;
 			helpArea.appendChild(desc);
-			const preview = createDisplayPreview(helpArea, { x: 0, y: 24, w, h: Math.max(60, h - helpY - 24) });
+			const preview = createDisplayPreview(helpArea, sideFlg
+				? { x: descW + 8, y: 0, w: w - descW - 8, h: Math.max(60, h - helpY), toggleOnClick: true }
+				: { x: 0, y: 24, w, h: Math.max(60, h - helpY - 24), toggleOnClick: true });
 			// ドラッグで調整した位置を初期状態に戻す (標準画面のResetボタンと同じ処理)
 			const resetBtn = createCss2Button(`${idPrefix}PreviewReset`, `Reset`, () => {
 				if (resetDisplayPreviewPositions()) {
 					preview.refresh();
 				}
-			}, { x: w - 80, y: 2, w: 80, h: 20, siz: 11, groupName: page }, g_cssObj.button_Reset);
+			}, { x: sideFlg ? 0 : w - 80, y: sideFlg ? Math.max(60, h - helpY) - 24 : 2, w: 80, h: 20, siz: 11, groupName: page }, g_cssObj.button_Reset);
 			helpArea.appendChild(resetBtn);
 			previewCleanup = () => {
 				preview.remove();
@@ -6417,7 +6424,7 @@ const resetDisplayPreviewPositions = () => {
  * @param {number} [_pos.rate] 縮小率 (省略時は領域に収まる率)
  * @returns {{root: HTMLElement, refresh: Function, remove: Function}}
  */
-const createDisplayPreview = (_parent, { x = 0, y = 0, w = g_sWidth, h = g_sHeight, rate } = {}) => {
+const createDisplayPreview = (_parent, { x = 0, y = 0, w = g_sWidth, h = g_sHeight, rate, toggleOnClick = false } = {}) => {
 	const playW = g_headerObj.playingWidth || g_sWidth;
 	const playH = g_headerObj.playingHeight || g_sHeight;
 	const scale = rate ?? Math.min(w / playW, h / playH);
@@ -6443,6 +6450,32 @@ const createDisplayPreview = (_parent, { x = 0, y = 0, w = g_sWidth, h = g_sHeig
 		}
 		deleteChildspriteAll(`previewFrame`);
 		buildPreviewUI(frame, playW, playH, scale);
+		if (toggleOnClick) {
+			// プレビュー要素を直接触って、対応する表示設定のON/OFFを切り替える
+			// (ドラッグ可能な要素は、移動量が小さい場合だけクリックとして扱う)
+			const toggleTargets = {
+				d_stepzone: `[id^="previewStep"], #previewDisableBox_StepZone, #previewDisableBox_StepZone_Rev`,
+				d_judgment: `[id^="previewGrp_"], #previewDisableBox_Judgment`,
+				d_lifegauge: `#previewLifeBack, #previewLifeBar, #previewLifeNum, #previewDisableBox_LifeGauge`,
+				d_score: `[id^="previewScore"], #previewDisableBox_Score`,
+				d_musicinfo: `#previewCredit, #previewDifName, #previewTime1, #previewTime2, #previewGauge, #previewDisableBox_MusicInfo, #previewDisableBox_GaugeName`,
+			};
+			Object.entries(toggleTargets).forEach(([name, selector]) => {
+				frame.querySelectorAll(selector).forEach(el => {
+					el.style.pointerEvents = C_DIS_AUTO;
+					el.style.cursor = `pointer`;
+					el.title = `${getSettingLabel(name)}: ${g_stateObj[name]}`;
+					let downPos = null;
+					el.addEventListener(`pointerdown`, e => { downPos = { x: e.clientX, y: e.clientY }; });
+					el.addEventListener(`pointerup`, e => {
+						if (downPos !== null && Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y) < 5) {
+							stepSetting(name, 1);
+						}
+						downPos = null;
+					});
+				});
+			});
+		}
 	};
 	refresh();
 

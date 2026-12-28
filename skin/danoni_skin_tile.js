@@ -53,7 +53,7 @@
         const marginX = 20;
         const areaW = g_sWidth - marginX * 2;
         // 高さが伸びた分は、カード一覧と詳細領域に配分する
-        const detailH = 160 + Math.max(0, Math.floor((g_sHeight - 500) / 3));
+        const detailH = 220 + Math.max(0, Math.floor((g_sHeight - 500) * 2 / 3));
         const detailY = g_sHeight - 100 - detailH;
         const cardsY = 84;
         const cardsH = Math.max(80, detailY - cardsY - 8);
@@ -113,7 +113,7 @@
                     g === group ? g_cssObj.button_Setting : g_cssObj.button_Default);
             });
             cards = createSettingCards(main, getSettingItems(group.page), {
-                id: `tileCards`, x: 0, y: cardsY, w: areaW, h: cardsH, cardH: 68, gap: 8,
+                id: `tileCards`, x: 0, y: cardsY, w: areaW, h: cardsH, cardH: 60, gap: 8,
                 shortcutPage: PAGE, onSelect: name => detail.show(name), highlightNonDefault: true,
             });
             const first = cards.getSelected();
