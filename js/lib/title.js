@@ -412,9 +412,13 @@ const titleInit = (_initFlg = false) => {
 		const skinLabel = skinCandidateLabels[g_skinTypeObj.num];
 		const skinTypeText = `Skin: ${skinLabel}`;
 		// 幅が狭いときはタイトル文字 (DANCING) に重なるため、重なる場合だけボタン幅を縮める
+		// 疑似フルスクリーンの拡縮が効いていると矩形にはスケールが含まれるため、
+		// ボタンの位置・幅と同じレイアウト座標へ戻してから比べる
 		const dancingElem = divRoot.querySelector(`#lblTitle .settings_Title`);
-		const dancingLeft = dancingElem === null ? 0
-			: dancingElem.getBoundingClientRect().left - divRoot.getBoundingClientRect().left;
+		const rootRect = divRoot.getBoundingClientRect();
+		const rootScale = divRoot.offsetWidth > 0 ? rootRect.width / divRoot.offsetWidth : 1;
+		const dancingLeft = dancingElem === null || rootScale <= 0 ? 0
+			: (dancingElem.getBoundingClientRect().left - rootRect.left) / rootScale;
 		const skinBtnWidth = dancingLeft > 0
 			? Math.max(60, Math.min(g_lblPosObj.btnSkinType.w,
 				Math.floor(dancingLeft - g_lblPosObj.btnSkinType.x - 8)))
