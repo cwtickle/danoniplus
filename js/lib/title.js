@@ -397,15 +397,19 @@ const titleInit = (_initFlg = false) => {
 				.map(part => _withParentFlg && part.parent !== `` ? `${part.name} (${part.parent})` : part.name)
 				.join(`,`);
 		};
-		const skinCandidateLabels = g_skinTypeObj.list.map(val => getSkinCandidateLabel(val));
-		let skinLabel = skinCandidateLabels[g_skinTypeObj.num];
-		if (skinCandidateLabels.filter(label => label === skinLabel).length > 1) {
-			const skinCandidateLabelsWithParent = g_skinTypeObj.list.map(val => getSkinCandidateLabel(val, true));
-			skinLabel = skinCandidateLabelsWithParent[g_skinTypeObj.num];
-			if (skinCandidateLabelsWithParent.filter(label => label === skinLabel).length > 1) {
-				skinLabel += ` (${g_skinTypeObj.num + 1}/${g_skinTypeObj.list.length})`;
-			}
+		// 全候補の実際の表示ラベルを先に決める。基本ラベルが重なる候補だけ親ディレクトリ名を添え、
+		// その結果（親付きと基本ラベルの衝突など）も含めて重なる場合は候補番号を添える
+		const skinCandidateBaseLabels = g_skinTypeObj.list.map(val => getSkinCandidateLabel(val));
+		let skinCandidateLabels = g_skinTypeObj.list.map((val, num) =>
+			skinCandidateBaseLabels.filter(label => label === skinCandidateBaseLabels[num]).length > 1
+				? getSkinCandidateLabel(val, true) : skinCandidateBaseLabels[num]);
+		while (skinCandidateLabels.some((label, num) =>
+			skinCandidateLabels.some((otherLabel, otherNum) => otherNum !== num && otherLabel === label))) {
+			skinCandidateLabels = skinCandidateLabels.map((label, num) =>
+				skinCandidateLabels.filter(otherLabel => otherLabel === label).length > 1
+					? `${label} (${num + 1}/${g_skinTypeObj.list.length})` : label);
 		}
+		const skinLabel = skinCandidateLabels[g_skinTypeObj.num];
 		const skinTypeText = `Skin: ${skinLabel}`;
 		// 幅が狭いときはタイトル文字 (DANCING) に重なるため、重なる場合だけボタン幅を縮める
 		const dancingElem = divRoot.querySelector(`#lblTitle .settings_Title`);
