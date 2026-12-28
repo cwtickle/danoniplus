@@ -83,9 +83,18 @@
         const lblMusicInfo = document.getElementById(`lblMusicInfo`);
         if (lblMusicInfo !== null) {
             Object.assign(lblMusicInfo.style, {
-                left: wUnit(marginX), top: wUnit(14), width: wUnit(Math.max(120, areaW - 330)), textAlign: C_ALIGN_LEFT,
+                left: wUnit(marginX), top: wUnit(4), width: wUnit(Math.max(120, areaW - 330)), height: wUnit(16),
+                textAlign: C_ALIGN_LEFT,
             });
             lblMusicInfo.textContent = getMusicInfoView();
+        }
+        // Δv表示は標準では右上 (画面右端) に置かれるが、タイル型では全体幅の上限の外に出て
+        // scoreDetail入口と重なって見切れるため、左端の楽曲情報 (BPM) の下へ移す
+        const lblBaseSpd = document.getElementById(`lblBaseSpd`);
+        if (lblBaseSpd !== null) {
+            Object.assign(lblBaseSpd.style, {
+                left: wUnit(marginX), top: wUnit(23), width: wUnit(100), height: wUnit(16), textAlign: C_ALIGN_LEFT,
+            });
         }
         createSettingHeader(divRoot, PAGE, {
             parent: main, idPrefix: `tile`, x: areaW - 276, y: 6, w: 240,
