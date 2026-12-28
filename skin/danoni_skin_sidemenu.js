@@ -31,10 +31,7 @@
 
     /** グループごとのカテゴリ境界 (一覧の区切り線を引く設定)。グループ自体は本体の getSettingGroups を使う */
     const groupBorders = { settings: [`adjustment`], display: [`d_stepzone`, `d_velocity`] };
-    /** スライダーではなく、< > ボタンで値を変える設定 */
-    const stepperItems = [];
     let currentGroupName = `settings`;
-    let currentItem = ``;
 
     const sidemenuOptionInit = divRoot => {
 
@@ -78,137 +75,16 @@
             lockTargets: [side, panel], scoreDetailX: panelX + panelW - 30, scoreDetailY: 40,
         });
 
-        // 右側の領域
-        const heading = createDivCss2Label(`sidemenuHeading`, ``, { x: 0, y: 0, w: panelW - 40, h: 30, siz: 18, align: C_ALIGN_LEFT });
-        const pickerArea = createEmptySprite(panel, `sidemenuPickerArea`, { x: 0, y: 36, w: panelW, h: 90 });
-        const helpArea = createEmptySprite(panel, `sidemenuHelpArea`, { x: 0, y: 90, w: panelW, h: panelH - 90 });
-        panel.appendChild(heading);
+        // 右側の領域 (詳細ペイン部品)
+        const detail = createSettingDetail(panel, { idPrefix: `sidemenu`, host, page: PAGE, x: 0, y: 0, w: panelW, h: panelH });
+        const showItem = name => detail.show(name);
+        const clearDetail = () => detail.clear();
         // キー操作の説明 (Backボタン等の下に常時表示する)
         const shortcutDesc = createDivCss2Label(`sidemenuShortcutDesc`, g_lblNameObj.sidemenuShortcutDesc,
             { x: 30, y: g_sHeight - 48, w: g_sWidth - 60, h: 18, align: C_ALIGN_LEFT,
                 siz: getFontSize2(g_lblNameObj.sidemenuShortcutDesc, g_sWidth - 60, { maxSiz: 11, minSiz: 8 }) });
         Object.assign(shortcutDesc.style, { whiteSpace: `nowrap`, overflow: `hidden` });
         divRoot.appendChild(shortcutDesc);
-
-        // ゲージ詳細・Excessive (Gauge を選んだときだけ表示。表の幅は設定ボタンに合わせる)
-        const gaugeParts = [`lblGauge2`, `lblExcessive`, `lnkExcessive`].map(id => document.getElementById(id));
-        gaugeParts.forEach(el => panel.appendChild(el));
-        Object.assign(gaugeParts[0].style, { left: wUnit(0), top: wUnit(90), width: wUnit(panelW) });
-        [gaugeParts[1], gaugeParts[2]].forEach(el => Object.assign(el.style, { left: wUnit(0), top: wUnit(150) }));
-
-        // 判定範囲詳細 (JudgRange を選んだときだけ表示)
-        const judgRangePart = document.getElementById(`lblJudgRangeView`);
-        if (judgRangePart !== null) {
-            panel.appendChild(judgRangePart);
-            Object.assign(judgRangePart.style, { left: wUnit(0), top: wUnit(90), width: wUnit(panelW), fontSize: wUnit(Math.min(12, 12 * panelW / 405)) });
-        }
-
-        // 曲中変更 (Speed を選んだときだけ表示。タッチでも切り替えられるようにする)
-        const speedChangeParts = [`lblSpeedChange`, `btnSpeedChange`].map(id => document.getElementById(id)).filter(el => el !== null);
-        speedChangeParts.forEach(el => panel.appendChild(el));
-        if (speedChangeParts.length === 2) {
-            Object.assign(speedChangeParts[0].style, { left: wUnit(0), top: wUnit(86), width: wUnit(80) });
-            Object.assign(speedChangeParts[1].style, { left: wUnit(84), top: wUnit(84), width: wUnit(50) });
-        }
-
-        let picker = null;
-        let previewCleanup = null;
-        // Displayプレビューを詳細ヘルプの代わりに表示する設定 (Opacity, HitPosition, StepZone〜Score)
-        const previewItems = [`opacity`, `hitPosition`, `d_stepzone`, `d_judgment`, `d_lifegauge`, `d_score`, `d_musicinfo`];
-        // 右側の詳細表示を空にする (使える設定が無いグループへ切り替えたとき用)
-        const clearDetail = () => {
-            currentItem = ``;
-            picker?.remove();
-            picker = null;
-            previewCleanup?.();
-            previewCleanup = null;
-            closeHelpPane();
-            heading.textContent = ``;
-            gaugeParts.forEach(el => el.style.visibility = `hidden`);
-            if (judgRangePart !== null) judgRangePart.style.visibility = `hidden`;
-            speedChangeParts.forEach(el => el.style.visibility = `hidden`);
-            [`lblAppearancePos`, `lblAppearanceBar`, `lnkLockBtn`].forEach(id => {
-                const el = document.getElementById(id);
-                if (el !== null) {
-                    host.appendChild(el);
-                    el.style.visibility = `hidden`;
-                }
-            });
-        };
-        const showItem = name => {
-            currentItem = name;
-            // 付随設定のショートカットは、対応する設定の詳細を表示中だけ有効にする
-            if (name === `gauge`) { g_shortcutObj[PAGE].KeyE = { id: `lnkExcessive` }; } else { delete g_shortcutObj[PAGE].KeyE; }
-            if (name === `speed`) { g_shortcutObj[PAGE].KeyY = { id: `btnSpeedChange` }; } else { delete g_shortcutObj[PAGE].KeyY; }
-            picker?.remove();
-            picker = null;
-            previewCleanup?.();
-            previewCleanup = null;
-            closeHelpPane();
-            heading.textContent = getSettingLabel(name);
-            // 値の幅が大きい設定は、< > のボタンで変更する (スライダーは、そのままでは細かい値を選びにくいため)
-            const pattern = stepperItems.includes(name) ? `stepper` : undefined;
-            picker = createSettingPicker(pickerArea, name, { id: `sidemenuPk`, x: 0, y: 0, w: panelW, h: 44, pattern });
-            const gaugeFlg = name === `gauge`;
-            // Appearance の範囲スライダーとロックボタンは、選択中だけ右側の領域へ移して表示する
-            // (範囲指定のモード以外では、標準画面と同様にスライダーとロックボタンを出さない)
-            const appearanceFlg = name === `appearance`;
-            const rangeFlg = appearanceFlg && g_appearanceRanges.includes(g_stateObj.appearance);
-            const appearanceParts = {
-                lblAppearancePos: { left: 0, top: 104, width: panelW - 50, visible: appearanceFlg },
-                lblAppearanceBar: { left: 0, top: 84, width: panelW - 50, visible: rangeFlg },
-                lnkLockBtn: { left: panelW - 44, top: 84, width: 40, visible: rangeFlg },
-            };
-            Object.entries(appearanceParts).forEach(([id, pos]) => {
-                const el = document.getElementById(id);
-                if (el === null) {
-                    return;
-                }
-                (appearanceFlg ? panel : host).appendChild(el);
-                Object.assign(el.style, {
-                    left: wUnit(pos.left), top: wUnit(pos.top), width: wUnit(pos.width),
-                    visibility: pos.visible ? `visible` : `hidden`,
-                });
-            });
-            gaugeParts.forEach(el => el.style.visibility = gaugeFlg ? `visible` : `hidden`);
-            const judgRangeFlg = name === `judgRange`;
-            if (judgRangePart !== null) judgRangePart.style.visibility = judgRangeFlg ? `visible` : `hidden`;
-            const speedChangeFlg = name === `speed` && speedChangeParts.length === 2;
-            speedChangeParts.forEach(el => el.style.visibility = speedChangeFlg ? `visible` : `hidden`);
-            const helpY = appearanceFlg ? 132 : gaugeFlg ? 180 : judgRangeFlg ? 166 : speedChangeFlg ? 116 : 90;
-            helpArea.style.top = wUnit(helpY);
-            const key = name;
-            if (previewItems.includes(name)) {
-                // Opacity・HitPosition・StepZone〜Score は、詳細ヘルプの領域にDisplayプレビューを表示する
-                // (設定変更に合わせて再描画され、判定キャラクタなどはドラッグで位置調整できる)
-                const desc = createDivCss2Label(`sidemenuPreviewDesc`, `${g_msgObj[key] ?? ``}`.split(`\n`)[0],
-                    { x: 0, y: 0, w: panelW - 84, h: 24, siz: 12, align: C_ALIGN_LEFT });
-                Object.assign(desc.style, { whiteSpace: `nowrap`, overflow: `hidden`, textOverflow: `ellipsis`, pointerEvents: C_DIS_AUTO });
-                // 1行に収まらない説明は、マウスオーバーで全文を表示する
-                desc.title = `${g_msgObj[key] ?? ``}`;
-                helpArea.appendChild(desc);
-                const preview = createDisplayPreview(helpArea,
-                    { x: 0, y: 24, w: panelW, h: panelH - helpY - 24 });
-                // ドラッグで調整した位置を初期状態に戻す (標準画面のResetボタンと同じ処理)
-                const resetBtn = createCss2Button(`sidemenuPreviewReset`, `Reset`, () => {
-                    if (resetDisplayPreviewPositions()) {
-                        preview.refresh();
-                    }
-                }, { x: panelW - 80, y: 2, w: 80, h: 20, siz: 11, groupName: PAGE }, g_cssObj.button_Reset);
-                helpArea.appendChild(resetBtn);
-                previewCleanup = () => {
-                    preview.remove();
-                    desc.remove();
-                    g_handler.removeByContainer(resetBtn);
-                    resetBtn.remove();
-                };
-                return;
-            }
-            // Gauge は表と Excessive の下に、Excessive の説明も含めて表示する
-            const msg = gaugeFlg ? `${g_msgObj.gauge}\n\n[Excessive] ${g_msgObj.excessive}` : g_msgObj[key];
-            // プレビューがある場合は概要と現在値の説明だけを表示し、プレビュー・Canvas側を大きく見せる
-            openHelpPane(helpArea, msg, key, { x: 0, y: 0, w: panelW, h: panelH - helpY, chips: false, previewRate: 0.68, summary: `current` });
-        };
 
         let list = null;
         const selectGroup = group => {
