@@ -8,6 +8,7 @@
  * - カードには設定名と現在値を表示し、初期値と異なる設定は強調する
  * - ON/OFF型の設定は、カードのクリックで選択と同時に切り替わる (右上に ⇄ 表示。スライダー型・popup型は選択のみ)
  * - カード一覧は2段で右方向へスクロールする。選択中のカードと反対の段に、その設定の選択肢をチップで表示する
+ *   (チップ帯の右端の段切り替えボタンで、タッチだけでも反対段のカードへ選択を移せる)
  *   (スライダー型はチップの代わりに横長のスライダーを表示し、←→キーで微調整できる)
  * - Displayプレビューでは、破線枠の要素を直接触ってON/OFFを切り替えられる
  * - 画面下部に、選択中の設定の詳細ヘルプ (Displayはプレビュー) を表示する
@@ -105,11 +106,30 @@
         const detail = createSettingDetail(detailArea, { idPrefix: `tile`, host, page: PAGE, x: 0, y: 0, w: areaW, h: detailH, compact: true, toggleOnClick: true, toggleHint: true, showPicker: false });
 
         // 選択肢のチップ帯 (選択中のカードと反対の段に重ねて表示する)
+        // 右端に段切り替えボタンを常時置き、タッチだけでも反対段のカードへ選択を移せるようにする
+        // (チップ帯が反対段を覆うため、キー操作なしではその段を直接選べない)
         const chipBand = createEmptySprite(main, `tileChipBand`, { x: 0, y: cardsY + cardH + 8, w: areaW, h: cardH, compact: true });
         Object.assign(chipBand.style, {
             background: g_headerObj.baseBrightFlg ? `#f4f4f4` : `#101028`,
             borderRadius: `8px`, zIndex: `5`, overflowY: C_DIS_AUTO, overflowX: `hidden`, pointerEvents: C_DIS_AUTO,
         });
+        let cards = null;
+        let currentRow = 0;
+        const rowSwitchW = 72;
+        const rowSwitchBtn = createCss2Button(`tileRowSwitch`, g_lblNameObj.tileRowSwitchDown, () => {
+            if (cards === null) {
+                return;
+            }
+            // 同じ列の反対段へ移る。端の列で反対段にカードが無い場合は、回り込んで反対段に届くまで進める
+            const startRow = currentRow;
+            const dir = startRow === 0 ? 1 : -1;
+            for (let i = 0; i < 3 && cards.getSelectedInfo().row === startRow; i++) {
+                cards.moveItem(dir);
+            }
+        }, {
+            x: areaW - rowSwitchW - 4, y: 4, w: rowSwitchW, h: Math.max(24, cardH - 8), siz: 12, groupName: PAGE,
+        }, g_cssObj.button_Default);
+        chipBand.appendChild(rowSwitchBtn);
         let chipPicker = null;
         let chipName = ``;
         const showChips = name => {
@@ -127,15 +147,17 @@
             const list = def?.list?.() ?? g_settings[`${name}s`] ?? [];
             const sliderFlg = def?.pattern !== undefined ? def.pattern === `slider` : list.length > 12;
             chipPicker = createSettingPicker(chipBand, name, sliderFlg
-                ? { id: `tileChipPk`, pattern: `slider`, x: 8, y: Math.max(0, (cardH - 44) / 2), w: areaW - 16, maxW: areaW - 16, h: 44 }
-                : { id: `tileChipPk`, pattern: `chips`, x: 8, y: 3, w: areaW - 16, maxW: areaW - 16, h: 24, siz: 13 });
+                ? { id: `tileChipPk`, pattern: `slider`, x: 8, y: Math.max(0, (cardH - 44) / 2), w: areaW - 16 - rowSwitchW, maxW: areaW - 16 - rowSwitchW, h: 44 }
+                : { id: `tileChipPk`, pattern: `chips`, x: 8, y: 3, w: areaW - 16 - rowSwitchW, maxW: areaW - 16 - rowSwitchW, h: 24, siz: 13 });
         };
         // チップ帯は、選択中のカードと反対の段に置く (再配置で段が変わった場合も追従する)
+        // 段切り替えボタンの表示も、移る先の段に合わせる
         const placeChipBand = info => {
+            currentRow = info.row;
             chipBand.style.top = wUnit(cardsY + (info.row === 0 ? cardH + 8 : 0));
+            rowSwitchBtn.textContent = info.row === 0 ? g_lblNameObj.tileRowSwitchDown : g_lblNameObj.tileRowSwitchUp;
         };
 
-        let cards = null;
         const selectGroup = group => {
             currentGroupName = group.name;
             const groupIdx = visibleGroups.indexOf(group);

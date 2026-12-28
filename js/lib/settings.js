@@ -2411,7 +2411,7 @@ let g_settingListeners = [];
  */
 const g_settingCleanups = [];
 
-/** 設定リストが登録したショートカット (破棄済みの先行登録を飛ばして復元するため) */
+/** 設定一覧・カード一覧が登録したショートカット (破棄済みの先行登録を飛ばして復元するため) */
 const g_settingShortcutRegs = [];
 
 /**
@@ -3388,6 +3388,8 @@ const createSettingCards = (_parent, _items, {
 	// ショートカットキー (←→: 左右のカード、↑↓: 上下のカードへ移動。
 	// 横スクロール時は ↑↓ が段の移動、←→ が列の移動で、スライダー型の選択中は ←→ で値を微調整する)
 	const prevShortcuts = new Map();
+	const ownShortcuts = new Map();
+	let shortcutReg = null;
 	if (shortcutPage !== undefined) {
 		const stepOrMove = dir => () => {
 			if (horizontal && isSlider(current)) {
@@ -3404,18 +3406,42 @@ const createSettingCards = (_parent, _items, {
 		actions.forEach(([suffix]) => {
 			const key = `Arrow${suffix}`;
 			prevShortcuts.set(key, g_shortcutObj[shortcutPage][key]);
-			g_shortcutObj[shortcutPage][key] = { id: `${id}Sc${suffix}` };
+			ownShortcuts.set(key, { id: `${id}Sc${suffix}` });
+			g_shortcutObj[shortcutPage][key] = ownShortcuts.get(key);
 		});
+		// 一覧部品と同じく登録しておき、削除時の復元で破棄済みの先行登録を飛ばせるようにする
+		shortcutReg = { page: shortcutPage, own: ownShortcuts, prev: prevShortcuts, removed: false };
+		g_settingShortcutRegs.push(shortcutReg);
 	}
 	const remove = () => {
 		unsubscribe();
+		if (shortcutReg !== null) {
+			shortcutReg.removed = true;
+		}
 		if (shortcutPage !== undefined && g_shortcutObj[shortcutPage] !== undefined) {
+			// 復元先が破棄済みの先行登録なら、その先まで飛ばす
+			// (同じ画面にカード一覧が2つあり、先に作った方から削除した場合に、
+			//  後から削除した方の復元が削除済みコンテナのIDを指して矢印キーが効かなくなるのを防ぐ)
+			const resolvePrev = (key, val) => {
+				let cur = val;
+				const seen = new Set();
+				while (cur !== undefined && !seen.has(cur)) {
+					seen.add(cur);
+					const owner = g_settingShortcutRegs.find(reg => reg.page === shortcutPage && reg.own.get(key) === cur);
+					if (owner === undefined || !owner.removed) {
+						break;
+					}
+					cur = owner.prev.get(key);
+				}
+				return cur;
+			};
 			prevShortcuts.forEach((val, key) => {
-				if (g_shortcutObj[shortcutPage][key]?.id === `${id}Sc${key.slice(5)}`) {
-					if (val === undefined) {
+				if (g_shortcutObj[shortcutPage][key] === ownShortcuts.get(key)) {
+					const restored = resolvePrev(key, val);
+					if (restored === undefined) {
 						delete g_shortcutObj[shortcutPage][key];
 					} else {
-						g_shortcutObj[shortcutPage][key] = val;
+						g_shortcutObj[shortcutPage][key] = restored;
 					}
 				}
 			});
@@ -6565,6 +6591,10 @@ const createDisplayPreview = (_parent, { x = 0, y = 0, w = g_sWidth, h = g_sHeig
 		transformOrigin: `top left`,
 	});
 
+	// 進行中のプレビュー要素ジェスチャの後始末 (再描画・削除時にまとめて取り消すため)
+	const activeGestures = new Set();
+	const cancelGestures = () => [...activeGestures].forEach(end => end());
+
 	let toggleHintEl = null;
 	if (toggleOnClick && toggleHint) {
 		// タッチでも分かるよう、プレビュー左上に短い案内を出す (操作は通す)
@@ -6583,6 +6613,8 @@ const createDisplayPreview = (_parent, { x = 0, y = 0, w = g_sWidth, h = g_sHeig
 		if (!root.isConnected) {
 			return;
 		}
+		// 再描画で要素が消える前に、進行中のジェスチャを取り消す (windowリスナーを残さない)
+		cancelGestures();
 		deleteChildspriteAll(`previewFrame`);
 		buildPreviewUI(frame, playW, playH, scale);
 		if (toggleOnClick) {
@@ -6631,7 +6663,25 @@ const createDisplayPreview = (_parent, { x = 0, y = 0, w = g_sWidth, h = g_sHeig
 					const endGesture = () => {
 						downPos = null;
 						downId = null;
+						activeGestures.delete(endGesture);
 						window.removeEventListener(`pointermove`, trackMove, true);
+						window.removeEventListener(`pointerup`, finishGesture, true);
+						window.removeEventListener(`pointercancel`, finishGesture, true);
+					};
+					// 要素の外で離した場合も後始末できるよう、終了は window のキャプチャ段階で受ける
+					// (ドラッグできない要素では pointerup が要素に届かず、リスナーが残って積み上がるため。
+					//  切り替えは、要素の上で離した場合だけ行う)
+					const finishGesture = e => {
+						if (downPos === null || e.pointerId !== downId) {
+							return;
+						}
+						const toggleFlg = e.type === `pointerup` && e.button === 0 && maxDist < 5
+							&& Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y) < 5
+							&& (e.target === el || el.contains(e.target));
+						endGesture();
+						if (toggleFlg) {
+							stepSetting(name, 1);
+						}
 					};
 					el.addEventListener(`pointerdown`, e => {
 						if (e.button !== 0 || downPos !== null) {
@@ -6640,24 +6690,11 @@ const createDisplayPreview = (_parent, { x = 0, y = 0, w = g_sWidth, h = g_sHeig
 						downPos = { x: e.clientX, y: e.clientY };
 						downId = e.pointerId;
 						maxDist = 0;
-						// ドラッグ処理が伝播を止めても移動量を追えるよう、window のキャプチャ段階で受ける
+						activeGestures.add(endGesture);
+						// ドラッグ処理が伝播を止めても移動量と終了を追えるよう、window のキャプチャ段階で受ける
 						window.addEventListener(`pointermove`, trackMove, true);
-					});
-					el.addEventListener(`pointerup`, e => {
-						if (e.button !== 0 || e.pointerId !== downId) {
-							return;
-						}
-						const toggleFlg = downPos !== null && maxDist < 5
-							&& Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y) < 5;
-						endGesture();
-						if (toggleFlg) {
-							stepSetting(name, 1);
-						}
-					});
-					el.addEventListener(`pointercancel`, e => {
-						if (e.pointerId === downId) {
-							endGesture();
-						}
+						window.addEventListener(`pointerup`, finishGesture, true);
+						window.addEventListener(`pointercancel`, finishGesture, true);
 					});
 				});
 			});
@@ -6677,6 +6714,7 @@ const createDisplayPreview = (_parent, { x = 0, y = 0, w = g_sWidth, h = g_sHeig
 		refresh,
 		remove: () => {
 			unsubscribe();
+			cancelGestures();
 			g_handler.removeByContainer(root);
 			root.remove();
 		},
