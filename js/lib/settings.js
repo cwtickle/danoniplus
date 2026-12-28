@@ -3858,10 +3858,13 @@ const getHelpCurrentLine = (_msgKey, _stateKey = _msgKey) => {
  * @param {HTMLDivElement} _body 本文の表示先 (スクロール可能な領域)
  * @param {string} _msg g_msgObj の文字列
  * @param {string} _stateKey g_stateObj のキー
+ * @param {object} [_opt] 表示オプション
+ * @param {boolean} [_opt.stackedRows=false] 選択肢行の名前と説明を縦に積むか
+ *   (概要を左・プレビューを右に並べる狭い本文では、名前列10emで説明が数文字幅に潰れるため)
  * @returns {{ markHelpRows: Function, markCurrentRows: Function, hideOptionRows: Function }}
  *   選択行・現在値の強調を更新する処理、選択肢ごとの説明行 ([名前] 説明) を隠す処理
  */
-const makeHelpBody = (_body, _msg, _stateKey) => {
+const makeHelpBody = (_body, _msg, _stateKey, { stackedRows = false } = {}) => {
 	const { sub, subList, currentVals, optNames } = getHelpValueNames(_stateKey);
 
 	// Typeがある設定は、本体の説明文の後にTypeの説明文を続ける
@@ -3887,7 +3890,10 @@ const makeHelpBody = (_body, _msg, _stateKey) => {
 			nameElm.textContent = `[${line.name}]`;
 			nameElm.style.fontWeight = `bold`;
 			descElm.textContent = line.desc;
-			Object.assign(row.style, {
+			Object.assign(row.style, stackedRows ? {
+				display: `grid`, gridTemplateColumns: `1fr`,
+				borderLeft: `3px solid transparent`,
+			} : {
 				display: `grid`, gridTemplateColumns: `10em 1fr`, columnGap: `0.8em`,
 				borderLeft: `3px solid transparent`,
 			});
@@ -4172,7 +4178,7 @@ const renderHelpPane = () => {
 	const body = createEmptySprite(root, `helpPaneBody`, {
 		x: 0, y: 0, w: bodyW, h: sideFlg ? h : h - (previewH > 0 ? previewH + 10 : 0), overflowY: `auto`, pointerEvents: C_DIS_AUTO,
 	});
-	const { markHelpRows, markCurrentRows, hideOptionRows } = makeHelpBody(body, msg, stateKey);
+	const { markHelpRows, markCurrentRows, hideOptionRows } = makeHelpBody(body, msg, stateKey, { stackedRows: sideFlg });
 	g_helpPane.markCurrentRows = markCurrentRows;
 	g_helpSelectHook = markHelpRows;
 	g_helpPane.rendered = true;
