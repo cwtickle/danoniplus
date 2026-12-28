@@ -7,9 +7,11 @@
  * - 使えない設定 (譜面ヘッダーの xxxUse など) は、カード一覧から詰めて表示する
  * - カードには設定名と現在値を表示し、初期値と異なる設定は強調する
  * - ON/OFF型の設定は、カードのクリックで選択と同時に切り替わる (右上に ⇄ 表示。スライダー型・popup型は選択のみ)
+ * - カード一覧は2段で右方向へスクロールする。選択中のカードと反対の段に、その設定の選択肢をチップで表示する
+ *   (スライダー型はチップの代わりに横長のスライダーを表示し、←→キーで微調整できる)
  * - Displayプレビューでは、破線枠の要素を直接触ってON/OFFを切り替えられる
- * - 画面下部に、選択中の設定の変更ボタンと詳細ヘルプ (Displayはプレビュー) を表示する
- * - キー操作: 矢印キーでカードの切り替え、Tab でグループ切り替え
+ * - 画面下部に、選択中の設定の詳細ヘルプ (Displayはプレビュー) を表示する
+ * - キー操作: ↑↓で段の移動、←→で列の移動 (スライダー型の選択中は値の微調整)、Tab でグループ切り替え
  *
  * 幅は最小500px以上で可変、高さは基本500pxでパラメータ変更可を前提とし、
  * 列数は幅から決め、高さが伸びた分はカード一覧と詳細領域に配分する。
@@ -60,6 +62,8 @@
         const detailY = g_sHeight - 50 - detailH;
         const cardsY = 88;
         const cardsH = Math.max(80, detailY - cardsY - 8);
+        // カードは2段で横スクロールする。段の高さは、スクロールバーの分を引いて2等分する
+        const cardH = Math.floor((cardsH - 8 - 14) / 2);
 
         const main = createEmptySprite(divRoot, `tileMain`, { x: marginX, y: 0, w: areaW, h: g_sHeight });
         const detailArea = createEmptySprite(divRoot, `tileDetailArea`, { x: marginX, y: detailY, w: areaW, h: detailH, compact: true });
@@ -97,8 +101,39 @@
         onSettingChange(null, updateCount);
         updateCount();
 
-        // 下部の詳細 (選択中の設定の変更ボタンと詳細ヘルプ / Displayプレビュー)
-        const detail = createSettingDetail(detailArea, { idPrefix: `tile`, host, page: PAGE, x: 0, y: 0, w: areaW, h: detailH, compact: true, toggleOnClick: true, toggleHint: true });
+        // 下部の詳細 (選択中の設定の詳細ヘルプ / Displayプレビュー。選択肢はカードの反対段のチップで出すため、pickerは表示しない)
+        const detail = createSettingDetail(detailArea, { idPrefix: `tile`, host, page: PAGE, x: 0, y: 0, w: areaW, h: detailH, compact: true, toggleOnClick: true, toggleHint: true, showPicker: false });
+
+        // 選択肢のチップ帯 (選択中のカードと反対の段に重ねて表示する)
+        const chipBand = createEmptySprite(main, `tileChipBand`, { x: 0, y: cardsY + cardH + 8, w: areaW, h: cardH, compact: true });
+        Object.assign(chipBand.style, {
+            background: g_headerObj.baseBrightFlg ? `#f4f4f4` : `#101028`,
+            borderRadius: `8px`, zIndex: `5`, overflowY: C_DIS_AUTO, overflowX: `hidden`, pointerEvents: C_DIS_AUTO,
+        });
+        let chipPicker = null;
+        let chipName = ``;
+        const showChips = name => {
+            if (name === chipName && chipPicker !== null) {
+                chipPicker.update();
+                return;
+            }
+            chipName = name;
+            chipPicker?.remove();
+            chipPicker = null;
+            if (name === ``) {
+                return;
+            }
+            const def = g_settingDefs[name];
+            const list = def?.list?.() ?? g_settings[`${name}s`] ?? [];
+            const sliderFlg = def?.pattern !== undefined ? def.pattern === `slider` : list.length > 12;
+            chipPicker = createSettingPicker(chipBand, name, sliderFlg
+                ? { id: `tileChipPk`, pattern: `slider`, x: 8, y: Math.max(0, (cardH - 44) / 2), w: areaW - 16, maxW: areaW - 16, h: 44 }
+                : { id: `tileChipPk`, pattern: `chips`, x: 8, y: 3, w: areaW - 16, maxW: areaW - 16, h: 24, siz: 13 });
+        };
+        // チップ帯は、選択中のカードと反対の段に置く (再配置で段が変わった場合も追従する)
+        const placeChipBand = info => {
+            chipBand.style.top = wUnit(cardsY + (info.row === 0 ? cardH + 8 : 0));
+        };
 
         let cards = null;
         const selectGroup = group => {
@@ -116,14 +151,20 @@
                     g === group ? g_cssObj.button_Setting : g_cssObj.button_Default);
             });
             cards = createSettingCards(main, getSettingItems(group.page), {
-                id: `tileCards`, x: 0, y: cardsY, w: areaW, h: cardsH, cardH: 60, gap: 8,
-                shortcutPage: PAGE, onSelect: name => detail.show(name), highlightNonDefault: true, toggleOnClick: true,
+                id: `tileCards`, x: 0, y: cardsY, w: areaW, h: cardsH, cardH, gap: 8, rows: 2,
+                shortcutPage: PAGE, highlightNonDefault: true, toggleOnClick: true,
+                onSelect: (name, info) => { detail.show(name); showChips(name); placeChipBand(info); },
+                onRefresh: placeChipBand,
             });
+            main.appendChild(chipBand);
             const first = cards.getSelected();
             if (first !== ``) {
                 detail.show(first);
+                showChips(first);
+                placeChipBand(cards.getSelectedInfo());
             } else {
                 detail.clear();
+                showChips(``);
             }
         };
         selectGroup(currentGroup);
