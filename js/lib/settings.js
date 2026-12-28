@@ -3345,9 +3345,14 @@ const createSettingCards = (_parent, _items, {
 			const toggleFlg = toggleOnClick && isToggle(name);
 			card.title = toggleFlg ? `${label}: ${g_lblNameObj.cardToggleHint}` : ``;
 			card.style.cursor = toggleFlg ? `pointer` : ``;
+			// 付随設定の表示で3行になる場合、<br> がflex項目として高さを持ち上下にはみ出すため、
+			// その場合だけ改行を使わず各行をブロック表示にして枠内に収める (通常の2行表示は従来どおり)
+			const valueHtml = `<span style="${subText === `` ? `` : `display:block;`}font-size:130%;${nonDefault ? `color:${color};font-weight:bold` : ``}">${escapeHtml(getSettingText(name))}</span>`;
 			card.innerHTML = (toggleFlg ? `<span style="position:absolute;top:2px;right:6px;opacity:0.55;font-size:90%">⇄</span>` : ``)
-				+ `${escapeHtml(label)}<br><span style="font-size:130%;${nonDefault ? `color:${color};font-weight:bold` : ``}">${escapeHtml(getSettingText(name))}</span>`
-				+ (subText === `` ? `` : `<br><span style="font-size:80%;color:${color};font-weight:bold">${escapeHtml(subText)}</span>`);
+				+ (subText === ``
+					? `${escapeHtml(label)}<br>${valueHtml}`
+					: `<span style="display:block">${escapeHtml(label)}</span>${valueHtml}`
+						+ `<span style="display:block;font-size:80%;color:${color};font-weight:bold">${escapeHtml(subText)}</span>`);
 			card.classList.toggle(g_cssObj.button_Setting, name === current);
 			card.classList.toggle(g_cssObj.button_Default, name !== current);
 			if (name === current) {
