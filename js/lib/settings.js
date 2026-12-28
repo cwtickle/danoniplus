@@ -3523,7 +3523,8 @@ const createSettingCards = (_parent, _items, {
  * @param {boolean} [object.toggleOnClick=false] Displayプレビューの要素を直接触って、対応する表示設定のON/OFFを切り替えられるようにするか
  * @param {boolean} [object.toggleHint=false] Displayプレビューで、クリックでON/OFFできる要素を破線枠と案内で示すか (toggleOnClick と合わせて有効化する)
  * @param {boolean} [object.showPicker=true] 詳細ペイン内にpickerを表示するか (falseの場合は、選択肢を別の場所に置く想定で、ヘルプ・プレビューに高さを回す)
- * @param {boolean} [object.helpPreviewSide=false] 詳細ヘルプのプレビューを、概要の右に高さいっぱいで大きく表示するか (横幅440px未満では従来の上下配置)
+ * @param {boolean} [object.helpPreviewSide=false] 詳細ヘルプのプレビューを、概要の右に高さいっぱいで大きく表示するか (横幅440px未満では従来の上下配置)。
+ *   Gauge表・Excessive、JudgRange表も、概要の右に並べて表示する
  * @returns {{show: function(string): void, clear: function, getCurrent: function(): string}}
  */
 const createSettingDetail = (_parent, {
@@ -3624,8 +3625,27 @@ const createSettingDetail = (_parent, {
 		if (judgRangePart !== null) judgRangePart.style.visibility = judgRangeFlg ? `visible` : `hidden`;
 		const speedChangeFlg = name === `speed` && speedChangeParts.length === 2;
 		speedChangeParts.forEach(el => el.style.visibility = speedChangeFlg ? `visible` : `hidden`);
-		const helpY = helpBaseY + (appearanceFlg ? 42 : gaugeFlg ? 90 : judgRangeFlg ? 76 : speedChangeFlg ? 26 : 0);
+		// Gauge・JudgRange は、プレビューの左右配置と同じく概要を左・表 (とExcessive) を右に並べる
+		// (縦に積むと概要が下に押し出されて見づらいため。横幅440px未満では従来の上下配置)
+		const attachedSideFlg = helpPreviewSide && w >= 440 && (gaugeFlg || judgRangeFlg);
+		const bodyW = Math.floor(w * 0.36);
+		const rightX = bodyW + 8;
+		const rightW = w - rightX;
+		if (gaugeParts.length > 0) {
+			Object.assign(gaugeParts[0].style, attachedSideFlg
+				? { left: wUnit(rightX), top: wUnit(helpBaseY), width: wUnit(rightW) }
+				: { left: wUnit(0), top: wUnit(helpBaseY), width: wUnit(w) });
+			gaugeParts.slice(1).forEach(el => Object.assign(el.style,
+				{ left: wUnit(attachedSideFlg ? rightX : 0), top: wUnit(helpBaseY + 60) }));
+		}
+		if (judgRangePart !== null) {
+			Object.assign(judgRangePart.style, attachedSideFlg
+				? { left: wUnit(rightX), top: wUnit(helpBaseY), width: wUnit(rightW), fontSize: wUnit(Math.min(12, 12 * rightW / 405)) }
+				: { left: wUnit(0), top: wUnit(helpBaseY), width: wUnit(w), fontSize: wUnit(Math.min(12, 12 * w / 405)) });
+		}
+		const helpY = helpBaseY + (attachedSideFlg ? 0 : appearanceFlg ? 42 : gaugeFlg ? 90 : judgRangeFlg ? 76 : speedChangeFlg ? 26 : 0);
 		helpArea.style.top = wUnit(helpY);
+		helpArea.style.width = wUnit(attachedSideFlg ? bodyW : w);
 		helpArea.style.height = wUnit(Math.max(60, h - helpY));
 		if (previewItems.includes(name)) {
 			// Opacity・HitPosition・StepZone〜Score は、詳細ヘルプの領域にDisplayプレビューを表示する
@@ -3659,10 +3679,11 @@ const createSettingDetail = (_parent, {
 			};
 			return;
 		}
-		// Gauge は表と Excessive の下に、Excessive の説明も含めて表示する
+		// Gauge は Excessive の説明も含めて表示する
 		const msg = gaugeFlg ? `${g_msgObj.gauge}\n\n[Excessive] ${g_msgObj.excessive}` : g_msgObj[name];
 		// プレビューがある場合は概要と現在値の説明だけを表示し、プレビュー・Canvas側を大きく見せる
-		openHelpPane(helpArea, msg, name, { x: 0, y: 0, w, h: Math.max(60, h - helpY), chips: false, previewRate: 0.68, previewSide: helpPreviewSide, summary: `current` });
+		// 表を右に置く場合は、概要を左列の幅で表示し、選択肢行の名前と説明は縦に積む
+		openHelpPane(helpArea, msg, name, { x: 0, y: 0, w: attachedSideFlg ? bodyW : w, h: Math.max(60, h - helpY), chips: false, previewRate: 0.68, previewSide: helpPreviewSide, summary: `current`, stackedRows: attachedSideFlg });
 	};
 	return { show, clear, getCurrent: () => current };
 };
@@ -4176,7 +4197,7 @@ const withHelpPaneLock = _func => {
  * @param {number} _area.w 幅
  * @param {number} _area.h 高さ (プレビューがある設定は、この高さの helpPreviewRate 分をプレビューに使用)
  * @param {boolean|string} [_area.summary=true] true: 概要のみ表示 / 'current': 概要と現在値の説明だけを表示 /
- *   false: 選択肢にある説明だけを表示 (いずれもプレビューがある場合のみ。プレビューが無い場合は全て表示)
+ *   false: 選択肢にある説明だけを表示 (プレビューがある場合、または stackedRows 指定時に絞る。それ以外は全て表示)
  * @param {boolean} [_area.apply=true] プレビューの選択を、実際の設定 (g_stateObj) へ反映するか。
  *   反映する場合、プレビューの自動切替は行わず、設定が使えない場合 (xxxUse: false など) は選択できない。
  *   設定画面に対象の設定がない場合は、反映せず従来どおり (自動切替あり) の表示になる
@@ -4185,13 +4206,14 @@ const withHelpPaneLock = _func => {
  * @param {number} [_area.previewRate=g_limitObj.helpPreviewRate] 領域の高さのうち、プレビューに使う割合
  * @param {boolean} [_area.previewSide=false] 概要を左・プレビューを右に並べ、プレビューを高さいっぱいで大きく表示するか
  *   (横幅440px未満では従来の上下配置。previewRate は使わない)
+ * @param {boolean} [_area.stackedRows=false] 選択肢行の名前と説明を縦に積むか (概要を狭い列に表示する場合)
  */
 const openHelpPane = (_parent, _msg, _stateKey, {
-	x = 0, y = 0, w = g_sWidth, h = g_sHeight, summary = true, apply = true, chips = true, previewRate = g_limitObj.helpPreviewRate, previewSide = false,
+	x = 0, y = 0, w = g_sWidth, h = g_sHeight, summary = true, apply = true, chips = true, previewRate = g_limitObj.helpPreviewRate, previewSide = false, stackedRows = false,
 } = {}) => {
 	closeHelpPane();
 	if (_parent === null || !hasVal(_msg)) return;
-	g_helpPane = { parent: _parent, msg: _msg, stateKey: _stateKey, area: { x, y, w, h }, summary, preview: { apply, chips, rate: previewRate, side: previewSide }, rendered: false, stop: () => true };
+	g_helpPane = { parent: _parent, msg: _msg, stateKey: _stateKey, area: { x, y, w, h }, summary, stackedRows, preview: { apply, chips, rate: previewRate, side: previewSide }, rendered: false, stop: () => true };
 
 	// オーバーレイ表示中は、ID重複とプレビュー停止処理の競合を避けるため、作成を保留する
 	// (オーバーレイを閉じたときに、closeHelpOverlay が作成する)
@@ -4204,7 +4226,7 @@ const openHelpPane = (_parent, _msg, _stateKey, {
  * 埋め込み表示の詳細ヘルプを作成する (g_helpPane の内容で作成)
  */
 const renderHelpPane = () => {
-	const { parent, msg, stateKey, area: { x, y, w, h }, summary, preview } = g_helpPane;
+	const { parent, msg, stateKey, area: { x, y, w, h }, summary, stackedRows, preview } = g_helpPane;
 	// 横幅に余裕がある場合は、Displayプレビューと同様に概要を左・プレビューを右に並べて大きく見せる
 	const sideFlg = preview.side && w >= 440 && hasHelpPreview(stateKey);
 	const previewH = hasHelpPreview(stateKey) ? (sideFlg ? h : Math.round(h * preview.rate)) : 0;
@@ -4214,7 +4236,7 @@ const renderHelpPane = () => {
 	const body = createEmptySprite(root, `helpPaneBody`, {
 		x: 0, y: 0, w: bodyW, h: sideFlg ? h : h - (previewH > 0 ? previewH + 10 : 0), overflowY: `auto`, pointerEvents: C_DIS_AUTO,
 	});
-	const { markHelpRows, markCurrentRows, hideOptionRows } = makeHelpBody(body, msg, stateKey, { stackedRows: sideFlg });
+	const { markHelpRows, markCurrentRows, hideOptionRows } = makeHelpBody(body, msg, stateKey, { stackedRows: sideFlg || stackedRows });
 	g_helpPane.markCurrentRows = markCurrentRows;
 	g_helpSelectHook = markHelpRows;
 	g_helpPane.rendered = true;
@@ -4237,6 +4259,9 @@ const renderHelpPane = () => {
 			body.style.width = wUnit(w);
 			body.style.height = wUnit(h);
 		}
+	} else if (stackedRows) {
+		// 表などを右に置く狭い左列では、プレビューが無くても概要と現在値の説明だけを表示する
+		hideOptionRows(summary);
 	}
 };
 
