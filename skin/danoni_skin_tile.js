@@ -10,10 +10,13 @@
  * - カード一覧は2段で右方向へスクロールする。選択中のカードと反対の段に、その設定の選択肢をチップで表示する
  *   (チップ帯の右端の段切り替えボタンで、タッチだけでも反対段のカードへ選択を移せる)
  *   (スライダー型はチップの代わりに横長のスライダーを表示し、←→キーで微調整できる)
+ * - 選択肢のチップ帯は閉じられる (選択中のカードをもう一度押す、帯の「✕ 閉じる」、Oキー)。
+ *   閉じると2段ともカードが見え、別のカードを選ぶか選択中のカードをもう一度押すと再び開く。
+ *   ON/OFF型のカードはクリックで値を切り替えるため、開いているときの再押しでは閉じない (閉じるのは帯のボタンかOキー)
  * - Displayプレビューでは、破線枠の要素を直接触ってON/OFFを切り替えられる
  * - 画面下部に、選択中の設定の詳細ヘルプ (Displayはプレビュー) を表示する
  * - キー操作: ↑↓で段の移動、←→で列の移動 (スライダー型の選択中は値の微調整)、, / . で選択中の設定の値を切り替え
- *   (Shift+, / Shift+. で大きく変更)、Tab でグループ切り替え
+ *   (Shift+, / Shift+. で大きく変更)、Oで選択肢の開閉、Tab でグループ切り替え
  *
  * 幅は最小500px以上で可変、高さは基本500pxでパラメータ変更可を前提とする。
  * カード幅は固定し、広い幅では見える列数が増える。全体の幅には上限があり、それより広い場合は中央に寄せる。
@@ -51,7 +54,8 @@
             `lnkMiniMapRev`, `btnSave`, `lnkHighScore`, `btnBack`, `btnKeyConfig`, `btnPlay`, `btnSettingSummary`, ``]);
         g_shortcutObj[PAGE] = { ...Object.fromEntries(Object.entries(g_shortcutObj.option)
             .filter(([key, val]) => !key.includes(`Arrow`) && keepShortcutIds.has(val.id))),
-            Tab: { id: `tileTab${visibleGroups[1]?.name ?? `settings`}` }, ShiftLeft_Tab: { id: `tileTabsettings` }, ShiftRight_Tab: { id: `tileTabsettings` } };
+            Tab: { id: `tileTab${visibleGroups[1]?.name ?? `settings`}` }, ShiftLeft_Tab: { id: `tileTabsettings` }, ShiftRight_Tab: { id: `tileTabsettings` },
+            KeyO: { id: `tileBandToggle` } };
         g_btnPatterns[PAGE] = { Back: 0, KeyConfig: 0, Play: 0, Save: -10, SettingSummary: -10 };
 
         // 標準の部品を非表示の領域に作る (設定の値の保持・更新は、標準の部品が行う)
@@ -118,8 +122,9 @@
         const detail = createSettingDetail(detailArea, { idPrefix: `tile`, host, page: PAGE, x: 0, y: 0, w: areaW, h: detailH, compact: true, toggleOnClick: true, toggleHint: true, showPicker: false, helpPreviewSide: true });
 
         // 選択肢のチップ帯 (選択中のカードと反対の段に重ねて表示する)
-        // 右端に段切り替えボタンを常時置き、タッチだけでも反対段のカードへ選択を移せるようにする
-        // (チップ帯が反対段を覆うため、キー操作なしではその段を直接選べない)
+        // 右端に段切り替えボタンと閉じるボタンを常時置き、タッチだけでも反対段のカードへ選択を移したり、
+        // 帯を閉じて2段ともカードを見たりできるようにする (チップ帯が反対段を覆うため)
+        // 閉じている間は段切り替えボタンも帯と一緒に隠れる (2段とも直接押せるため不要)
         const chipBand = createEmptySprite(main, `tileChipBand`, { x: 0, y: cardsY + cardH + 8, w: areaW, h: cardH, compact: true });
         Object.assign(chipBand.style, {
             background: g_headerObj.baseBrightFlg ? `#f4f4f4` : `#101028`,
@@ -127,7 +132,11 @@
         });
         let cards = null;
         let currentRow = 0;
+        // 選択肢帯の開閉 (閉じると2段ともカードが見える。別のカードの選択で再び開く)
+        let bandOpen = true;
+        let markedCard = null;
         const rowSwitchW = 72;
+        const bandCloseW = 64;
         const rowSwitchBtn = createCss2Button(`tileRowSwitch`, g_lblNameObj.tileRowSwitchDown, () => {
             if (cards === null) {
                 return;
@@ -139,9 +148,47 @@
                 cards.moveItem(dir);
             }
         }, {
-            x: areaW - rowSwitchW - 4, y: 4, w: rowSwitchW, h: Math.max(24, cardH - 8), siz: 12, groupName: PAGE,
+            x: areaW - bandCloseW - rowSwitchW - 12, y: 4, w: rowSwitchW, h: Math.max(24, cardH - 8), siz: 12, groupName: PAGE,
         }, g_cssObj.button_Default);
         chipBand.appendChild(rowSwitchBtn);
+        const bandCloseBtn = createCss2Button(`tileBandClose`, g_lblNameObj.tileBandClose, () => setBandOpen(false), {
+            x: areaW - bandCloseW - 4, y: 4, w: bandCloseW, h: Math.max(24, cardH - 8), siz: 12, groupName: PAGE,
+        }, g_cssObj.button_Default);
+        chipBand.appendChild(bandCloseBtn);
+        // ON/OFF型かどうか (カード一覧部品の切り替え判定と同じ)
+        const isToggleName = name => {
+            const def = g_settingDefs[name];
+            return def !== undefined && (def.pattern === undefined || def.pattern === `toggle`)
+                && (def.list?.() ?? g_settings[`${name}s`] ?? []).length === 2;
+        };
+        // 開閉の表示反映 (帯の表示・非表示と、選択中カードの印・title)
+        const applyBandMark = () => {
+            chipBand.style.display = bandOpen ? `` : C_DIS_NONE;
+            if (markedCard !== null) {
+                markedCard.style.outline = ``;
+                markedCard = null;
+            }
+            const selected = cards?.getSelected() ?? ``;
+            const card = selected === `` ? null : document.getElementById(`tileCardsCard${selected}`);
+            if (card !== null) {
+                markedCard = card;
+                if (!bandOpen) {
+                    // 閉じている間は破線の枠で示す (もう一度押すと開くことが分かるように)
+                    card.style.outline = `2px dashed currentColor`;
+                    card.style.outlineOffset = `-4px`;
+                }
+                if (!isToggleName(selected)) {
+                    card.title = bandOpen ? g_lblNameObj.tileBandCloseHint : g_lblNameObj.tileBandOpenHint;
+                }
+            }
+        };
+        const setBandOpen = open => {
+            bandOpen = open;
+            applyBandMark();
+        };
+        // Oキーで開閉する (ショートカットは非表示ボタンのクリックに割り当てる)
+        main.appendChild(createCss2Button(`tileBandToggle`, ``, () => setBandOpen(!bandOpen),
+            { x: 0, y: 0, w: 0, h: 0, groupName: PAGE }));
         let chipPicker = null;
         let chipName = ``;
         const showChips = name => {
@@ -159,7 +206,7 @@
             const list = def?.list?.() ?? g_settings[`${name}s`] ?? [];
             const sliderFlg = def?.pattern !== undefined ? def.pattern === `slider` : list.length > 12;
             // 選択肢の幅にも上限を設ける (広い幅ではスライダーだけが伸びるのを避ける)
-            const chipW = Math.min(areaW, 560) - 16 - rowSwitchW;
+            const chipW = Math.min(areaW, 560) - 16 - rowSwitchW - bandCloseW - 8;
             chipPicker = createSettingPicker(chipBand, name, sliderFlg
                 ? { id: `tileChipPk`, pattern: `slider`, x: 8, y: Math.max(0, (cardH - 44) / 2), w: chipW, maxW: chipW, h: 44 }
                 : { id: `tileChipPk`, pattern: `chips`, x: 8, y: 3, w: chipW, maxW: chipW, h: 24, siz: 13 });
@@ -170,6 +217,7 @@
             currentRow = info.row;
             chipBand.style.top = wUnit(cardsY + (info.row === 0 ? cardH + 8 : 0));
             rowSwitchBtn.textContent = info.row === 0 ? g_lblNameObj.tileRowSwitchDown : g_lblNameObj.tileRowSwitchUp;
+            applyBandMark();
         };
 
         const selectGroup = group => {
@@ -180,6 +228,7 @@
             g_shortcutObj[PAGE].Tab = { id: `tileTab${nextGroup.name}` };
             g_shortcutObj[PAGE].ShiftLeft_Tab = { id: `tileTab${prevGroup.name}` };
             g_shortcutObj[PAGE].ShiftRight_Tab = { id: `tileTab${prevGroup.name}` };
+            bandOpen = true;
             cards?.remove();
             visibleGroups.forEach(g => {
                 const tab = document.getElementById(`tileTab${g.name}`);
@@ -191,7 +240,11 @@
                 // カード幅は固定し、広い幅では見える列数が増える形にする (最小500px幅では従来どおり幅に合わせる)
                 cardW: g_sWidth <= 500 ? undefined : 128,
                 shortcutPage: PAGE, highlightNonDefault: true, toggleOnClick: true, valueKeys: true,
-                onSelect: (name, info) => { detail.show(name); showChips(name); placeChipBand(info); },
+                // 別のカードを選んだら選択肢帯を開く (閉じた状態からでも選択肢が見えるように)
+                onSelect: (name, info) => { bandOpen = true; detail.show(name); showChips(name); placeChipBand(info); },
+                // 選択中のカードをもう一度押したら開閉する。ON/OFF型は値の切り替えが主のため、
+                // 開いているときは閉じず、閉じているときだけ開く (閉じるのは帯のボタンかOキー)
+                onReselect: name => setBandOpen(isToggleName(name) ? true : !bandOpen),
                 onRefresh: placeChipBand,
             });
             main.appendChild(chipBand);

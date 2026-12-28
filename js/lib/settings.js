@@ -3197,6 +3197,8 @@ const getSettingHighlight = (_name, _highlightNonDefault) => {
  * @param {number} [object.gap=8] カード間の隙間
  * @param {string} [object.selected] 最初に選択する設定名
  * @param {function(string): void} [object.onSelect] 選択が変わったときの処理
+ * @param {function(string, object): void} [object.onReselect] 選択中のカードをもう一度押したときの処理
+ *   (引数: 設定名と位置情報。toggleOnClick のON/OFF型では値の切り替えも行われる)
  * @param {string} [object.shortcutPage] 矢印キー (←→↑↓: カード移動) を登録する画面名
  * @param {boolean} [object.highlightNonDefault=false] 初期値と異なる設定を強調するか
  * @param {boolean} [object.toggleOnClick=false] ON/OFF型 (選択肢2つ) の設定は、カードのクリックで選択と同時に値を切り替えるか
@@ -3212,7 +3214,7 @@ const getSettingHighlight = (_name, _highlightNonDefault) => {
  */
 const createSettingCards = (_parent, _items, {
 	id = `settingCards`, x = g_btnX(), y = 0, w = g_sWidth - g_btnX() * 2, h = g_sHeight - 200,
-	cols, cardW: fixedCardW, cardH = 72, gap = 8, selected, onSelect = () => { }, shortcutPage, highlightNonDefault = false, toggleOnClick = false,
+	cols, cardW: fixedCardW, cardH = 72, gap = 8, selected, onSelect = () => { }, onReselect = () => { }, shortcutPage, highlightNonDefault = false, toggleOnClick = false,
 	rows, onRefresh = () => { }, valueKeys = false,
 } = {}) => {
 	if (document.getElementById(id) !== null) {
@@ -3258,9 +3260,14 @@ const createSettingCards = (_parent, _items, {
 			if (evt?.button !== undefined && evt.button !== 0) {
 				return;
 			}
+			const reselectFlg = name === current;
 			// ON/OFF型は選択と同時に切り替える (選択を先に行い、詳細ペインを表示してから値を変える)
 			if (select(name) && toggleOnClick && isToggle(name)) {
 				stepSetting(name, 1);
+			}
+			// 選択中のカードをもう一度押した場合は、利用側へ知らせる (選択肢の開閉などに使う)
+			if (reselectFlg) {
+				onReselect(name, selectedInfo());
 			}
 		}, {
 			x: 0, y: 0, w: cardW, h: cardH, siz: 13, groupName: g_currentPage, display: C_DIS_NONE, ariaLabel: label,
