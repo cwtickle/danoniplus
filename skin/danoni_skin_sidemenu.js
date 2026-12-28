@@ -22,10 +22,6 @@
  *   (g_skinJsObj.sidemenuOption ??= []).push(() => { ... });
  */
 (() => {
-    // カスタムイベント用の拡張プロパティ (本体の g_customJsObj / g_skinJsObj には無いため、ここで定義する)
-    g_customJsObj.sidemenuOption ??= [];
-    g_skinJsObj.sidemenuOption ??= [];
-
     const SIDE_W = 190;
     const PAGE = `sidemenuOption`;
 
@@ -33,7 +29,7 @@
     const groupBorders = { settings: [`adjustment`], display: [`d_stepzone`, `d_velocity`] };
     let currentGroupName = `settings`;
 
-    const sidemenuOptionInit = divRoot => {
+    const sidemenuOptionInit = (divRoot, runHooks) => {
 
         // ショートカット (標準の option からカーソルキー系を除いたものを引き継ぎ、一覧のキー操作を加える)
         // 標準の部品がショートカットの表示を作るため、部品を作る前に用意する
@@ -41,16 +37,7 @@
         const visibleGroups = getSettingGroups().filter(group => group.visible);
         const currentGroup = visibleGroups.find(group => group.name === currentGroupName) ?? visibleGroups[0];
         currentGroupName = currentGroup.name;
-        // 標準画面の設定ショートカット (S: Shuffle など) は引き継がず、画面操作のものだけ残す
-        // (タブを切り替えても裏で設定が変わってしまうため)
-        const keepShortcutIds = new Set([`btnGuide`, `lnkDifficultyL`, `lnkDifficultyR`, `lnkDifficulty`, `btnKeymodeHelp`,
-            `btnGraph`, `lnkDensityG`, `lnkSpeedG`, `lnkToolDifG`, `lnkHighScoreG`, `lnkMiniMapG`, `lnkDifInfo`,
-            `lnkMiniMapRev`, `btnSave`, `lnkHighScore`, `btnBack`, `btnKeyConfig`, `btnPlay`, `btnSettingSummary`, ``]);
-        g_shortcutObj[PAGE] = { ...Object.fromEntries(Object.entries(g_shortcutObj.option)
-            .filter(([key, val]) => !key.includes(`Arrow`) && keepShortcutIds.has(val.id))),
-            Tab: { id: `sidemenuTab${visibleGroups[1]?.name ?? `settings`}` }, ShiftLeft_Tab: { id: `sidemenuTabsettings` }, ShiftRight_Tab: { id: `sidemenuTabsettings` } };
-        // ショートカット表示 (Back / KeyConfig / PLAY / Data Save) の対象ボタン
-        g_btnPatterns[PAGE] = { Back: 0, KeyConfig: 0, Play: 0, Save: -10, SettingSummary: -10 };
+        inheritSettingShortcuts(PAGE, { visibleGroups, idPrefix: `sidemenu` });
 
         // 標準の部品を非表示の領域に作る (設定の値の保持・更新は、標準の部品が行う)
         const { host } = prepareSettingScreens(divRoot, PAGE, { hostId: `sidemenuHost`, idPrefix: `sidemenuStd` });
@@ -62,12 +49,10 @@
         const panel = createEmptySprite(divRoot, `sidemenuPanel`, { x: panelX, y: 40, w: panelW, h: panelH });
 
         // 画面上部の左側: グループの切り替え
-        const tabW = (SIDE_W - 4) / visibleGroups.length;
-        visibleGroups.forEach((group, i) => side.appendChild(
-            createCss2Button(`sidemenuTab${group.name}`, group.label, () => selectGroup(group), {
-                x: i * (tabW + 2), y: 10, w: tabW, h: 26, siz: 11, groupName: PAGE,
-            }, g_cssObj.button_Default)
-        ));
+        const tabs = createSettingGroupTabs(side, visibleGroups, {
+            page: PAGE, idPrefix: `sidemenu`, y: 10, tabW: (SIDE_W - 4) / visibleGroups.length, siz: 11, gap: 2,
+            onSelect: group => selectGroup(group),
+        });
 
         // ヘッダー (楽曲情報・譜面選択・scoreDetail入口。譜面一覧・scoreDetail表示中は左右をロックする)
         createSettingHeader(divRoot, PAGE, {
@@ -89,19 +74,8 @@
         let list = null;
         const selectGroup = group => {
             currentGroupName = group.name;
-            // Tab / Shift+Tab で、グループを前後に切り替える
-            const groupIdx = visibleGroups.indexOf(group);
-            const nextGroup = visibleGroups[(groupIdx + 1) % visibleGroups.length];
-            const prevGroup = visibleGroups[(groupIdx + visibleGroups.length - 1) % visibleGroups.length];
-            g_shortcutObj[PAGE].Tab = { id: `sidemenuTab${nextGroup.name}` };
-            g_shortcutObj[PAGE].ShiftLeft_Tab = { id: `sidemenuTab${prevGroup.name}` };
-            g_shortcutObj[PAGE].ShiftRight_Tab = { id: `sidemenuTab${prevGroup.name}` };
+            tabs.select(group);
             list?.remove();
-            visibleGroups.forEach(g => {
-                const tab = document.getElementById(`sidemenuTab${g.name}`);
-                tab.classList.replace(g === group ? g_cssObj.button_Default : g_cssObj.button_Setting,
-                    g === group ? g_cssObj.button_Setting : g_cssObj.button_Default);
-            });
             list = createSettingList(side, getSettingItems(group.page), {
                 id: `sidemenuList`, x: 0, y: 86, w: SIDE_W, h: g_sHeight - 86 - 110, rowH: 30, siz: 14,
                 shortcutPage: PAGE, onSelect: showItem, borders: groupBorders[group.name] ?? [], highlightNonDefault: true,
@@ -116,9 +90,7 @@
         };
         selectGroup(currentGroup);
 
-        // ユーザカスタムイベント(初期)。標準の option とは分けて sidemenuOption を呼ぶ
-        safeExecuteCustomHooks(`g_skinJsObj.sidemenuOption`, g_skinJsObj.sidemenuOption);
-        safeExecuteCustomHooks(`g_customJsObj.sidemenuOption`, g_customJsObj.sidemenuOption);
+        runHooks();
 
         // ボタン描画 (設定画面間の移動ボタンは、グループの切り替えがあるため使わない)
         commonSettingBtn();
@@ -131,9 +103,5 @@
         setShortcutEvent(g_currentPage, () => true, { dfEvtFlg: true });
     };
 
-    // 標準の設定画面 (option) を差し替える。Display, Ex-Settings はグループとして含めるため、設定画面間の移動からは外す
-    registerSettingScreen(PAGE, sidemenuOptionInit, { replace: `option` });
-    [`settingsDisplay`, `exSetting`].forEach(name => {
-        g_settings.settingWindows = g_settings.settingWindows.filter(func => func !== g_settingPages.get(name));
-    });
+    registerGroupedSettingScreen(PAGE, sidemenuOptionInit);
 })();

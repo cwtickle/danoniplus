@@ -2525,6 +2525,84 @@ const getSettingItems = _page => {
 };
 
 /**
+ * グループ切り替え型の設定画面で引き継ぐ、標準画面のショートカット対象ID
+ * - 設定そのものを変更するショートカット (S: Shuffle など) は含めない
+ *   (タブを切り替えても裏で設定が変わってしまうため)
+ */
+const g_settingShortcutKeepIds = [`btnGuide`, `lnkDifficultyL`, `lnkDifficultyR`, `lnkDifficulty`, `btnKeymodeHelp`,
+	`btnGraph`, `lnkDensityG`, `lnkSpeedG`, `lnkToolDifG`, `lnkHighScoreG`, `lnkMiniMapG`, `lnkDifInfo`,
+	`lnkMiniMapRev`, `btnSave`, `lnkHighScore`, `btnBack`, `btnKeyConfig`, `btnPlay`, `btnSettingSummary`, ``];
+
+/**
+ * 標準画面 (option) のショートカットを、グループ切り替え型の設定画面へ引き継ぐ
+ * - カーソルキー系と、設定そのものを変更するものは引き継がず、画面操作のものだけ残す
+ * - Tab / Shift+Tab はグループ切り替えに割り当てる (切り替え先は createSettingGroupTabs の選択で更新する)
+ * - 標準の部品がショートカットの表示を作るため、prepareSettingScreens の前に呼ぶこと
+ * @param {string} _page 呼び出し側の画面名
+ * @param {object} [object]
+ * @param {Array} [object.visibleGroups] 使うグループ (既定: getSettingGroups の visible なもの)
+ * @param {string} [object.idPrefix=setting] タブのIDの接頭辞 (タブは ${idPrefix}Tab${グループ名})
+ * @param {object} [object.extra] 画面固有のショートカット ({キー名: {id}}。引き継いだものより優先する)
+ */
+const inheritSettingShortcuts = (_page, { visibleGroups, idPrefix = `setting`, extra = {} } = {}) => {
+	const groups = visibleGroups ?? getSettingGroups().filter(group => group.visible);
+	const keepIds = new Set(g_settingShortcutKeepIds);
+	g_shortcutObj[_page] = { ...Object.fromEntries(Object.entries(g_shortcutObj.option)
+		.filter(([key, val]) => !key.includes(`Arrow`) && keepIds.has(val.id))),
+		Tab: { id: `${idPrefix}Tab${groups[1]?.name ?? `settings`}` },
+		ShiftLeft_Tab: { id: `${idPrefix}Tabsettings` }, ShiftRight_Tab: { id: `${idPrefix}Tabsettings` },
+		...extra };
+	// ショートカット表示 (Back / KeyConfig / PLAY / Data Save / Setting Summary) の対象ボタン
+	g_btnPatterns[_page] = { Back: 0, KeyConfig: 0, Play: 0, Save: -10, SettingSummary: -10 };
+};
+
+/**
+ * 設定グループの切り替えタブ (Settings / Display / Ex-Settings)
+ * - 選択中のタブは選択中の色で表示し、Tab / Shift+Tab の切り替え先も選択に合わせて更新する
+ * - タブを押すと選択状態を更新してから onSelect を呼ぶ。プログラムから切り替える場合は
+ *   戻り値の select を呼ぶ (onSelect は呼ばないため、呼び出し側の切り替え処理から使える)
+ * @param {HTMLDivElement} _parent 配置先
+ * @param {Array} _visibleGroups 使うグループ (getSettingGroups の visible なもの)
+ * @param {object} [object]
+ * @param {string} [object.page] 呼び出し側の画面名 (ボタンのグループ名と、Tab の付け替え先)
+ * @param {string} [object.idPrefix=setting] タブのIDの接頭辞 (タブは ${idPrefix}Tab${グループ名})
+ * @param {number} [object.x=0] 先頭タブの左位置
+ * @param {number} [object.y=0] タブの上位置
+ * @param {number} [object.tabW] 1タブの幅 (既定: g_btnWidth(1 / 4) をタブ数で等分)
+ * @param {number} [object.h=26] タブの高さ
+ * @param {number} [object.siz=13] 文字サイズ
+ * @param {number} [object.gap=6] タブ同士の間隔
+ * @param {function} [object.onSelect] タブを押したときに呼ぶ関数 (引数: グループ)
+ * @returns {{select: function}} select: 選択状態と Tab の付け替えだけを行う
+ */
+const createSettingGroupTabs = (_parent, _visibleGroups, {
+	page, idPrefix = `setting`, x = 0, y = 0, tabW, h = 26, siz = 13, gap = 6, onSelect,
+} = {}) => {
+	const width = tabW ?? (g_btnWidth(1 / 4) - gap * (_visibleGroups.length - 1)) / _visibleGroups.length;
+	const select = group => {
+		const groupIdx = _visibleGroups.indexOf(group);
+		const nextGroup = _visibleGroups[(groupIdx + 1) % _visibleGroups.length];
+		const prevGroup = _visibleGroups[(groupIdx + _visibleGroups.length - 1) % _visibleGroups.length];
+		if (page !== undefined && g_shortcutObj[page] !== undefined) {
+			g_shortcutObj[page].Tab = { id: `${idPrefix}Tab${nextGroup.name}` };
+			g_shortcutObj[page].ShiftLeft_Tab = { id: `${idPrefix}Tab${prevGroup.name}` };
+			g_shortcutObj[page].ShiftRight_Tab = { id: `${idPrefix}Tab${prevGroup.name}` };
+		}
+		_visibleGroups.forEach(g => {
+			const tab = document.getElementById(`${idPrefix}Tab${g.name}`);
+			tab.classList.replace(g === group ? g_cssObj.button_Default : g_cssObj.button_Setting,
+				g === group ? g_cssObj.button_Setting : g_cssObj.button_Default);
+		});
+	};
+	_visibleGroups.forEach((group, i) => _parent.appendChild(
+		createCss2Button(`${idPrefix}Tab${group.name}`, group.label, () => { select(group); onSelect?.(group); }, {
+			x: x + i * (width + gap), y, w: width, h, siz, groupName: page,
+		}, g_cssObj.button_Default)
+	));
+	return { select };
+};
+
+/**
  * 標準の設定画面の部品を、非表示の領域に作る
  * - カスタム設定画面で、設定の定義登録と値の保持・更新を標準の部品に任せるための準備
  * - displayWindowUse / exSettingWindowUse が false の画面は部品も作らない
