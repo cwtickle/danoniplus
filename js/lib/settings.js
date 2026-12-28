@@ -2831,7 +2831,7 @@ const createSettingPicker = (_parent, _settingName, {
 			list.forEach((val, idx) => {
 				const chipText = `${getStgDetailName(val)}${g_settingDefs[_settingName].unitName ?? ``}`;
 				const textW = [...chipText].reduce((sum, ch) => sum + (ch.charCodeAt(0) > 0xff ? siz : siz * 0.55), 0);
-				const chipW = Math.min(width, Math.max(44, Math.ceil(textW) + 20));
+				const chipW = Math.min(width, Math.max(40, Math.ceil(textW) + 16));
 				if (chipX > 0 && chipX + chipW > width) {
 					chipX = 0;
 					chipY += h + 4;

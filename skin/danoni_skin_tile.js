@@ -204,8 +204,9 @@
             const def = g_settingDefs[name];
             const list = def?.list?.() ?? g_settings[`${name}s`] ?? [];
             const sliderFlg = def?.pattern !== undefined ? def.pattern === `slider` : list.length > 12;
-            // 選択肢の幅にも上限を設ける (広い幅ではスライダーだけが伸びるのを避ける)
-            const chipW = Math.min(areaW, 560) - 16 - rowSwitchW - bandCloseW - 8;
+            // 選択肢の幅は全体の幅に合わせる (全体の幅自体に上限があるため、横長画面ではチップが1行に多く並ぶ。
+            // 段切り替え・閉じるボタンの分は引く。スライダーも同じ幅にそろえる)
+            const chipW = areaW - 16 - rowSwitchW - bandCloseW - 8;
             chipPicker = createSettingPicker(chipBand, name, sliderFlg
                 ? { id: `tileChipPk`, pattern: `slider`, x: 8, y: Math.max(0, (cardH - 44) / 2), w: chipW, maxW: chipW, h: 44 }
                 : { id: `tileChipPk`, pattern: `chips`, x: 8, y: 3, w: chipW, maxW: chipW, h: 24, siz: 13 });
