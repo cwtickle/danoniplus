@@ -2761,7 +2761,7 @@ const createSettingPicker = (_parent, _settingName, {
 			const btnNext = createCss2Button(`${id}Next`, `>`, step(1),
 				{ x: width - btnW, y: 0, w: btnW, h, siz, groupName: g_currentPage }, g_cssObj.button_Default);
 			controls.push(btnPrev, btnNext);
-			valEl = createDivCss2Label(`${id}Val`, getSettingText(_settingName),
+			valEl = createDivCss2Label(`${id}Val`, escapeHtml(getSettingText(_settingName)),
 				{ x: btnW, y: 0, w: width - btnW * 2, h: h / 2, siz, align: C_ALIGN_CENTER });
 			const bar = createDivCss2Label(`${id}Bar`,
 				`<input id="${id}Slider" type="range" min="0" max="${list.length - 1}" step="1" style="width:100%">`,
@@ -2797,7 +2797,7 @@ const createSettingPicker = (_parent, _settingName, {
 				list.forEach((val, idx) => {
 					const itemText = `${getStgDetailName(val)}${g_settingDefs[_settingName].unitName ?? ``}`;
 					const itemW = (width - 8) / cols;
-					const item = createCss2Button(`${id}Item${idx}`, itemText,
+					const item = createCss2Button(`${id}Item${idx}`, escapeHtml(itemText),
 						() => { setSettingValue(_settingName, val); closePopup(); update(); },
 						{ x: 4 + (idx % cols) * itemW, y: 4 + Math.floor(idx / cols) * itemH, w: itemW, h: itemH, siz: getFontSize2(itemText, itemW - 10, { maxSiz: siz }),
 							groupName: g_currentPage }, g_cssObj.button_Default);
@@ -2807,7 +2807,7 @@ const createSettingPicker = (_parent, _settingName, {
 					popup.appendChild(item);
 				});
 			};
-			valEl = createCss2Button(`${id}Val`, getSettingText(_settingName), openPopup,
+			valEl = createCss2Button(`${id}Val`, escapeHtml(getSettingText(_settingName)), openPopup,
 				{ x: 0, y: 0, w: width, h, siz, groupName: g_currentPage }, g_cssObj.button_Default);
 			controls.push(valEl);
 			picker.appendChild(valEl);
@@ -2819,7 +2819,7 @@ const createSettingPicker = (_parent, _settingName, {
 				{ x: 0, y: 0, w: btnW, h, siz, groupName: g_currentPage }, g_cssObj.button_Default);
 			const btnNext = createCss2Button(`${id}Next`, `>`, step(1),
 				{ x: width - btnW, y: 0, w: btnW, h, siz, groupName: g_currentPage }, g_cssObj.button_Default);
-			valEl = createCss2Button(`${id}Val`, getSettingText(_settingName), step(1),
+			valEl = createCss2Button(`${id}Val`, escapeHtml(getSettingText(_settingName)), step(1),
 				{ x: btnW, y: 0, w: width - btnW * 2, h, siz, groupName: g_currentPage, cxtFunc: step(-1) }, g_cssObj.button_Default);
 			controls.push(btnPrev, btnNext, valEl);
 			multiAppend(picker, btnPrev, btnNext, valEl);
@@ -2836,7 +2836,7 @@ const createSettingPicker = (_parent, _settingName, {
 					chipX = 0;
 					chipY += h + 4;
 				}
-				const chip = createCss2Button(`${id}Chip${idx}`, chipText,
+				const chip = createCss2Button(`${id}Chip${idx}`, escapeHtml(chipText),
 					() => { setSettingValue(_settingName, val); update(); },
 					{ x: chipX, y: chipY, w: chipW, h,
 						siz: getFontSize2(chipText, chipW - 10, { maxSiz: siz }), groupName: g_currentPage },
@@ -2853,7 +2853,7 @@ const createSettingPicker = (_parent, _settingName, {
 			const chipW = width / cols;
 			list.forEach((val, idx) => {
 				const chipText = `${getStgDetailName(val)}${g_settingDefs[_settingName].unitName ?? ``}`;
-				const chip = createCss2Button(`${id}Chip${idx}`, chipText,
+				const chip = createCss2Button(`${id}Chip${idx}`, escapeHtml(chipText),
 					() => { setSettingValue(_settingName, val); update(); },
 					{ x: (idx % cols) * chipW, y: Math.floor(idx / cols) * h, w: chipW, h,
 						siz: getFontSize2(chipText, chipW - 10, { maxSiz: siz }), groupName: g_currentPage },
@@ -3000,7 +3000,7 @@ const createSettingList = (_parent, _items, {
 			row.style.borderTop = borderFlg ? `2px solid rgba(128, 128, 128, 0.9)` : ``;
 			row.style.boxSizing = borderFlg ? `border-box` : ``;
 			const { nonDefault, subText, color } = getSettingHighlight(name, highlightNonDefault);
-			row.innerHTML = showValue ? `${label}<span style="float:right;font-size:70%;${nonDefault ? `color:${color};font-weight:bold` : `opacity:0.75`}">${getSettingText(name)}${subText === `` ? `` : ` ${subText}`}</span>` : label;
+			row.innerHTML = showValue ? `${escapeHtml(label)}<span style="float:right;font-size:70%;${nonDefault ? `color:${color};font-weight:bold` : `opacity:0.75`}">${escapeHtml(getSettingText(name))}${subText === `` ? `` : ` ${escapeHtml(subText)}`}</span>` : escapeHtml(label);
 			// 選択中の行は、譜面明細 (scoreDetail) の選択中ボタンと同じ表示にする
 			row.classList.toggle(g_cssObj.button_Setting, name === current);
 			row.classList.toggle(g_cssObj.button_Default, name !== current);
@@ -3410,10 +3410,13 @@ const createSettingCards = (_parent, _items, {
 		}
 		const idx = Math.max(0, usable.indexOf(current));
 		const totalCols = Math.max(1, Math.ceil(usable.length / rowNum));
+		// 項目数が少なく実際に使われている段が rowNum より少ない場合は、その段数で回る
+		// (空の段へ移ろうとすると、存在しない項目を選んでしまうため)
+		const actualRows = Math.max(1, Math.ceil(usable.length / totalCols));
 		const row = Math.floor(idx / totalCols);
 		const col = idx % totalCols;
-		const targetRow = (row + dir + rowNum) % rowNum;
-		const colsInTarget = targetRow < rowNum - 1 ? totalCols : usable.length - (rowNum - 1) * totalCols;
+		const targetRow = (row + dir + actualRows) % actualRows;
+		const colsInTarget = Math.min(totalCols, usable.length - targetRow * totalCols);
 		return select(usable[targetRow * totalCols + Math.min(col, colsInTarget - 1)]);
 	};
 	const unsubscribe = onSettingChange(null, refresh);
@@ -3684,7 +3687,7 @@ const createSettingDetail = (_parent, {
 			// Opacity・HitPosition・StepZone〜Score は、詳細ヘルプの領域にDisplayプレビューを表示する
 			// (設定変更に合わせて再描画され、判定キャラクタなどはドラッグで位置調整できる)
 			// 横幅に余裕がある場合は、説明を左・プレビューを右に並べてプレビューを大きく見せる
-			const sideFlg = w >= 440;
+			const sideFlg = helpPreviewSide && w >= 440;
 			const descW = sideFlg ? Math.floor(w * 0.36) : w - 84;
 			const desc = createDivCss2Label(`${idPrefix}PreviewDesc`, `${g_msgObj[name] ?? ``}`.split(`\n`)[0],
 				{ x: 0, y: 0, w: descW, h: sideFlg ? Math.max(60, h - helpY) : 24, siz: 12, align: C_ALIGN_LEFT });
@@ -3716,7 +3719,7 @@ const createSettingDetail = (_parent, {
 		const msg = gaugeFlg ? `${g_msgObj.gauge}\n\n[Excessive] ${g_msgObj.excessive}` : g_msgObj[name];
 		// プレビューがある場合は概要と現在値の説明だけを表示し、プレビュー・Canvas側を大きく見せる
 		// 表を右に置く場合は、概要を左列の幅で表示し、選択肢行の名前と説明は縦に積む
-		openHelpPane(helpArea, msg, name, { x: 0, y: 0, w: attachedSideFlg ? bodyW : w, h: Math.max(60, h - helpY), chips: false, previewRate: 0.68, previewSide: helpPreviewSide, summary: `current`, stackedRows: attachedSideFlg });
+		openHelpPane(helpArea, msg, name, { x: 0, y: 0, w: attachedSideFlg ? bodyW : w, h: Math.max(60, h - helpY), chips: false, previewRate: 0.68, previewSide: helpPreviewSide, summary: `current`, stackedRows: attachedSideFlg, keepNames: gaugeFlg ? [`Excessive`] : [] });
 	};
 	return { show, clear, getCurrent: () => current };
 };
@@ -3951,10 +3954,12 @@ const getHelpCurrentLine = (_msgKey, _stateKey = _msgKey) => {
  * @param {object} [_opt] 表示オプション
  * @param {boolean} [_opt.stackedRows=false] 選択肢行の名前と説明を縦に積むか
  *   (概要を左・プレビューを右に並べる狭い本文では、名前列10emで説明が数文字幅に潰れるため)
+ * @param {string[]} [_opt.keepNames] 選択肢の絞り込み (hideOptionRows) でも隠さない説明行の名前
+ *   (Gauge の [Excessive] のように、選択肢ではない付随設定の説明に使う)
  * @returns {{ markHelpRows: Function, markCurrentRows: Function, hideOptionRows: Function }}
  *   選択行・現在値の強調を更新する処理、選択肢ごとの説明行 ([名前] 説明) を隠す処理
  */
-const makeHelpBody = (_body, _msg, _stateKey, { stackedRows = false } = {}) => {
+const makeHelpBody = (_body, _msg, _stateKey, { stackedRows = false, keepNames = [] } = {}) => {
 	const { sub, subList, currentVals, optNames } = getHelpValueNames(_stateKey);
 
 	// Typeがある設定は、本体の説明文の後にTypeの説明文を続ける
@@ -4041,6 +4046,7 @@ const makeHelpBody = (_body, _msg, _stateKey, { stackedRows = false } = {}) => {
 			if (currentNames.includes(val) && g_lblNameObj[`u_${val}`] !== undefined) currentNames.push(g_lblNameObj[`u_${val}`]);
 		});
 		rowElms.forEach(({ nameList, row }) => {
+			if (nameList.some(name => keepNames.includes(name))) return;
 			if (_summary === true
 				|| (_summary === `current` ? !nameList.some(name => currentNames.includes(name))
 					: !nameList.some(name => names.has(name)))) row.style.display = `none`;
@@ -4240,13 +4246,14 @@ const withHelpPaneLock = _func => {
  * @param {boolean} [_area.previewSide=false] 概要を左・プレビューを右に並べ、プレビューを高さいっぱいで大きく表示するか
  *   (横幅440px未満では従来の上下配置。previewRate は使わない)
  * @param {boolean} [_area.stackedRows=false] 選択肢行の名前と説明を縦に積むか (概要を狭い列に表示する場合)
+ * @param {string[]} [_area.keepNames] 選択肢の絞り込みでも隠さない説明行の名前 (付随設定の説明など)
  */
 const openHelpPane = (_parent, _msg, _stateKey, {
-	x = 0, y = 0, w = g_sWidth, h = g_sHeight, summary = true, apply = true, chips = true, previewRate = g_limitObj.helpPreviewRate, previewSide = false, stackedRows = false,
+	x = 0, y = 0, w = g_sWidth, h = g_sHeight, summary = true, apply = true, chips = true, previewRate = g_limitObj.helpPreviewRate, previewSide = false, stackedRows = false, keepNames = [],
 } = {}) => {
 	closeHelpPane();
 	if (_parent === null || !hasVal(_msg)) return;
-	g_helpPane = { parent: _parent, msg: _msg, stateKey: _stateKey, area: { x, y, w, h }, summary, stackedRows, preview: { apply, chips, rate: previewRate, side: previewSide }, rendered: false, stop: () => true };
+	g_helpPane = { parent: _parent, msg: _msg, stateKey: _stateKey, area: { x, y, w, h }, summary, stackedRows, keepNames, preview: { apply, chips, rate: previewRate, side: previewSide }, rendered: false, stop: () => true };
 
 	// オーバーレイ表示中は、ID重複とプレビュー停止処理の競合を避けるため、作成を保留する
 	// (オーバーレイを閉じたときに、closeHelpOverlay が作成する)
@@ -4259,7 +4266,7 @@ const openHelpPane = (_parent, _msg, _stateKey, {
  * 埋め込み表示の詳細ヘルプを作成する (g_helpPane の内容で作成)
  */
 const renderHelpPane = () => {
-	const { parent, msg, stateKey, area: { x, y, w, h }, summary, stackedRows, preview } = g_helpPane;
+	const { parent, msg, stateKey, area: { x, y, w, h }, summary, stackedRows, keepNames, preview } = g_helpPane;
 	// 横幅に余裕がある場合は、Displayプレビューと同様に概要を左・プレビューを右に並べて大きく見せる
 	const sideFlg = preview.side && w >= 440 && hasHelpPreview(stateKey);
 	const previewH = hasHelpPreview(stateKey) ? (sideFlg ? h : Math.round(h * preview.rate)) : 0;
@@ -4269,7 +4276,7 @@ const renderHelpPane = () => {
 	const body = createEmptySprite(root, `helpPaneBody`, {
 		x: 0, y: 0, w: bodyW, h: sideFlg ? h : h - (previewH > 0 ? previewH + 10 : 0), overflowY: `auto`, pointerEvents: C_DIS_AUTO,
 	});
-	const { markHelpRows, markCurrentRows, hideOptionRows } = makeHelpBody(body, msg, stateKey, { stackedRows: sideFlg || stackedRows });
+	const { markHelpRows, markCurrentRows, hideOptionRows } = makeHelpBody(body, msg, stateKey, { stackedRows: sideFlg || stackedRows, keepNames });
 	g_helpPane.markCurrentRows = markCurrentRows;
 	g_helpSelectHook = markHelpRows;
 	g_helpPane.rendered = true;

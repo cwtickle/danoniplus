@@ -287,10 +287,6 @@
             btnSummary.childNodes[0].textContent = `Summary`;
         }
         btnSummary.title = g_lblNameObj.settingSummary;
-        const scSummary = document.getElementById(`scSettingSummary`);
-        if (scSummary !== null) {
-            Object.assign(scSummary.style, { left: wUnit(2), top: wUnit(0), width: wUnit(24), textAlign: C_ALIGN_LEFT });
-        }
         // Setting Summary 自体は、開いたときにカード2段の上にオーバーラップして表示する
         // (詳細領域は押し下げない。閉じればカードがそのまま見える。選択肢帯より上に置く)
         const summarySprite = document.getElementById(`settingSumSprite`);
@@ -316,6 +312,11 @@
         Object.assign(btnSave.style, { left: wUnit(marginX + areaW - 90), top: wUnit(44), width: wUnit(90) });
 
         setShortcutEvent(g_currentPage, () => true, { dfEvtFlg: true });
+        // ショートカット表示 (scSettingSummary) は setShortcutEvent で生成されるため、生成後に配置を合わせる
+        const scSummary = document.getElementById(`scSettingSummary`);
+        if (scSummary !== null) {
+            Object.assign(scSummary.style, { left: wUnit(2), top: wUnit(0), width: wUnit(24), textAlign: C_ALIGN_LEFT });
+        }
     };
 
     // 標準の設定画面 (option) を差し替える。Display, Ex-Settings はグループとして含めるため、設定画面間の移動からは外す
