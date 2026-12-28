@@ -54,10 +54,11 @@
 
         const marginX = 20;
         const areaW = g_sWidth - marginX * 2;
-        // 高さが伸びた分は、カード一覧と詳細領域に配分する
+        // 下部ボタン3種 (Back / KeyConfig / PLAY) は高さを半分にし、浮いた分をカード一覧へ回す
+        // (600x500でカードが2行見える形にする。高さが伸びた分は、カード一覧と詳細領域に配分する)
         const detailH = 220 + Math.max(0, Math.floor((g_sHeight - 500) * 2 / 3));
-        const detailY = g_sHeight - 100 - detailH;
-        const cardsY = 100;
+        const detailY = g_sHeight - 50 - detailH;
+        const cardsY = 88;
         const cardsH = Math.max(80, detailY - cardsY - 8);
 
         const main = createEmptySprite(divRoot, `tileMain`, { x: marginX, y: 0, w: areaW, h: g_sHeight });
@@ -80,12 +81,12 @@
         const tabW = 110;
         visibleGroups.forEach((group, i) => main.appendChild(
             createCss2Button(`tileTab${group.name}`, group.label, () => selectGroup(group), {
-                x: i * (tabW + 6), y: 48, w: tabW, h: 28, siz: 13, groupName: PAGE,
+                x: i * (tabW + 6), y: 42, w: tabW, h: 26, siz: 13, groupName: PAGE,
             }, g_cssObj.button_Default)
         ));
         // 初期値と異なる設定の件数 (全グループ分)。タブやData Saveと重ならないよう、タブの下の行に置く
         const countLabel = createDivCss2Label(`tileNonDefaultCount`, ``,
-            { x: 0, y: 78, w: areaW, h: 18, siz: 12, align: C_ALIGN_RIGHT });
+            { x: 0, y: 70, w: areaW, h: 16, siz: 12, align: C_ALIGN_RIGHT });
         main.appendChild(countLabel);
         const updateCount = () => {
             const count = visibleGroups.flatMap(group => getSettingItems(group.page))
@@ -97,7 +98,7 @@
         updateCount();
 
         // 下部の詳細 (選択中の設定の変更ボタンと詳細ヘルプ / Displayプレビュー)
-        const detail = createSettingDetail(detailArea, { idPrefix: `tile`, host, page: PAGE, x: 0, y: 0, w: areaW, h: detailH, compact: true, toggleHint: true });
+        const detail = createSettingDetail(detailArea, { idPrefix: `tile`, host, page: PAGE, x: 0, y: 0, w: areaW, h: detailH, compact: true, toggleOnClick: true, toggleHint: true });
 
         let cards = null;
         const selectGroup = group => {
@@ -134,12 +135,17 @@
         // ボタン描画 (設定画面間の移動ボタンは、グループの切り替えがあるため使わない)
         commonSettingBtn();
         document.getElementById(`btnNextSetting`).style.display = C_DIS_NONE;
+        // 下部ボタン3種は、タイル型でのみ高さを半分にする (文字も合わせて小さくする)
+        [`btnBack`, `btnKeyConfig`, `btnPlay`].forEach(id => Object.assign(document.getElementById(id).style, {
+            top: wUnit(g_sHeight - 50), height: wUnit(g_limitObj.btnHeight / 2),
+            fontSize: wUnit(g_limitObj.btnSiz * 2 / 3),
+        }));
         // 設定内容サマリの入口は詳細領域の右端に置く
         Object.assign(document.getElementById(`btnSettingSummary`).style,
             { left: wUnit(g_sWidth - 18), top: wUnit(detailY), height: wUnit(60) });
         // Data Save はタブの行の右端に置く
         const btnSave = document.getElementById(`btnSave`);
-        Object.assign(btnSave.style, { left: wUnit(g_sWidth - marginX - 90), top: wUnit(52), width: wUnit(90) });
+        Object.assign(btnSave.style, { left: wUnit(g_sWidth - marginX - 90), top: wUnit(44), width: wUnit(90) });
 
         setShortcutEvent(g_currentPage, () => true, { dfEvtFlg: true });
     };

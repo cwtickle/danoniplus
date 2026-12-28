@@ -3201,7 +3201,11 @@ const createSettingCards = (_parent, _items, {
 	};
 	const cards = new Map();
 	items.forEach(({ name, label }) => {
-		const card = createCss2Button(`${id}Card${name}`, ``, () => {
+		const card = createCss2Button(`${id}Card${name}`, ``, evt => {
+			// 右・中クリックでは選択も切り替えもしない (プログラム的クリック・ショートカットは evt なし / button 0)
+			if (evt?.button !== undefined && evt.button !== 0) {
+				return;
+			}
 			// ON/OFF型は選択と同時に切り替える (選択を先に行い、詳細ペインを表示してから値を変える)
 			if (select(name) && toggleOnClick && isToggle(name)) {
 				stepSetting(name, 1);
@@ -3358,11 +3362,12 @@ const createSettingCards = (_parent, _items, {
  * @param {number} [object.w] 幅 (既定: g_btnWidth(3 / 4))
  * @param {number} [object.h=g_sHeight - 200] 高さ (付随部品で足りない分はスクロールする)
  * @param {boolean} [object.compact=false] 下部ストリップ向けに縦の間隔を詰めるか
- * @param {boolean} [object.toggleHint=false] Displayプレビューで、クリックでON/OFFできる要素を破線枠と案内で示すか
+ * @param {boolean} [object.toggleOnClick=false] Displayプレビューの要素を直接触って、対応する表示設定のON/OFFを切り替えられるようにするか
+ * @param {boolean} [object.toggleHint=false] Displayプレビューで、クリックでON/OFFできる要素を破線枠と案内で示すか (toggleOnClick と合わせて有効化する)
  * @returns {{show: function(string): void, clear: function, getCurrent: function(): string}}
  */
 const createSettingDetail = (_parent, {
-	idPrefix = `settingDetail`, host, page = g_currentPage, x = 0, y = 0, w = g_btnWidth(3 / 4), h = g_sHeight - 200, compact = false, toggleHint = false,
+	idPrefix = `settingDetail`, host, page = g_currentPage, x = 0, y = 0, w = g_btnWidth(3 / 4), h = g_sHeight - 200, compact = false, toggleOnClick = false, toggleHint = false,
 } = {}) => {
 	const panel = createEmptySprite(_parent, `${idPrefix}DetailPanel`, { x, y, w, h, overflowX: `hidden`, overflowY: C_DIS_AUTO, pointerEvents: C_DIS_AUTO });
 	const heading = createDivCss2Label(`${idPrefix}Heading`, ``, { x: 0, y: 0, w: w - 40, h: compact ? 24 : 30, siz: compact ? 16 : 18, align: C_ALIGN_LEFT });
@@ -3476,8 +3481,8 @@ const createSettingDetail = (_parent, {
 			desc.title = `${g_msgObj[name] ?? ``}`;
 			helpArea.appendChild(desc);
 			const preview = createDisplayPreview(helpArea, sideFlg
-				? { x: descW + 8, y: 0, w: w - descW - 8, h: Math.max(60, h - helpY), toggleOnClick: true, toggleHint }
-				: { x: 0, y: 24, w, h: Math.max(60, h - helpY - 24), toggleOnClick: true, toggleHint });
+				? { x: descW + 8, y: 0, w: w - descW - 8, h: Math.max(60, h - helpY), toggleOnClick, toggleHint }
+				: { x: 0, y: 24, w, h: Math.max(60, h - helpY - 24), toggleOnClick, toggleHint });
 			// ドラッグで調整した位置を初期状態に戻す (標準画面のResetボタンと同じ処理)
 			const resetBtn = createCss2Button(`${idPrefix}PreviewReset`, `Reset`, () => {
 				if (resetDisplayPreviewPositions()) {
@@ -6517,13 +6522,46 @@ const createDisplayPreview = (_parent, { x = 0, y = 0, w = g_sWidth, h = g_sHeig
 						el.addEventListener(`mouseenter`, () => { el.style.outlineStyle = `solid`; });
 						el.addEventListener(`mouseleave`, () => { el.style.outlineStyle = `dashed`; });
 					}
+					// 主ボタン (タッチ含む) の、ほぼ動かさない操作だけをクリックとして扱う
+					// (ドラッグして開始位置付近へ戻して離した場合も、途中の最大移動量で切り替えを抑止する)
 					let downPos = null;
-					el.addEventListener(`pointerdown`, e => { downPos = { x: e.clientX, y: e.clientY }; });
+					let downId = null;
+					let maxDist = 0;
+					const trackMove = e => {
+						if (downPos !== null && e.pointerId === downId) {
+							maxDist = Math.max(maxDist, Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y));
+						}
+					};
+					const endGesture = () => {
+						downPos = null;
+						downId = null;
+						window.removeEventListener(`pointermove`, trackMove, true);
+					};
+					el.addEventListener(`pointerdown`, e => {
+						if (e.button !== 0 || downPos !== null) {
+							return;
+						}
+						downPos = { x: e.clientX, y: e.clientY };
+						downId = e.pointerId;
+						maxDist = 0;
+						// ドラッグ処理が伝播を止めても移動量を追えるよう、window のキャプチャ段階で受ける
+						window.addEventListener(`pointermove`, trackMove, true);
+					});
 					el.addEventListener(`pointerup`, e => {
-						if (downPos !== null && Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y) < 5) {
+						if (e.button !== 0 || e.pointerId !== downId) {
+							return;
+						}
+						const toggleFlg = downPos !== null && maxDist < 5
+							&& Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y) < 5;
+						endGesture();
+						if (toggleFlg) {
 							stepSetting(name, 1);
 						}
-						downPos = null;
+					});
+					el.addEventListener(`pointercancel`, e => {
+						if (e.pointerId === downId) {
+							endGesture();
+						}
 					});
 				});
 			});
