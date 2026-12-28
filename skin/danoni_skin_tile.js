@@ -98,6 +98,9 @@
         const shortcutDesc = createDivCss2Label(`tileShortcutDesc`, g_lblNameObj.tileShortcutDesc,
             { x: 0, y: 70, w: areaW - 200, h: 16, siz: 11, align: C_ALIGN_LEFT });
         shortcutDesc.style.opacity = `0.75`;
+        // 狭い幅では件数表示に重なるため、省略表示にして全文は title で出す
+        Object.assign(shortcutDesc.style, { overflow: `hidden`, textOverflow: `ellipsis`, whiteSpace: `nowrap` });
+        shortcutDesc.title = g_lblNameObj.tileShortcutDesc;
         main.appendChild(shortcutDesc);
         const updateCount = () => {
             const count = visibleGroups.flatMap(group => getSettingItems(group.page))

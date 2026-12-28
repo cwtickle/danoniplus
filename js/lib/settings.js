@@ -3396,6 +3396,7 @@ const createSettingCards = (_parent, _items, {
 	// valueKeys 指定時は , / . で選択中の設定の値を切り替える (Shift 併用で大きく変更。一覧部品の Shift+←→ と同じ幅))
 	const prevShortcuts = new Map();
 	const ownShortcuts = new Map();
+	let prevShortcutOrder = [];
 	let shortcutReg = null;
 	if (shortcutPage !== undefined) {
 		const stepOrMove = dir => () => {
@@ -3412,15 +3413,29 @@ const createSettingCards = (_parent, _items, {
 		actions.forEach(([suffix, func]) =>
 			outer.appendChild(createCss2Button(`${id}Sc${suffix}`, ``, func, { x: 0, y: 0, w: 0, h: 0, groupName: g_currentPage })));
 		const keyMap = [[`ArrowLeft`, `Left`], [`ArrowRight`, `Right`], [`ArrowUp`, `Up`], [`ArrowDown`, `Down`],
-			...(valueKeys ? [[`Comma`, `Dec`], [`Period`, `Inc`],
-				[`ShiftLeft_Comma`, `DecL`], [`ShiftRight_Comma`, `DecL`],
-				[`ShiftLeft_Period`, `IncL`], [`ShiftRight_Period`, `IncL`]] : [])];
+			...(valueKeys ? [[`ShiftLeft_Comma`, `DecL`], [`ShiftRight_Comma`, `DecL`],
+				[`ShiftLeft_Period`, `IncL`], [`ShiftRight_Period`, `IncL`],
+				[`Comma`, `Dec`], [`Period`, `Inc`]] : [])];
+		// ショートカット照合は登録順の先勝ちのため、Shift付き (, / .) を通常キーより前に置く
+		// (通常キーが先だと Shift+, / Shift+. が通常の , / . に先取りされ、大きい変更が実行されない)
 		g_shortcutObj[shortcutPage] ??= {};
-		keyMap.forEach(([key, suffix]) => {
-			prevShortcuts.set(key, g_shortcutObj[shortcutPage][key]);
-			ownShortcuts.set(key, { id: `${id}Sc${suffix}` });
-			g_shortcutObj[shortcutPage][key] = ownShortcuts.get(key);
+		const existing = g_shortcutObj[shortcutPage];
+		prevShortcutOrder = Object.keys(existing);
+		keyMap.forEach(([key]) => prevShortcuts.set(key, existing[key]));
+		keyMap.forEach(([key, suffix]) => ownShortcuts.set(key, { id: `${id}Sc${suffix}` }));
+		const rebuilt = {};
+		const shiftMap = keyMap.filter(([key]) => key.startsWith(`Shift`));
+		let shiftInserted = false;
+		Object.entries(existing).forEach(([key, val]) => {
+			if (!shiftInserted && (key === `Comma` || key === `Period`)) {
+				shiftMap.forEach(([sKey]) => { rebuilt[sKey] = ownShortcuts.get(sKey); });
+				shiftInserted = true;
+			}
+			const own = keyMap.find(([mKey]) => mKey === key);
+			rebuilt[key] = own ? ownShortcuts.get(key) : val;
 		});
+		keyMap.forEach(([key]) => { rebuilt[key] ??= ownShortcuts.get(key); });
+		g_shortcutObj[shortcutPage] = rebuilt;
 		// 一覧部品と同じく登録しておき、削除時の復元で破棄済みの先行登録を飛ばせるようにする
 		shortcutReg = { page: shortcutPage, own: ownShortcuts, prev: prevShortcuts, removed: false };
 		g_settingShortcutRegs.push(shortcutReg);
@@ -3447,16 +3462,25 @@ const createSettingCards = (_parent, _items, {
 				}
 				return cur;
 			};
-			prevShortcuts.forEach((val, key) => {
-				if (g_shortcutObj[shortcutPage][key] === ownShortcuts.get(key)) {
-					const restored = resolvePrev(key, val);
-					if (restored === undefined) {
-						delete g_shortcutObj[shortcutPage][key];
-					} else {
-						g_shortcutObj[shortcutPage][key] = restored;
-					}
+			const currentMap = g_shortcutObj[shortcutPage];
+			const restored = {};
+			// 後続の登録が生きている場合は現在の判定順を保ち、最後の登録を外すときだけ元の順に戻す
+			const hasSurvivor = Object.values(currentMap).some(val =>
+				g_settingShortcutRegs.some(reg => reg !== shortcutReg && !reg.removed &&
+					reg.page === shortcutPage && [...reg.own.values()].includes(val)));
+			const order = hasSurvivor ? Object.keys(currentMap) : prevShortcutOrder;
+			order.forEach(key => {
+				const val = currentMap[key] === ownShortcuts.get(key) ? resolvePrev(key, prevShortcuts.get(key)) : currentMap[key];
+				if (val !== undefined) {
+					restored[key] = val;
 				}
 			});
+			Object.entries(currentMap).forEach(([key, val]) => {
+				if (!(key in restored) && val !== ownShortcuts.get(key)) {
+					restored[key] = val;
+				}
+			});
+			g_shortcutObj[shortcutPage] = restored;
 		}
 		g_handler.removeByContainer(outer);
 		outer.remove();
