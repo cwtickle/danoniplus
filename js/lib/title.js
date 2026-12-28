@@ -379,13 +379,43 @@ const titleInit = (_initFlg = false) => {
 			location.reload();
 		};
 		// スキンCSSのみで問題ない場合があるため、スキンJSの有無は警告しない
-		const skinTypeText = `Skin: ${g_skinTypeObj.val}`;
-		divRoot.appendChild(createCss2Button(`btnSkinType`, escapeHtml(skinTypeText), () => true, {
-			...g_lblPosObj.btnSkinType,
-			siz: getFontSize2(skinTypeText, g_lblPosObj.btnSkinType.w - 10, { maxSiz: 14, minSiz: 9 }),
-			resetFunc: () => switchSkinType(1),
-			cxtFunc: () => switchSkinType(-1),
-		}, g_cssObj.button_Start));
+		// ボタン表示名はパスを除いた名前だけにし、複数ファイルの default は除く
+		// (例: default,sidemenu → sidemenu、(..)../skin/sidemenu → sidemenu、light,sidemenu → light,sidemenu)
+		// 同名候補が重なる場合だけ親ディレクトリ名を添え、それでも重なる場合は候補番号を添える
+		const getSkinFileLabel = _file => {
+			const segments = _file.replace(/^\(\.\.\)/, ``).split(`/`)
+				.filter(segment => segment !== `` && segment !== `.` && segment !== `..`);
+			const name = (segments.at(-1) ?? _file)
+				.replace(/^danoni_skin_/, ``).replace(/\.(?:js|css)$/, ``);
+			return { name, parent: segments.at(-2) ?? `` };
+		};
+		const getSkinCandidateLabel = (_val, _withParentFlg = false) => {
+			const parts = _val.split(`,`).map(file => getSkinFileLabel(file.trim()))
+				.filter(part => part.name !== ``);
+			const nonDefaultParts = parts.filter(part => part.name !== `default`);
+			return (nonDefaultParts.length > 0 ? nonDefaultParts : [{ name: `default`, parent: `` }])
+				.map(part => _withParentFlg && part.parent !== `` ? `${part.name} (${part.parent})` : part.name)
+				.join(`,`);
+		};
+		const skinCandidateLabels = g_skinTypeObj.list.map(val => getSkinCandidateLabel(val));
+		let skinLabel = skinCandidateLabels[g_skinTypeObj.num];
+		if (skinCandidateLabels.filter(label => label === skinLabel).length > 1) {
+			const skinCandidateLabelsWithParent = g_skinTypeObj.list.map(val => getSkinCandidateLabel(val, true));
+			skinLabel = skinCandidateLabelsWithParent[g_skinTypeObj.num];
+			if (skinCandidateLabelsWithParent.filter(label => label === skinLabel).length > 1) {
+				skinLabel += ` (${g_skinTypeObj.num + 1}/${g_skinTypeObj.list.length})`;
+			}
+		}
+		const skinTypeText = `Skin: ${skinLabel}`;
+		divRoot.appendChild(createCss2Button(`btnSkinType`,
+			`<span style="max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(skinTypeText)}</span>`,
+			() => true, {
+				...g_lblPosObj.btnSkinType,
+				title: `${g_skinTypeObj.val}\n${g_msgObj.skinType}`,
+				siz: getFontSize2(skinTypeText, g_lblPosObj.btnSkinType.w - 10, { maxSiz: 14, minSiz: 9 }),
+				resetFunc: () => switchSkinType(1),
+				cxtFunc: () => switchSkinType(-1),
+			}, g_cssObj.button_Start));
 	}
 
 	// コメントエリア作成
