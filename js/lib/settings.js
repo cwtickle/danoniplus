@@ -6565,6 +6565,7 @@ const createDisplayPreview = (_parent, { x = 0, y = 0, w = g_sWidth, h = g_sHeig
 		transformOrigin: `top left`,
 	});
 
+	let toggleHintEl = null;
 	if (toggleOnClick && toggleHint) {
 		// タッチでも分かるよう、プレビュー左上に短い案内を出す (操作は通す)
 		const hint = createDivCss2Label(`previewToggleHint`, g_lblNameObj.previewToggleHint,
@@ -6575,6 +6576,7 @@ const createDisplayPreview = (_parent, { x = 0, y = 0, w = g_sWidth, h = g_sHeig
 			padding: `1px 6px`, pointerEvents: C_DIS_NONE, whiteSpace: `nowrap`, overflow: `hidden`,
 		});
 		root.appendChild(hint);
+		toggleHintEl = hint;
 	}
 
 	const refresh = () => {
@@ -6593,7 +6595,15 @@ const createDisplayPreview = (_parent, { x = 0, y = 0, w = g_sWidth, h = g_sHeig
 				d_score: `[id^="previewScore"], #previewDisableBox_Score`,
 				d_musicinfo: `#previewCredit, #previewDifName, #previewTime1, #previewTime2, #previewGauge, #previewDisableBox_MusicInfo, #previewDisableBox_GaugeName`,
 			};
-			Object.entries(toggleTargets).forEach(([name, selector]) => {
+			// 変更が無効な設定 (xxxUse: false の常時表示・非表示、リングのみの譜面など) は、
+			// 値を変えられないため、押せる表示 (破線枠・pointer・案内) も付けない
+			// (stepSetting 側でも弾かれるが、見た目と実態を合わせる。ドラッグ可能な要素の位置調整は従来どおり)
+			const enabledTargets = Object.entries(toggleTargets)
+				.filter(([name]) => hasSettingDef(name) && !isSettingDisabled(name));
+			if (toggleHintEl !== null) {
+				toggleHintEl.style.display = enabledTargets.length > 0 ? `` : C_DIS_NONE;
+			}
+			enabledTargets.forEach(([name, selector]) => {
 				frame.querySelectorAll(selector).forEach(el => {
 					el.style.pointerEvents = C_DIS_AUTO;
 					el.style.cursor = `pointer`;
