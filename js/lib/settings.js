@@ -3777,6 +3777,7 @@ const createSettingCards = (_parent, _items, {
 /**
  * 設定の選択肢帯 (選択中の設定の選択肢を、チップまたはスライダーで横長の帯に表示する)
  * - スライダー型は横長のスライダー、それ以外は全選択肢のチップで表示する
+ *   (譜面切り替えなどで選択肢数が変わり、スライダー型かどうかが変わった場合は表示形式も切り替える)
  * - 帯の配置 (反対段に重ねる、下部シート内、展開行など) は利用側が決め、帯自体は幅・位置・開閉・対象設定を受け取る
  * - 右端に閉じるボタンを置く。利用側のボタン (段切り替えなど) は extraButtons でその左に並べられる
  * - 閉じている間は、対象設定の要素 (markElement) に破線の枠を付けて示す
@@ -3823,19 +3824,31 @@ const createSettingChoiceBand = (_parent, {
 	band.appendChild(createCss2Button(`${idPrefix}BandClose`, g_lblNameObj.tileBandClose, () => setOpen(false), {
 		x: w - closeW - 4, y: 4, w: closeW, h: btnH, siz: 12, groupName: page,
 	}, g_cssObj.button_Default));
-	const extraW = extraButtons.reduce((sum, btn) => sum + btn.w, 0);
+	// 追加ボタンが2個以上の場合は、ボタン間の隙間 (8px) も確保幅に含める
+	// (含めないと、追加ボタンの個数が増えるほど選択肢の右端がボタンに重なる)
+	const extraW = extraButtons.reduce((sum, btn) => sum + btn.w, 0)
+		+ Math.max(0, extraButtons.length - 1) * 8;
 
 	let bandOpen = open;
 	let current = ``;
 	let picker = null;
+	let pickerSliderFlg = false;
 	let markedEl = null;
+	// 対象要素に付けた印・開閉案内titleを外す (titleは帯が付けたものだけを消す)
+	const clearMark = () => {
+		if (markedEl !== null) {
+			markedEl.style.outline = ``;
+			if (markedEl.title === g_lblNameObj.tileBandCloseHint
+				|| markedEl.title === g_lblNameObj.tileBandOpenHint) {
+				markedEl.title = ``;
+			}
+			markedEl = null;
+		}
+	};
 	// 開閉の表示反映 (帯の表示・非表示と、対象要素の印・title)
 	const refreshMark = () => {
 		band.style.display = bandOpen ? `` : C_DIS_NONE;
-		if (markedEl !== null) {
-			markedEl.style.outline = ``;
-			markedEl = null;
-		}
+		clearMark();
 		const el = current === `` ? null : markElement(current);
 		if (el !== null) {
 			markedEl = el;
@@ -3857,35 +3870,52 @@ const createSettingChoiceBand = (_parent, {
 	const toggleBtn = createCss2Button(`${idPrefix}BandToggle`, ``, () => setOpen(!bandOpen),
 		{ x: 0, y: 0, w: 0, h: 0, groupName: page });
 	_parent.appendChild(toggleBtn);
-	// 対象設定の選択肢を表示する (同じ設定の場合は表示の更新だけ行う)
+	// 対象設定のpickerを作る (スライダー型かどうかで表示形式を決める)
+	const buildPicker = name => {
+		pickerSliderFlg = isSliderSetting(name);
+		// 選択肢の幅は帯の幅に合わせる (右端のボタン群の分は引く。スライダーも同じ幅にそろえる)
+		const pickerW = w - 16 - extraW - closeW - 8;
+		picker = createSettingPicker(band, name, pickerSliderFlg
+			? { id: `${idPrefix}ChipPk`, pattern: `slider`, x: 8, y: Math.max(0, (h - 44) / 2), w: pickerW, maxW: pickerW, h: 44 }
+			: { id: `${idPrefix}ChipPk`, pattern: `chips`, x: 8, y: 3, w: pickerW, maxW: pickerW, h: 24, siz: 13 });
+	};
+	// 対象設定の選択肢を表示する (同じ設定の場合は表示の更新だけ行う。
+	// ただし譜面切り替えなどで選択肢数が変わり、スライダー型かどうかが変わった場合はpickerを作り直す)
 	const show = name => {
 		if (name === current && picker !== null) {
-			picker.update();
+			if (pickerSliderFlg !== isSliderSetting(name)) {
+				picker.remove();
+				buildPicker(name);
+			} else {
+				picker.update();
+			}
+			refreshMark();
 			return;
 		}
 		current = name;
 		picker?.remove();
 		picker = null;
-		if (name === ``) {
-			refreshMark();
-			return;
+		if (name !== ``) {
+			buildPicker(name);
 		}
-		// 選択肢の幅は帯の幅に合わせる (右端のボタン群の分は引く。スライダーも同じ幅にそろえる)
-		const pickerW = w - 16 - extraW - closeW - 8;
-		picker = createSettingPicker(band, name, isSliderSetting(name)
-			? { id: `${idPrefix}ChipPk`, pattern: `slider`, x: 8, y: Math.max(0, (h - 44) / 2), w: pickerW, maxW: pickerW, h: 44 }
-			: { id: `${idPrefix}ChipPk`, pattern: `chips`, x: 8, y: 3, w: pickerW, maxW: pickerW, h: 24, siz: 13 });
 		refreshMark();
 	};
+	// 譜面切り替えなどで対象設定の選択肢リストが変わった場合も、表示形式を追従させる
+	// (picker自体は選択肢の変化で作り直すが、チップ／スライダーの別は帯が決めているため)
+	const unsubscribe = onSettingChange(null, key => {
+		if (current !== `` && (key === undefined || key === current || key === `${current}Type`)) {
+			show(current);
+		}
+	});
 	const remove = () => {
+		unsubscribe();
 		picker?.remove();
 		picker = null;
-		if (markedEl !== null) {
-			markedEl.style.outline = ``;
-			markedEl = null;
-		}
+		clearMark();
 		g_handler.removeByContainer(band);
 		band.remove();
+		// 開閉ボタンは帯の外にあるため、リスナーを個別に外す (外さないと画面を開くたびに残る)
+		g_handler.removeByContainer(toggleBtn);
 		toggleBtn.remove();
 		const cleanupIdx = g_settingCleanups.indexOf(remove);
 		if (cleanupIdx !== -1) {
