@@ -2411,7 +2411,7 @@ let g_settingListeners = [];
  */
 const g_settingCleanups = [];
 
-/** 設定リストが登録したショートカット (破棄済みの先行登録を飛ばして復元するため) */
+/** 設定一覧・カード一覧が登録したショートカット (破棄済みの先行登録を飛ばして復元するため) */
 const g_settingShortcutRegs = [];
 
 /**
@@ -2692,6 +2692,7 @@ const createSettingHeader = (_divRoot, _page, {
  * 設定値の変更部品。設定画面のボタンとは別の場所に、同じ設定を操作する部品を置く
  * - 表示パターンは設定定義の pattern が既定で、呼び出し側の pattern で上書きできる
  *   slider: スライダーと左右ボタンで選ぶ (左右ボタンは1目盛りずつ微調整) / toggle: 2択ボタン / stepper: 「 < 」 現在値 「 > 」 / popup: ボタンを押すと全選択肢が出て選ぶ
+ *   chips: 全選択肢を横並びのチップで表示して選ぶ (収まらない分は折り返し、選択中は背景色で示す)
  * - 既定パターンが未定義の場合は、選択肢が2つなら toggle、12以下なら popup、それ以外は slider (選択肢数が変わったら決め直す)
  * - 横幅は g_btnWidth(3 / 4) を上限とする
  * - 他の操作による変更や、設定の有効/無効の切り替えも反映する (画面を切り替えると通知先は破棄される)
@@ -2699,10 +2700,11 @@ const createSettingHeader = (_divRoot, _page, {
  * @param {string} _settingName 設定名 (speed, motion など)
  * @param {object} [object]
  * @param {string} [object.id] 部品のID (既定: pk + 設定名)
- * @param {string} [object.pattern] 表示パターン (popup / slider / toggle / stepper)
+ * @param {string} [object.pattern] 表示パターン (popup / slider / toggle / stepper / chips)
  * @param {number} [object.x=0]
  * @param {number} [object.y=0]
- * @param {number} [object.w] 全体の幅 (既定・上限とも g_btnWidth(3 / 4))
+ * @param {number} [object.w] 全体の幅 (既定・上限とも g_btnWidth(3 / 4)。maxW で上限を変えられる)
+ * @param {number} [object.maxW=g_btnWidth(3 / 4)] 全体の幅の上限 (横長の領域に置く場合に広げる)
  * @param {number} [object.h=g_limitObj.btnHeight] 1行分の高さ
  * @param {number} [object.siz=g_limitObj.btnSiz] 文字サイズ
  * @param {number} [object.level=1] stepper で1回に動かす幅 (skipTerms の番号)
@@ -2711,12 +2713,12 @@ const createSettingHeader = (_divRoot, _page, {
  */
 const createSettingPicker = (_parent, _settingName, {
 	id = `pk${toCapitalize(_settingName)}`, pattern, x = 0, y = 0,
-	w = g_btnWidth(3 / 4), h = g_limitObj.btnHeight, siz = g_limitObj.btnSiz, level = 1, stepNum = 1,
+	w = g_btnWidth(3 / 4), maxW = g_btnWidth(3 / 4), h = g_limitObj.btnHeight, siz = g_limitObj.btnSiz, level = 1, stepNum = 1,
 } = {}) => {
 	if (!hasSettingDef(_settingName) || document.getElementById(id) !== null) {
 		return null;
 	}
-	const width = Math.min(w, g_btnWidth(3 / 4));
+	const width = Math.min(w, maxW);
 	const getList = () => g_settingDefs[_settingName].list?.() ?? g_settings[`${_settingName}s`] ?? [];
 	// 表示パターンが未指定の場合は選択肢数で決める。Scroll のように譜面で選択肢数が変わる設定があるため、作り直すたびに決め直す
 	const fixedPattern = pattern ?? g_settingDefs[_settingName].pattern;
@@ -2759,7 +2761,7 @@ const createSettingPicker = (_parent, _settingName, {
 			const btnNext = createCss2Button(`${id}Next`, `>`, step(1),
 				{ x: width - btnW, y: 0, w: btnW, h, siz, groupName: g_currentPage }, g_cssObj.button_Default);
 			controls.push(btnPrev, btnNext);
-			valEl = createDivCss2Label(`${id}Val`, getSettingText(_settingName),
+			valEl = createDivCss2Label(`${id}Val`, escapeHtml(getSettingText(_settingName)),
 				{ x: btnW, y: 0, w: width - btnW * 2, h: h / 2, siz, align: C_ALIGN_CENTER });
 			const bar = createDivCss2Label(`${id}Bar`,
 				`<input id="${id}Slider" type="range" min="0" max="${list.length - 1}" step="1" style="width:100%">`,
@@ -2795,7 +2797,7 @@ const createSettingPicker = (_parent, _settingName, {
 				list.forEach((val, idx) => {
 					const itemText = `${getStgDetailName(val)}${g_settingDefs[_settingName].unitName ?? ``}`;
 					const itemW = (width - 8) / cols;
-					const item = createCss2Button(`${id}Item${idx}`, itemText,
+					const item = createCss2Button(`${id}Item${idx}`, escapeHtml(itemText),
 						() => { setSettingValue(_settingName, val); closePopup(); update(); },
 						{ x: 4 + (idx % cols) * itemW, y: 4 + Math.floor(idx / cols) * itemH, w: itemW, h: itemH, siz: getFontSize2(itemText, itemW - 10, { maxSiz: siz }),
 							groupName: g_currentPage }, g_cssObj.button_Default);
@@ -2805,7 +2807,7 @@ const createSettingPicker = (_parent, _settingName, {
 					popup.appendChild(item);
 				});
 			};
-			valEl = createCss2Button(`${id}Val`, getSettingText(_settingName), openPopup,
+			valEl = createCss2Button(`${id}Val`, escapeHtml(getSettingText(_settingName)), openPopup,
 				{ x: 0, y: 0, w: width, h, siz, groupName: g_currentPage }, g_cssObj.button_Default);
 			controls.push(valEl);
 			picker.appendChild(valEl);
@@ -2817,18 +2819,41 @@ const createSettingPicker = (_parent, _settingName, {
 				{ x: 0, y: 0, w: btnW, h, siz, groupName: g_currentPage }, g_cssObj.button_Default);
 			const btnNext = createCss2Button(`${id}Next`, `>`, step(1),
 				{ x: width - btnW, y: 0, w: btnW, h, siz, groupName: g_currentPage }, g_cssObj.button_Default);
-			valEl = createCss2Button(`${id}Val`, getSettingText(_settingName), step(1),
+			valEl = createCss2Button(`${id}Val`, escapeHtml(getSettingText(_settingName)), step(1),
 				{ x: btnW, y: 0, w: width - btnW * 2, h, siz, groupName: g_currentPage, cxtFunc: step(-1) }, g_cssObj.button_Default);
 			controls.push(btnPrev, btnNext, valEl);
 			multiAppend(picker, btnPrev, btnNext, valEl);
 			picker.style.height = wUnit(h);
+		} else if (mode === `chips`) {
+			// chips: 全選択肢を横並びで表示し、収まらない分は折り返す (チップ幅は文字数から決める)
+			let chipX = 0;
+			let chipY = 0;
+			list.forEach((val, idx) => {
+				const chipText = `${getStgDetailName(val)}${g_settingDefs[_settingName].unitName ?? ``}`;
+				const textW = [...chipText].reduce((sum, ch) => sum + (ch.charCodeAt(0) > 0xff ? siz : siz * 0.55), 0);
+				const chipW = Math.min(width, Math.max(40, Math.ceil(textW) + 16));
+				if (chipX > 0 && chipX + chipW > width) {
+					chipX = 0;
+					chipY += h + 4;
+				}
+				const chip = createCss2Button(`${id}Chip${idx}`, escapeHtml(chipText),
+					() => { setSettingValue(_settingName, val); update(); },
+					{ x: chipX, y: chipY, w: chipW, h,
+						siz: getFontSize2(chipText, chipW - 10, { maxSiz: siz }), groupName: g_currentPage },
+					g_cssObj.button_Default);
+				controls.push(chip);
+				picker.appendChild(chip);
+				chipX += chipW + 4;
+			});
+			picker.style.height = wUnit(chipY + h);
+			picker.style.overflowY = C_DIS_AUTO;
 		} else {
 			// toggle: 2択を直接タップで選ぶ
 			const cols = Math.max(1, 2);
 			const chipW = width / cols;
 			list.forEach((val, idx) => {
 				const chipText = `${getStgDetailName(val)}${g_settingDefs[_settingName].unitName ?? ``}`;
-				const chip = createCss2Button(`${id}Chip${idx}`, chipText,
+				const chip = createCss2Button(`${id}Chip${idx}`, escapeHtml(chipText),
 					() => { setSettingValue(_settingName, val); update(); },
 					{ x: (idx % cols) * chipW, y: Math.floor(idx / cols) * h, w: chipW, h,
 						siz: getFontSize2(chipText, chipW - 10, { maxSiz: siz }), groupName: g_currentPage },
@@ -2861,6 +2886,7 @@ const createSettingPicker = (_parent, _settingName, {
 			setButtonDisabled(btn, disabled, { reason: `picker` });
 			if (mode !== `stepper` && mode !== `popup` && mode !== `slider`) {
 				const selected = `${getList()[idx]}` === `${g_stateObj[_settingName]}`;
+				btn.style.background = mode === `chips` && selected ? `rgba(255,255,255,0.22)` : ``;
 				btn.style.outline = selected ? `2px solid currentColor` : ``;
 				// 隣のボタンに選択枠が隠れないよう、枠はボタン内側に描く
 				btn.style.outlineOffset = selected ? `-2px` : ``;
@@ -2973,13 +2999,8 @@ const createSettingList = (_parent, _items, {
 			const borderFlg = pos > 0 && borderNames.has(name);
 			row.style.borderTop = borderFlg ? `2px solid rgba(128, 128, 128, 0.9)` : ``;
 			row.style.boxSizing = borderFlg ? `border-box` : ``;
-			const nonDefault = highlightNonDefault && name !== `speed`
-				&& name in g_settingDefaults && g_stateObj[name] !== g_settingDefaults[name];
-			// 一覧に無い付随設定 (曲中変更・Excessive) が初期値と異なる場合は、親の設定の行に添えて示す
-			const subName = { speed: `speedChange`, gauge: `excessive` }[name];
-			const subNonDefault = highlightNonDefault && subName !== undefined && g_stateObj[subName] === C_FLG_ON;
-			const subText = subNonDefault ? ` +${g_lblNameObj[subName] ?? subName}` : ``;
-			row.innerHTML = showValue ? `${label}<span style="float:right;font-size:70%;${nonDefault || subNonDefault ? `color:${g_headerObj.baseBrightFlg ? `#cc6600` : `#ffcc66`};font-weight:bold` : `opacity:0.75`}">${getSettingText(name)}${subText}</span>` : label;
+			const { nonDefault, subText, color } = getSettingHighlight(name, highlightNonDefault);
+			row.innerHTML = showValue ? `${escapeHtml(label)}<span style="float:right;font-size:70%;${nonDefault ? `color:${color};font-weight:bold` : `opacity:0.75`}">${escapeHtml(getSettingText(name))}${subText === `` ? `` : ` ${escapeHtml(subText)}`}</span>` : escapeHtml(label);
 			// 選択中の行は、譜面明細 (scoreDetail) の選択中ボタンと同じ表示にする
 			row.classList.toggle(g_cssObj.button_Setting, name === current);
 			row.classList.toggle(g_cssObj.button_Default, name !== current);
@@ -3136,6 +3157,576 @@ const createSettingList = (_parent, _items, {
 	};
 	g_settingCleanups.push(remove);
 	return { id, select, getSelected: () => current, moveItem, stepValue, refresh, remove };
+};
+
+/**
+ * 初期値と異なる設定の強調情報 (一覧・カードで共有)
+ * @param {string} _name 設定名
+ * @param {boolean} _highlightNonDefault 強調するか (Speedは対象外)
+ * @returns {{nonDefault: boolean, subText: string, color: string}}
+ */
+const getSettingHighlight = (_name, _highlightNonDefault) => {
+	const nonDefault = _highlightNonDefault && _name !== `speed`
+		&& _name in g_settingDefaults && g_stateObj[_name] !== g_settingDefaults[_name];
+	// 一覧に無い付随設定 (曲中変更・Excessive) が初期値と異なる場合は、親の設定に添えて示す
+	const subName = { speed: `speedChange`, gauge: `excessive` }[_name];
+	const subNonDefault = _highlightNonDefault && subName !== undefined && g_stateObj[subName] === C_FLG_ON;
+	return {
+		nonDefault: nonDefault || subNonDefault,
+		subText: subNonDefault ? `+${g_lblNameObj[subName] ?? subName}` : ``,
+		color: g_headerObj.baseBrightFlg ? `#cc6600` : `#ffcc66`,
+	};
+};
+
+/**
+ * 設定カード一覧 (タイル型レイアウト用)
+ * - 使える設定だけを詰めて表示し、選択中の設定が使えなくなったら次の設定へ移す
+ * - カードには設定名と現在値を表示し、初期値と異なる設定は強調する
+ * @param {HTMLDivElement} _parent 配置先
+ * @param {Array<string|{name: string, label: string}>} _items 設定の一覧
+ * @param {object} [object]
+ * @param {string} [object.id=`settingCards`] 部品のID。カードは ${id}Card${設定名}
+ * @param {number} [object.x=g_btnX()]
+ * @param {number} [object.y=0]
+ * @param {number} [object.w] 全体の幅 (既定: g_sWidth - g_btnX() * 2)
+ * @param {number} [object.h=g_sHeight - 200]
+ * @param {number} [object.cols] 列数 (省略時はカード幅120pxを目安に幅から決める)
+ * @param {number} [object.cardW] カードの固定幅。指定すると全体の幅に合わせて広がらず、広い幅では見える列数が増える
+ *   (横スクロール時、カードが全体の幅に収まる場合は中央に寄せる)
+ * @param {number} [object.cardH=72] カードの高さ
+ * @param {number} [object.gap=8] カード間の隙間
+ * @param {string} [object.selected] 最初に選択する設定名
+ * @param {function(string): void} [object.onSelect] 選択が変わったときの処理
+ * @param {function(string, object): void} [object.onReselect] 選択中のカードをもう一度押したときの処理
+ *   (引数: 設定名と位置情報。toggleOnClick のON/OFF型では値の切り替えも行われる)
+ * @param {string} [object.shortcutPage] 矢印キー (←→↑↓: カード移動) を登録する画面名
+ * @param {boolean} [object.highlightNonDefault=false] 初期値と異なる設定を強調するか
+ * @param {boolean} [object.toggleOnClick=false] ON/OFF型 (選択肢2つ) の設定は、カードのクリックで選択と同時に値を切り替えるか
+ *   (スライダー型・popup型は選択のみ。切り替えられるカードには右上に ⇄ を表示する)
+ * @param {number} [object.rows] 段数。指定すると、段方向に詰めて列方向へ並べ、横スクロールする形になる
+ *   (↑↓: 段の移動、←→: 列の移動。ただしスライダー型の設定を選択中は、←→で値を微調整する。
+ *   次の列が少し見切れる幅にし、スクロールできることが分かるようにする)
+ * @param {boolean} [object.rowMajor=false] 横スクロール時に、段方向ではなく行方向へ並べるか
+ *   (1段目に先頭から並べ、2段目に続きを並べる形。←→は前後の項目、↑↓は同じ列の段移動になる)
+ * @param {function(object): void} [object.onRefresh] 再配置のたびに呼ぶ処理 (引数: 選択中カードの位置情報)
+ * @param {boolean} [object.valueKeys=false] , / . キーで選択中の設定の値を前後に切り替えられるようにするか
+ *   (Shift+, / Shift+. で大きく変更。shortcutPage の指定が必要。矢印キーがカード移動に使われる画面で、
+ *   キーボードだけでも値を変更できるようにするためのもの。無効な設定では stepSetting 側で弾かれる)
+ * @param {boolean} [object.sliderArrowValue=true] 横スクロール時に、スライダー型の設定を選択中の ←→ で値を微調整するか
+ *   (false の場合は ←→ は常に列の移動になり、値の調整は , / . キーなどに寄せる)
+ * @returns {{id: string, select: function, getSelected: function, getSelectedInfo: function, moveItem: function, moveRow: function, stepValue: function, refresh: function, remove: function}|null}
+ */
+const createSettingCards = (_parent, _items, {
+	id = `settingCards`, x = g_btnX(), y = 0, w = g_sWidth - g_btnX() * 2, h = g_sHeight - 200,
+	cols, cardW: fixedCardW, cardH = 72, gap = 8, selected, onSelect = () => { }, onReselect = () => { }, shortcutPage, highlightNonDefault = false, toggleOnClick = false,
+	rows, onRefresh = () => { }, valueKeys = false, sliderArrowValue = true, rowMajor = false,
+} = {}) => {
+	if (document.getElementById(id) !== null) {
+		return null;
+	}
+	const items = [...new Map(_items.map(item => typeof item === `string` ? { name: item, label: getSettingLabel(item) } : item).map(item => [item.name, item])).values()];
+	const names = items.map(item => item.name);
+	const colNum = Math.max(1, cols ?? Math.floor((w + gap) / (120 + gap)));
+	const rowNum = Math.max(1, rows ?? 1);
+	const horizontal = rows !== undefined;
+	// 横スクロール時は、次の列が少し見切れる分だけカード幅を詰める (スクロールできることが分かるように)
+	const cardWFor = usableNum => fixedCardW ?? (horizontal && Math.ceil(usableNum / rowNum) > colNum
+		? (w - gap * (colNum - 1) - 24) / colNum
+		: (w - gap * (colNum - 1)) / colNum);
+	let cardW = cardWFor(names.length);
+	const outer = createEmptySprite(_parent, id, { x, y, w, h,
+		overflowX: horizontal ? C_DIS_AUTO : `hidden`, overflowY: horizontal ? `hidden` : C_DIS_AUTO, pointerEvents: C_DIS_AUTO });
+	const inner = createEmptySprite(outer, `${id}Inner`, { x: 0, y: 0, w, h: 0 });
+	if (!horizontal) {
+		inner.style.width = `100%`;
+	}
+	// 並び順での位置 (段・列)。rowMajor の場合は1段目に先頭から並べ、2段目に続きを並べる
+	const posOf = (pos, usableNum) => {
+		const totalCols = Math.max(1, Math.ceil(usableNum / rowNum));
+		if (horizontal && rowMajor) {
+			return { row: Math.floor(pos / totalCols), col: pos % totalCols, cols: totalCols };
+		}
+		return horizontal
+			? { row: pos % rowNum, col: Math.floor(pos / rowNum), cols: totalCols }
+			: { row: Math.floor(pos / colNum), col: pos % colNum, cols: colNum };
+	};
+	// 選択中カードの位置 (段・列)。使える設定だけを詰めた並びでの位置
+	const selectedInfo = () => {
+		const usable = names.filter(isUsable);
+		const idx = usable.indexOf(current);
+		return idx < 0 ? { name: current, index: -1, row: 0, col: 0, cols: posOf(0, usable.length).cols }
+			: { name: current, index: idx, ...posOf(idx, usable.length) };
+	};
+	let current = selected !== undefined && names.includes(selected) ? selected : ``;
+	const isUsable = name => hasSettingDef(name) && !isSettingDisabled(name);
+	// ON/OFF型かどうか (pickerのtoggle判定と同じ: pattern指定があればそれを優先し、無ければ選択肢2つ)
+	const isToggle = name => {
+		const def = g_settingDefs[name];
+		if (def === undefined || (def.pattern !== undefined && def.pattern !== `toggle`)) {
+			return false;
+		}
+		return (def.list?.() ?? g_settings[`${name}s`] ?? []).length === 2;
+	};
+	const cards = new Map();
+	items.forEach(({ name, label }) => {
+		const card = createCss2Button(`${id}Card${name}`, ``, evt => {
+			// 右・中クリックでは選択も切り替えもしない (プログラム的クリック・ショートカットは evt なし / button 0)
+			if (evt?.button !== undefined && evt.button !== 0) {
+				return;
+			}
+			const reselectFlg = name === current;
+			// ON/OFF型は選択と同時に切り替える (選択を先に行い、詳細ペインを表示してから値を変える)
+			if (select(name) && toggleOnClick && isToggle(name)) {
+				stepSetting(name, 1);
+			}
+			// 選択中のカードをもう一度押した場合は、利用側へ知らせる (選択肢の開閉などに使う)
+			if (reselectFlg) {
+				onReselect(name, selectedInfo());
+			}
+		}, {
+			x: 0, y: 0, w: cardW, h: cardH, siz: 13, groupName: g_currentPage, display: C_DIS_NONE, ariaLabel: label,
+		}, g_cssObj.button_Default);
+		inner.appendChild(card);
+		cards.set(name, { card, label });
+	});
+	const scrollToCurrent = () => {
+		const cur = cards.get(current)?.card;
+		if (cur === undefined) {
+			return;
+		}
+		if (horizontal) {
+			const left = parseFloat(cur.style.left) || 0;
+			if (left < outer.scrollLeft) {
+				outer.scrollLeft = left;
+			} else if (left + cardW > outer.scrollLeft + outer.clientWidth) {
+				outer.scrollLeft = left + cardW - outer.clientWidth;
+			}
+			return;
+		}
+		const top = parseFloat(cur.style.top) || 0;
+		if (top < outer.scrollTop) {
+			outer.scrollTop = top;
+		} else if (top + cardH > outer.scrollTop + outer.clientHeight) {
+			outer.scrollTop = top + cardH - outer.clientHeight;
+		}
+	};
+	const refresh = () => {
+		if (!outer.isConnected) {
+			return;
+		}
+		const usable = names.filter(isUsable);
+		const prevCurrent = current;
+		if (!usable.includes(current)) {
+			const idx = names.indexOf(current);
+			const next = [...names.slice(Math.max(idx, 0)), ...names.slice(0, Math.max(idx, 0))].find(isUsable) ?? ``;
+			if (next !== current) {
+				current = next;
+				if (current !== ``) {
+					onSelect(current, selectedInfo());
+				}
+			}
+		}
+		const prevPos = horizontal ? cards.get(current)?.card.style.left : cards.get(current)?.card.style.top;
+		cardW = cardWFor(usable.length);
+		let pos = 0;
+		names.forEach(name => {
+			const { card, label } = cards.get(name);
+			const visible = usable.includes(name);
+			card.style.display = visible ? `` : C_DIS_NONE;
+			if (!visible) {
+				return;
+			}
+			const { row, col } = posOf(pos, usable.length);
+			Object.assign(card.style, {
+				left: wUnit(col * (cardW + gap)), top: wUnit(row * (cardH + gap)),
+				width: wUnit(cardW), height: wUnit(cardH),
+			});
+			const { nonDefault, subText, color } = getSettingHighlight(name, highlightNonDefault);
+			const toggleFlg = toggleOnClick && isToggle(name);
+			card.title = toggleFlg ? `${label}: ${g_lblNameObj.cardToggleHint}` : ``;
+			card.style.cursor = toggleFlg ? `pointer` : ``;
+			// 付随設定の表示で3行になる場合、<br> がflex項目として高さを持ち上下にはみ出すため、
+			// その場合だけ改行を使わず各行をブロック表示にして枠内に収める (通常の2行表示は従来どおり)
+			const valueHtml = `<span style="${subText === `` ? `` : `display:block;`}font-size:130%;${nonDefault ? `color:${color};font-weight:bold` : ``}">${escapeHtml(getSettingText(name))}</span>`;
+			card.innerHTML = (toggleFlg ? `<span style="position:absolute;top:2px;right:6px;opacity:0.55;font-size:90%">⇄</span>` : ``)
+				+ (subText === ``
+					? `${escapeHtml(label)}<br>${valueHtml}`
+					: `<span style="display:block">${escapeHtml(label)}</span>${valueHtml}`
+						+ `<span style="display:block;font-size:80%;color:${color};font-weight:bold">${escapeHtml(subText)}</span>`);
+			card.classList.toggle(g_cssObj.button_Setting, name === current);
+			card.classList.toggle(g_cssObj.button_Default, name !== current);
+			if (name === current) {
+				card.setAttribute(`aria-current`, `true`);
+			} else {
+				card.removeAttribute(`aria-current`);
+			}
+			pos++;
+		});
+		if (horizontal) {
+			const contentW = Math.ceil(pos / rowNum) * (cardW + gap);
+			inner.style.width = wUnit(contentW);
+			inner.style.height = wUnit(rowNum * (cardH + gap));
+			// カードが全体の幅に収まる場合は中央に寄せる (固定幅のカードで右側だけ空くのを避ける)
+			inner.style.left = wUnit(Math.max(0, (w - contentW) / 2));
+		} else {
+			inner.style.height = wUnit(Math.ceil(pos / colNum) * (cardH + gap));
+		}
+		// 再配置で選択中カードが表示範囲外へ出た場合だけ追従する (値だけの更新ではスクロールしない)
+		if (current !== prevCurrent
+			|| (horizontal ? cards.get(current)?.card.style.left : cards.get(current)?.card.style.top) !== prevPos) {
+			scrollToCurrent();
+		}
+		onRefresh(selectedInfo());
+	};
+	const select = name => {
+		if (!isUsable(name) || !names.includes(name)) {
+			return false;
+		}
+		if (name !== current) {
+			current = name;
+			refresh();
+			onSelect(name, selectedInfo());
+		}
+		scrollToCurrent();
+		return true;
+	};
+	/** 使える設定の中で、選択を前後に動かす (端で止まらずに回る。上下移動は列数分のオフセットを保つ) */
+	const moveItem = dir => {
+		const usable = names.filter(isUsable);
+		if (usable.length === 0) {
+			return false;
+		}
+		const idx = usable.indexOf(current);
+		// 一覧が列数より短い場合でも折り返しが正しくなるよう、オフセットを一覧の長さで正規化する
+		const offset = (dir || 1) % usable.length;
+		return select(usable[nextPos(idx < 0 ? 0 : idx, offset, usable.length)]);
+	};
+	/** 同じ列のまま段を移動する (端の段では反対側の段へ回る。移る先の段に同じ列が無い場合はその段の最後の項目) */
+	const moveRow = dir => {
+		const usable = names.filter(isUsable);
+		if (usable.length === 0) {
+			return false;
+		}
+		if (!horizontal) {
+			return moveItem(dir * colNum);
+		}
+		if (!rowMajor) {
+			return moveItem(dir);
+		}
+		const idx = Math.max(0, usable.indexOf(current));
+		const totalCols = Math.max(1, Math.ceil(usable.length / rowNum));
+		// 項目数が少なく実際に使われている段が rowNum より少ない場合は、その段数で回る
+		// (空の段へ移ろうとすると、存在しない項目を選んでしまうため)
+		const actualRows = Math.max(1, Math.ceil(usable.length / totalCols));
+		const row = Math.floor(idx / totalCols);
+		const col = idx % totalCols;
+		const targetRow = (row + dir + actualRows) % actualRows;
+		const colsInTarget = Math.min(totalCols, usable.length - targetRow * totalCols);
+		return select(usable[targetRow * totalCols + Math.min(col, colsInTarget - 1)]);
+	};
+	const unsubscribe = onSettingChange(null, refresh);
+	refresh();
+	if (current === `` && names.some(isUsable)) {
+		current = names.find(isUsable);
+		refresh();
+	}
+	scrollToCurrent();
+	// スライダー型かどうか (pickerの既定判定と同じ: pattern指定があればそれを優先し、無ければ選択肢13以上)
+	const isSlider = name => {
+		const def = g_settingDefs[name];
+		if (def === undefined) {
+			return false;
+		}
+		return def.pattern !== undefined ? def.pattern === `slider`
+			: (def.list?.() ?? g_settings[`${name}s`] ?? []).length > 12;
+	};
+	/** 選択中の設定の値を前後に動かす (level は stepSetting と同じ。一覧部品の stepValue と同じ形) */
+	const stepValue = (dir, level = 1) => current !== `` && stepSetting(current, dir, { level });
+
+	// ショートカットキー (←→: 左右のカード、↑↓: 上下のカードへ移動。
+	// 横スクロール時は ↑↓ が段の移動、←→ が列の移動で、sliderArrowValue 指定時はスライダー型の選択中だけ ←→ で値を微調整する。
+	// valueKeys 指定時は , / . で選択中の設定の値を切り替える (Shift 併用で大きく変更。一覧部品の Shift+←→ と同じ幅))
+	const prevShortcuts = new Map();
+	const ownShortcuts = new Map();
+	let prevShortcutOrder = [];
+	let shortcutReg = null;
+	if (shortcutPage !== undefined) {
+		const stepOrMove = dir => () => {
+			if (horizontal && sliderArrowValue && isSlider(current)) {
+				stepSetting(current, dir);
+			} else {
+				// rowMajor の場合は ←→ が前後の項目への移動になる
+				moveItem(dir * (horizontal && !rowMajor ? rowNum : 1));
+			}
+		};
+		const actions = [[`Left`, stepOrMove(-1)], [`Right`, stepOrMove(1)],
+			[`Up`, () => moveRow(-1)], [`Down`, () => moveRow(1)],
+			...(valueKeys ? [[`Dec`, () => stepValue(-1)], [`Inc`, () => stepValue(1)],
+				[`DecL`, () => stepValue(-1, 0)], [`IncL`, () => stepValue(1, 0)]] : [])];
+		actions.forEach(([suffix, func]) =>
+			outer.appendChild(createCss2Button(`${id}Sc${suffix}`, ``, func, { x: 0, y: 0, w: 0, h: 0, groupName: g_currentPage })));
+		const keyMap = [[`ArrowLeft`, `Left`], [`ArrowRight`, `Right`], [`ArrowUp`, `Up`], [`ArrowDown`, `Down`],
+			...(valueKeys ? [[`ShiftLeft_Comma`, `DecL`], [`ShiftRight_Comma`, `DecL`],
+				[`ShiftLeft_Period`, `IncL`], [`ShiftRight_Period`, `IncL`],
+				[`Comma`, `Dec`], [`Period`, `Inc`]] : [])];
+		// ショートカット照合は登録順の先勝ちのため、Shift付き (, / .) を通常キーより前に置く
+		// (通常キーが先だと Shift+, / Shift+. が通常の , / . に先取りされ、大きい変更が実行されない)
+		g_shortcutObj[shortcutPage] ??= {};
+		const existing = g_shortcutObj[shortcutPage];
+		prevShortcutOrder = Object.keys(existing);
+		keyMap.forEach(([key]) => prevShortcuts.set(key, existing[key]));
+		keyMap.forEach(([key, suffix]) => ownShortcuts.set(key, { id: `${id}Sc${suffix}` }));
+		const rebuilt = {};
+		const shiftMap = keyMap.filter(([key]) => key.startsWith(`Shift`));
+		let shiftInserted = false;
+		Object.entries(existing).forEach(([key, val]) => {
+			if (!shiftInserted && (key === `Comma` || key === `Period`)) {
+				shiftMap.forEach(([sKey]) => { rebuilt[sKey] = ownShortcuts.get(sKey); });
+				shiftInserted = true;
+			}
+			const own = keyMap.find(([mKey]) => mKey === key);
+			rebuilt[key] = own ? ownShortcuts.get(key) : val;
+		});
+		keyMap.forEach(([key]) => { rebuilt[key] ??= ownShortcuts.get(key); });
+		g_shortcutObj[shortcutPage] = rebuilt;
+		// 一覧部品と同じく登録しておき、削除時の復元で破棄済みの先行登録を飛ばせるようにする
+		shortcutReg = { page: shortcutPage, own: ownShortcuts, prev: prevShortcuts, removed: false };
+		g_settingShortcutRegs.push(shortcutReg);
+	}
+	const remove = () => {
+		unsubscribe();
+		if (shortcutReg !== null) {
+			shortcutReg.removed = true;
+		}
+		if (shortcutPage !== undefined && g_shortcutObj[shortcutPage] !== undefined) {
+			// 復元先が破棄済みの先行登録なら、その先まで飛ばす
+			// (同じ画面にカード一覧が2つあり、先に作った方から削除した場合に、
+			//  後から削除した方の復元が削除済みコンテナのIDを指して矢印キーが効かなくなるのを防ぐ)
+			const resolvePrev = (key, val) => {
+				let cur = val;
+				const seen = new Set();
+				while (cur !== undefined && !seen.has(cur)) {
+					seen.add(cur);
+					const owner = g_settingShortcutRegs.find(reg => reg.page === shortcutPage && reg.own.get(key) === cur);
+					if (owner === undefined || !owner.removed) {
+						break;
+					}
+					cur = owner.prev.get(key);
+				}
+				return cur;
+			};
+			const currentMap = g_shortcutObj[shortcutPage];
+			const restored = {};
+			// 後続の登録が生きている場合は現在の判定順を保ち、最後の登録を外すときだけ元の順に戻す
+			const hasSurvivor = Object.values(currentMap).some(val =>
+				g_settingShortcutRegs.some(reg => reg !== shortcutReg && !reg.removed &&
+					reg.page === shortcutPage && [...reg.own.values()].includes(val)));
+			const order = hasSurvivor ? Object.keys(currentMap) : prevShortcutOrder;
+			order.forEach(key => {
+				const val = currentMap[key] === ownShortcuts.get(key) ? resolvePrev(key, prevShortcuts.get(key)) : currentMap[key];
+				if (val !== undefined) {
+					restored[key] = val;
+				}
+			});
+			Object.entries(currentMap).forEach(([key, val]) => {
+				if (!(key in restored) && val !== ownShortcuts.get(key)) {
+					restored[key] = val;
+				}
+			});
+			g_shortcutObj[shortcutPage] = restored;
+		}
+		g_handler.removeByContainer(outer);
+		outer.remove();
+		const cleanupIdx = g_settingCleanups.indexOf(remove);
+		if (cleanupIdx !== -1) {
+			g_settingCleanups.splice(cleanupIdx, 1);
+		}
+	};
+	g_settingCleanups.push(remove);
+	return { id, select, getSelected: () => current, getSelectedInfo: selectedInfo, moveItem, moveRow, stepValue, refresh, remove };
+};
+
+/**
+ * 設定の詳細ペイン (選択中設定の見出し・picker・詳細ヘルプ / Displayプレビュー・付随部品)
+ * - 標準の部品を作成した後 (prepareSettingScreens の後) に呼ぶこと
+ * - Gauge表・Excessive、JudgRange表、曲中変更、Appearanceの範囲スライダーは、対応する設定の表示中だけ移して表示する
+ * - 付随ショートカット (E: Excessive、Y: 曲中変更) は、対応する設定の表示中だけ有効にする
+ * @param {HTMLDivElement} _parent 配置先
+ * @param {object} [object]
+ * @param {string} [object.idPrefix=`settingDetail`] 部品IDの接頭辞
+ * @param {HTMLDivElement} [object.host] 付随部品を戻す非表示領域 (prepareSettingScreens の host)
+ * @param {string} [object.page] 呼び出し側の画面名 (ショートカット登録先)
+ * @param {number} [object.x=0]
+ * @param {number} [object.y=0]
+ * @param {number} [object.w] 幅 (既定: g_btnWidth(3 / 4))
+ * @param {number} [object.h=g_sHeight - 200] 高さ (付随部品で足りない分はスクロールする)
+ * @param {boolean} [object.compact=false] 下部ストリップ向けに縦の間隔を詰めるか
+ * @param {boolean} [object.toggleOnClick=false] Displayプレビューの要素を直接触って、対応する表示設定のON/OFFを切り替えられるようにするか
+ * @param {boolean} [object.toggleHint=false] Displayプレビューで、クリックでON/OFFできる要素を破線枠と案内で示すか (toggleOnClick と合わせて有効化する)
+ * @param {boolean} [object.showPicker=true] 詳細ペイン内にpickerを表示するか (falseの場合は、選択肢を別の場所に置く想定で、ヘルプ・プレビューに高さを回す)
+ * @param {boolean} [object.helpPreviewSide=false] 詳細ヘルプのプレビューを、概要の右に高さいっぱいで大きく表示するか (横幅440px未満では従来の上下配置)。
+ *   Gauge表・Excessive、JudgRange表も、概要の右に並べて表示する
+ * @returns {{show: function(string): void, clear: function, getCurrent: function(): string}}
+ */
+const createSettingDetail = (_parent, {
+	idPrefix = `settingDetail`, host, page = g_currentPage, x = 0, y = 0, w = g_btnWidth(3 / 4), h = g_sHeight - 200, compact = false, toggleOnClick = false, toggleHint = false, showPicker = true, helpPreviewSide = false,
+} = {}) => {
+	const panel = createEmptySprite(_parent, `${idPrefix}DetailPanel`, { x, y, w, h, overflowX: `hidden`, overflowY: C_DIS_AUTO, pointerEvents: C_DIS_AUTO });
+	const heading = createDivCss2Label(`${idPrefix}Heading`, ``, { x: 0, y: 0, w: w - 40, h: compact ? 24 : 30, siz: compact ? 16 : 18, align: C_ALIGN_LEFT });
+	const pickerArea = createEmptySprite(panel, `${idPrefix}PickerArea`, { x: 0, y: compact ? 26 : 36, w, h: 90 });
+	// pickerを出さない場合は、見出しの直下からヘルプ・プレビューを始める
+	const helpBaseY = showPicker ? (compact ? 72 : 90) : (compact ? 26 : 36);
+	const helpArea = createEmptySprite(panel, `${idPrefix}HelpArea`, { x: 0, y: helpBaseY, w, h: Math.max(0, h - helpBaseY) });
+	panel.appendChild(heading);
+	// ゲージ詳細・Excessive (Gauge を選んだときだけ表示。表の幅は設定ボタンに合わせる)
+	const gaugeParts = [`lblGauge2`, `lblExcessive`, `lnkExcessive`].map(id => document.getElementById(id)).filter(el => el !== null);
+	gaugeParts.forEach(el => panel.appendChild(el));
+	if (gaugeParts.length > 0) {
+		Object.assign(gaugeParts[0].style, { left: wUnit(0), top: wUnit(helpBaseY), width: wUnit(w) });
+	}
+	gaugeParts.slice(1).forEach(el => Object.assign(el.style, { left: wUnit(0), top: wUnit(helpBaseY + 60) }));
+	// 判定範囲詳細 (JudgRange を選んだときだけ表示)
+	const judgRangePart = document.getElementById(`lblJudgRangeView`);
+	if (judgRangePart !== null) {
+		panel.appendChild(judgRangePart);
+		Object.assign(judgRangePart.style, { left: wUnit(0), top: wUnit(helpBaseY), width: wUnit(w), fontSize: wUnit(Math.min(12, 12 * w / 405)) });
+	}
+	// 曲中変更 (Speed を選んだときだけ表示。タッチでも切り替えられるようにする)
+	const speedChangeParts = [`lblSpeedChange`, `btnSpeedChange`].map(id => document.getElementById(id)).filter(el => el !== null);
+	speedChangeParts.forEach(el => panel.appendChild(el));
+	if (speedChangeParts.length === 2) {
+		Object.assign(speedChangeParts[0].style, { left: wUnit(0), top: wUnit(helpBaseY - 4), width: wUnit(80) });
+		Object.assign(speedChangeParts[1].style, { left: wUnit(84), top: wUnit(helpBaseY - 6), width: wUnit(50) });
+	}
+	let current = ``;
+	let picker = null;
+	let previewCleanup = null;
+	// Displayプレビューを詳細ヘルプの代わりに表示する設定 (Opacity, HitPosition, StepZone〜Score)
+	const previewItems = [`opacity`, `hitPosition`, `d_stepzone`, `d_judgment`, `d_lifegauge`, `d_score`, `d_musicinfo`];
+	const clear = () => {
+		current = ``;
+		picker?.remove();
+		picker = null;
+		previewCleanup?.();
+		previewCleanup = null;
+		closeHelpPane();
+		heading.textContent = ``;
+		gaugeParts.forEach(el => el.style.visibility = `hidden`);
+		if (judgRangePart !== null) judgRangePart.style.visibility = `hidden`;
+		speedChangeParts.forEach(el => el.style.visibility = `hidden`);
+		[`lblAppearancePos`, `lblAppearanceBar`, `lnkLockBtn`].forEach(id => {
+			const el = document.getElementById(id);
+			if (el !== null) {
+				host?.appendChild(el);
+				el.style.visibility = `hidden`;
+			}
+		});
+		if (g_shortcutObj[page] !== undefined) {
+			delete g_shortcutObj[page].KeyE;
+			delete g_shortcutObj[page].KeyY;
+		}
+	};
+	const show = name => {
+		current = name;
+		// 付随設定のショートカットは、対応する設定の詳細を表示中だけ有効にする
+		if (g_shortcutObj[page] !== undefined) {
+			if (name === `gauge`) { g_shortcutObj[page].KeyE = { id: `lnkExcessive` }; } else { delete g_shortcutObj[page].KeyE; }
+			if (name === `speed`) { g_shortcutObj[page].KeyY = { id: `btnSpeedChange` }; } else { delete g_shortcutObj[page].KeyY; }
+		}
+		picker?.remove();
+		picker = null;
+		previewCleanup?.();
+		previewCleanup = null;
+		closeHelpPane();
+		heading.textContent = getSettingLabel(name);
+		picker = showPicker ? createSettingPicker(pickerArea, name, { id: `${idPrefix}Pk`, x: 0, y: 0, w, h: 44 }) : null;
+		const gaugeFlg = name === `gauge`;
+		// Appearance の範囲スライダーとロックボタンは、選択中だけ詳細ペインへ移して表示する
+		// (範囲指定のモード以外では、標準画面と同様にスライダーとロックボタンを出さない)
+		const appearanceFlg = name === `appearance`;
+		const rangeFlg = appearanceFlg && g_appearanceRanges.includes(g_stateObj.appearance);
+		const appearanceParts = {
+			lblAppearancePos: { left: 0, top: helpBaseY + 14, width: w - 50, visible: appearanceFlg },
+			lblAppearanceBar: { left: 0, top: helpBaseY - 6, width: w - 50, visible: rangeFlg },
+			lnkLockBtn: { left: w - 44, top: helpBaseY - 6, width: 40, visible: rangeFlg },
+		};
+		Object.entries(appearanceParts).forEach(([id, pos]) => {
+			const el = document.getElementById(id);
+			if (el === null) {
+				return;
+			}
+			(appearanceFlg ? panel : host)?.appendChild(el);
+			Object.assign(el.style, {
+				left: wUnit(pos.left), top: wUnit(pos.top), width: wUnit(pos.width),
+				visibility: pos.visible ? `visible` : `hidden`,
+			});
+		});
+		gaugeParts.forEach(el => el.style.visibility = gaugeFlg ? `visible` : `hidden`);
+		const judgRangeFlg = name === `judgRange`;
+		if (judgRangePart !== null) judgRangePart.style.visibility = judgRangeFlg ? `visible` : `hidden`;
+		const speedChangeFlg = name === `speed` && speedChangeParts.length === 2;
+		speedChangeParts.forEach(el => el.style.visibility = speedChangeFlg ? `visible` : `hidden`);
+		// Gauge・JudgRange は、プレビューの左右配置と同じく概要を左・表 (とExcessive) を右に並べる
+		// (縦に積むと概要が下に押し出されて見づらいため。横幅440px未満では従来の上下配置)
+		const attachedSideFlg = helpPreviewSide && w >= 440 && (gaugeFlg || judgRangeFlg);
+		const bodyW = Math.floor(w * 0.36);
+		const rightX = bodyW + 8;
+		const rightW = w - rightX;
+		if (gaugeParts.length > 0) {
+			Object.assign(gaugeParts[0].style, attachedSideFlg
+				? { left: wUnit(rightX), top: wUnit(helpBaseY), width: wUnit(rightW) }
+				: { left: wUnit(0), top: wUnit(helpBaseY), width: wUnit(w) });
+			gaugeParts.slice(1).forEach(el => Object.assign(el.style,
+				{ left: wUnit(attachedSideFlg ? rightX : 0), top: wUnit(helpBaseY + 60) }));
+		}
+		if (judgRangePart !== null) {
+			Object.assign(judgRangePart.style, attachedSideFlg
+				? { left: wUnit(rightX), top: wUnit(helpBaseY), width: wUnit(rightW), fontSize: wUnit(Math.min(12, 12 * rightW / 405)) }
+				: { left: wUnit(0), top: wUnit(helpBaseY), width: wUnit(w), fontSize: wUnit(Math.min(12, 12 * w / 405)) });
+		}
+		const helpY = helpBaseY + (attachedSideFlg ? 0 : appearanceFlg ? 42 : gaugeFlg ? 90 : judgRangeFlg ? 76 : speedChangeFlg ? 26 : 0);
+		helpArea.style.top = wUnit(helpY);
+		helpArea.style.width = wUnit(attachedSideFlg ? bodyW : w);
+		helpArea.style.height = wUnit(Math.max(60, h - helpY));
+		if (previewItems.includes(name)) {
+			// Opacity・HitPosition・StepZone〜Score は、詳細ヘルプの領域にDisplayプレビューを表示する
+			// (設定変更に合わせて再描画され、判定キャラクタなどはドラッグで位置調整できる)
+			// 横幅に余裕がある場合は、説明を左・プレビューを右に並べてプレビューを大きく見せる
+			const sideFlg = helpPreviewSide && w >= 440;
+			const descW = sideFlg ? Math.floor(w * 0.36) : w - 84;
+			const desc = createDivCss2Label(`${idPrefix}PreviewDesc`, `${g_msgObj[name] ?? ``}`.split(`\n`)[0],
+				{ x: 0, y: 0, w: descW, h: sideFlg ? Math.max(60, h - helpY) : 24, siz: 12, align: C_ALIGN_LEFT });
+			Object.assign(desc.style, sideFlg
+				? { whiteSpace: `normal`, overflow: `hidden`, pointerEvents: C_DIS_AUTO }
+				: { whiteSpace: `nowrap`, overflow: `hidden`, textOverflow: `ellipsis`, pointerEvents: C_DIS_AUTO });
+			// 1行に収まらない説明は、マウスオーバーで全文を表示する
+			desc.title = `${g_msgObj[name] ?? ``}`;
+			helpArea.appendChild(desc);
+			const preview = createDisplayPreview(helpArea, sideFlg
+				? { x: descW + 8, y: 0, w: w - descW - 8, h: Math.max(60, h - helpY), toggleOnClick, toggleHint }
+				: { x: 0, y: 24, w, h: Math.max(60, h - helpY - 24), toggleOnClick, toggleHint });
+			// ドラッグで調整した位置を初期状態に戻す (標準画面のResetボタンと同じ処理)
+			const resetBtn = createCss2Button(`${idPrefix}PreviewReset`, `Reset`, () => {
+				if (resetDisplayPreviewPositions()) {
+					preview.refresh();
+				}
+			}, { x: sideFlg ? 0 : w - 80, y: sideFlg ? Math.max(60, h - helpY) - 24 : 2, w: 80, h: 20, siz: 11, groupName: page }, g_cssObj.button_Reset);
+			helpArea.appendChild(resetBtn);
+			previewCleanup = () => {
+				preview.remove();
+				desc.remove();
+				g_handler.removeByContainer(resetBtn);
+				resetBtn.remove();
+			};
+			return;
+		}
+		// Gauge は Excessive の説明も含めて表示する
+		const msg = gaugeFlg ? `${g_msgObj.gauge}\n\n[Excessive] ${g_msgObj.excessive}` : g_msgObj[name];
+		// プレビューがある場合は概要と現在値の説明だけを表示し、プレビュー・Canvas側を大きく見せる
+		// 表を右に置く場合は、概要を左列の幅で表示し、選択肢行の名前と説明は縦に積む
+		openHelpPane(helpArea, msg, name, { x: 0, y: 0, w: attachedSideFlg ? bodyW : w, h: Math.max(60, h - helpY), chips: false, previewRate: 0.68, previewSide: helpPreviewSide, summary: `current`, stackedRows: attachedSideFlg, keepNames: gaugeFlg ? [`Excessive`] : [] });
+	};
+	return { show, clear, getCurrent: () => current };
 };
 
 /**
@@ -3365,10 +3956,15 @@ const getHelpCurrentLine = (_msgKey, _stateKey = _msgKey) => {
  * @param {HTMLDivElement} _body 本文の表示先 (スクロール可能な領域)
  * @param {string} _msg g_msgObj の文字列
  * @param {string} _stateKey g_stateObj のキー
+ * @param {object} [_opt] 表示オプション
+ * @param {boolean} [_opt.stackedRows=false] 選択肢行の名前と説明を縦に積むか
+ *   (概要を左・プレビューを右に並べる狭い本文では、名前列10emで説明が数文字幅に潰れるため)
+ * @param {string[]} [_opt.keepNames] 選択肢の絞り込み (hideOptionRows) でも隠さない説明行の名前
+ *   (Gauge の [Excessive] のように、選択肢ではない付随設定の説明に使う)
  * @returns {{ markHelpRows: Function, markCurrentRows: Function, hideOptionRows: Function }}
  *   選択行・現在値の強調を更新する処理、選択肢ごとの説明行 ([名前] 説明) を隠す処理
  */
-const makeHelpBody = (_body, _msg, _stateKey) => {
+const makeHelpBody = (_body, _msg, _stateKey, { stackedRows = false, keepNames = [] } = {}) => {
 	const { sub, subList, currentVals, optNames } = getHelpValueNames(_stateKey);
 
 	// Typeがある設定は、本体の説明文の後にTypeの説明文を続ける
@@ -3394,7 +3990,10 @@ const makeHelpBody = (_body, _msg, _stateKey) => {
 			nameElm.textContent = `[${line.name}]`;
 			nameElm.style.fontWeight = `bold`;
 			descElm.textContent = line.desc;
-			Object.assign(row.style, {
+			Object.assign(row.style, stackedRows ? {
+				display: `grid`, gridTemplateColumns: `1fr`,
+				borderLeft: `3px solid transparent`,
+			} : {
 				display: `grid`, gridTemplateColumns: `10em 1fr`, columnGap: `0.8em`,
 				borderLeft: `3px solid transparent`,
 			});
@@ -3452,6 +4051,7 @@ const makeHelpBody = (_body, _msg, _stateKey) => {
 			if (currentNames.includes(val) && g_lblNameObj[`u_${val}`] !== undefined) currentNames.push(g_lblNameObj[`u_${val}`]);
 		});
 		rowElms.forEach(({ nameList, row }) => {
+			if (nameList.some(name => keepNames.includes(name))) return;
 			if (_summary === true
 				|| (_summary === `current` ? !nameList.some(name => currentNames.includes(name))
 					: !nameList.some(name => names.has(name)))) row.style.display = `none`;
@@ -3641,20 +4241,24 @@ const withHelpPaneLock = _func => {
  * @param {number} _area.w 幅
  * @param {number} _area.h 高さ (プレビューがある設定は、この高さの helpPreviewRate 分をプレビューに使用)
  * @param {boolean|string} [_area.summary=true] true: 概要のみ表示 / 'current': 概要と現在値の説明だけを表示 /
- *   false: 選択肢にある説明だけを表示 (いずれもプレビューがある場合のみ。プレビューが無い場合は全て表示)
+ *   false: 選択肢にある説明だけを表示 (プレビューがある場合、または stackedRows 指定時に絞る。それ以外は全て表示)
  * @param {boolean} [_area.apply=true] プレビューの選択を、実際の設定 (g_stateObj) へ反映するか。
  *   反映する場合、プレビューの自動切替は行わず、設定が使えない場合 (xxxUse: false など) は選択できない。
  *   設定画面に対象の設定がない場合は、反映せず従来どおり (自動切替あり) の表示になる
  * @param {boolean} [_area.chips=true] プレビューの選択肢ボタンを表示するか (Speedの加減速・リング設定・Display設定を含む。
  *   設定側にボタンがある場合に、プレビューを大きく表示したいときは false)
  * @param {number} [_area.previewRate=g_limitObj.helpPreviewRate] 領域の高さのうち、プレビューに使う割合
+ * @param {boolean} [_area.previewSide=false] 概要を左・プレビューを右に並べ、プレビューを高さいっぱいで大きく表示するか
+ *   (横幅440px未満では従来の上下配置。previewRate は使わない)
+ * @param {boolean} [_area.stackedRows=false] 選択肢行の名前と説明を縦に積むか (概要を狭い列に表示する場合)
+ * @param {string[]} [_area.keepNames] 選択肢の絞り込みでも隠さない説明行の名前 (付随設定の説明など)
  */
 const openHelpPane = (_parent, _msg, _stateKey, {
-	x = 0, y = 0, w = g_sWidth, h = g_sHeight, summary = true, apply = true, chips = true, previewRate = g_limitObj.helpPreviewRate,
+	x = 0, y = 0, w = g_sWidth, h = g_sHeight, summary = true, apply = true, chips = true, previewRate = g_limitObj.helpPreviewRate, previewSide = false, stackedRows = false, keepNames = [],
 } = {}) => {
 	closeHelpPane();
 	if (_parent === null || !hasVal(_msg)) return;
-	g_helpPane = { parent: _parent, msg: _msg, stateKey: _stateKey, area: { x, y, w, h }, summary, preview: { apply, chips, rate: previewRate }, rendered: false, stop: () => true };
+	g_helpPane = { parent: _parent, msg: _msg, stateKey: _stateKey, area: { x, y, w, h }, summary, stackedRows, keepNames, preview: { apply, chips, rate: previewRate, side: previewSide }, rendered: false, stop: () => true };
 
 	// オーバーレイ表示中は、ID重複とプレビュー停止処理の競合を避けるため、作成を保留する
 	// (オーバーレイを閉じたときに、closeHelpOverlay が作成する)
@@ -3667,14 +4271,17 @@ const openHelpPane = (_parent, _msg, _stateKey, {
  * 埋め込み表示の詳細ヘルプを作成する (g_helpPane の内容で作成)
  */
 const renderHelpPane = () => {
-	const { parent, msg, stateKey, area: { x, y, w, h }, summary, preview } = g_helpPane;
-	const previewH = hasHelpPreview(stateKey) ? Math.round(h * preview.rate) : 0;
+	const { parent, msg, stateKey, area: { x, y, w, h }, summary, stackedRows, keepNames, preview } = g_helpPane;
+	// 横幅に余裕がある場合は、Displayプレビューと同様に概要を左・プレビューを右に並べて大きく見せる
+	const sideFlg = preview.side && w >= 440 && hasHelpPreview(stateKey);
+	const previewH = hasHelpPreview(stateKey) ? (sideFlg ? h : Math.round(h * preview.rate)) : 0;
+	const bodyW = sideFlg ? Math.floor(w * 0.36) : w;
 
 	const root = createEmptySprite(parent, `helpPane`, { x, y, w, h });
 	const body = createEmptySprite(root, `helpPaneBody`, {
-		x: 0, y: 0, w, h: h - (previewH > 0 ? previewH + 10 : 0), overflowY: `auto`, pointerEvents: C_DIS_AUTO,
+		x: 0, y: 0, w: bodyW, h: sideFlg ? h : h - (previewH > 0 ? previewH + 10 : 0), overflowY: `auto`, pointerEvents: C_DIS_AUTO,
 	});
-	const { markHelpRows, markCurrentRows, hideOptionRows } = makeHelpBody(body, msg, stateKey);
+	const { markHelpRows, markCurrentRows, hideOptionRows } = makeHelpBody(body, msg, stateKey, { stackedRows: sideFlg || stackedRows, keepNames });
 	g_helpPane.markCurrentRows = markCurrentRows;
 	g_helpSelectHook = markHelpRows;
 	g_helpPane.rendered = true;
@@ -3687,12 +4294,19 @@ const renderHelpPane = () => {
 		g_helpPreviewStop = () => true;
 		// 埋め込み表示は設定側のボタンと並ぶため、Displayプレビューの選択肢は設定リストの順 (OFF, ON, ...) に合わせる
 		// (オーバーレイは説明文の順 (ON, OFF, ...) のまま)
-		if (makeHelpPreviewArea(root, stateKey, h - previewH, previewH, { x: 0, w, apply: preview.apply, chips: preview.chips, optionOrder: `setting` })) {
+		const previewArea = sideFlg
+			? { x: bodyW + 8, w: w - bodyW - 8, apply: preview.apply, chips: preview.chips, optionOrder: `setting` }
+			: { x: 0, w, apply: preview.apply, chips: preview.chips, optionOrder: `setting` };
+		if (makeHelpPreviewArea(root, stateKey, sideFlg ? 0 : h - previewH, previewH, previewArea)) {
 			g_helpPane.stop = g_helpPreviewStop;
 		} else {
 			// プレビューが描画されなかった場合は、本文に領域を明け渡す
+			body.style.width = wUnit(w);
 			body.style.height = wUnit(h);
 		}
+	} else if (stackedRows) {
+		// 表などを右に置く狭い左列では、プレビューが無くても概要と現在値の説明だけを表示する
+		hideOptionRows(summary);
 	}
 };
 
@@ -6087,9 +6701,11 @@ const resetDisplayPreviewPositions = () => {
  * @param {number} [_pos.w=g_sWidth]
  * @param {number} [_pos.h=g_sHeight]
  * @param {number} [_pos.rate] 縮小率 (省略時は領域に収まる率)
+ * @param {boolean} [_pos.toggleOnClick=false] 要素を直接触って、対応する表示設定のON/OFFを切り替えられるようにするか
+ * @param {boolean} [_pos.toggleHint=false] 切り替えられる要素を破線枠 (ホバーで実線) と案内表示で示すか
  * @returns {{root: HTMLElement, refresh: Function, remove: Function}}
  */
-const createDisplayPreview = (_parent, { x = 0, y = 0, w = g_sWidth, h = g_sHeight, rate } = {}) => {
+const createDisplayPreview = (_parent, { x = 0, y = 0, w = g_sWidth, h = g_sHeight, rate, toggleOnClick = false, toggleHint = false } = {}) => {
 	const playW = g_headerObj.playingWidth || g_sWidth;
 	const playH = g_headerObj.playingHeight || g_sHeight;
 	const scale = rate ?? Math.min(w / playW, h / playH);
@@ -6109,12 +6725,117 @@ const createDisplayPreview = (_parent, { x = 0, y = 0, w = g_sWidth, h = g_sHeig
 		transformOrigin: `top left`,
 	});
 
+	// 進行中のプレビュー要素ジェスチャの後始末 (再描画・削除時にまとめて取り消すため)
+	const activeGestures = new Set();
+	const cancelGestures = () => [...activeGestures].forEach(end => end());
+
+	let toggleHintEl = null;
+	if (toggleOnClick && toggleHint) {
+		// タッチでも分かるよう、プレビュー左上に短い案内を出す (操作は通す)
+		const hint = createDivCss2Label(`previewToggleHint`, g_lblNameObj.previewToggleHint,
+			{ x: 4, y: 4, w: Math.min(w - 8, 280), h: 18, siz: 11, align: C_ALIGN_LEFT });
+		Object.assign(hint.style, {
+			width: `auto`, maxWidth: wUnit(Math.min(w - 8, 320)),
+			background: `rgba(0,0,0,0.55)`, color: `#ffffff`, borderRadius: `4px`,
+			padding: `1px 6px`, pointerEvents: C_DIS_NONE, whiteSpace: `nowrap`, overflow: `hidden`,
+		});
+		root.appendChild(hint);
+		toggleHintEl = hint;
+	}
+
 	const refresh = () => {
 		if (!root.isConnected) {
 			return;
 		}
+		// 再描画で要素が消える前に、進行中のジェスチャを取り消す (windowリスナーを残さない)
+		cancelGestures();
 		deleteChildspriteAll(`previewFrame`);
 		buildPreviewUI(frame, playW, playH, scale);
+		if (toggleOnClick) {
+			// プレビュー要素を直接触って、対応する表示設定のON/OFFを切り替える
+			// (ドラッグ可能な要素は、移動量が小さい場合だけクリックとして扱う)
+			const toggleTargets = {
+				d_stepzone: `[id^="previewStep"], #previewDisableBox_StepZone, #previewDisableBox_StepZone_Rev`,
+				d_judgment: `[id^="previewGrp_"], #previewDisableBox_Judgment`,
+				d_lifegauge: `#previewLifeBack, #previewLifeBar, #previewLifeNum, #previewDisableBox_LifeGauge`,
+				d_score: `[id^="previewScore"], #previewDisableBox_Score`,
+				d_musicinfo: `#previewCredit, #previewDifName, #previewTime1, #previewTime2, #previewGauge, #previewDisableBox_MusicInfo, #previewDisableBox_GaugeName`,
+			};
+			// 変更が無効な設定 (xxxUse: false の常時表示・非表示、リングのみの譜面など) は、
+			// 値を変えられないため、押せる表示 (破線枠・pointer・案内) も付けない
+			// (stepSetting 側でも弾かれるが、見た目と実態を合わせる。ドラッグ可能な要素の位置調整は従来どおり)
+			const enabledTargets = Object.entries(toggleTargets)
+				.filter(([name]) => hasSettingDef(name) && !isSettingDisabled(name));
+			if (toggleHintEl !== null) {
+				toggleHintEl.style.display = enabledTargets.length > 0 ? `` : C_DIS_NONE;
+			}
+			enabledTargets.forEach(([name, selector]) => {
+				frame.querySelectorAll(selector).forEach(el => {
+					el.style.pointerEvents = C_DIS_AUTO;
+					el.style.cursor = `pointer`;
+					el.title = `${getSettingLabel(name)}: ${g_stateObj[name]}`
+						+ (toggleHint ? ` (${g_lblNameObj.cardToggleHint})` : ``);
+					if (toggleHint) {
+						// 押せる要素が分かるよう常時うっすら破線枠を出し、ホバーで実線にする
+						// (OFF時の「✕ ○○」表示も同じ対象に含まれる)
+						const hintColor = g_headerObj.baseBrightFlg ? `rgba(204,102,0,0.65)` : `rgba(255,204,102,0.65)`;
+						el.style.outline = `2px dashed ${hintColor}`;
+						el.style.outlineOffset = `-2px`;
+						el.addEventListener(`mouseenter`, () => { el.style.outlineStyle = `solid`; });
+						el.addEventListener(`mouseleave`, () => { el.style.outlineStyle = `dashed`; });
+					}
+					// 主ボタン (タッチ含む) の、ほぼ動かさない操作だけをクリックとして扱う
+					// (ドラッグして開始位置付近へ戻して離した場合も、途中の最大移動量で切り替えを抑止する)
+					let downPos = null;
+					let downId = null;
+					let maxDist = 0;
+					const trackMove = e => {
+						if (downPos !== null && e.pointerId === downId) {
+							maxDist = Math.max(maxDist, Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y));
+						}
+					};
+					const endGesture = () => {
+						downPos = null;
+						downId = null;
+						activeGestures.delete(endGesture);
+						window.removeEventListener(`pointermove`, trackMove, true);
+						window.removeEventListener(`pointerup`, finishGesture, true);
+						window.removeEventListener(`pointercancel`, finishGesture, true);
+					};
+					// 要素の外で離した場合も後始末できるよう、終了は window のキャプチャ段階で受ける
+					// (ドラッグできない要素では pointerup が要素に届かず、リスナーが残って積み上がるため。
+					//  切り替えは、要素の上で離した場合だけ行う)
+					const finishGesture = e => {
+						if (downPos === null || e.pointerId !== downId) {
+							return;
+						}
+						const toggleFlg = e.type === `pointerup` && e.button === 0 && maxDist < 5
+							&& Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y) < 5
+							&& (e.target === el || el.contains(e.target));
+						endGesture();
+						if (toggleFlg) {
+							// 切り替えはドラッグ終了処理の後に回す
+							// (windowキャプチャで先に切り替えると、プレビュー再構築でドラッグ側リスナーが消え、
+							//  5px未満ドラッグの位置保存がされず元の位置に戻ってしまうため)
+							setTimeout(() => stepSetting(name, 1), 0);
+						}
+					};
+					el.addEventListener(`pointerdown`, e => {
+						if (e.button !== 0 || downPos !== null) {
+							return;
+						}
+						downPos = { x: e.clientX, y: e.clientY };
+						downId = e.pointerId;
+						maxDist = 0;
+						activeGestures.add(endGesture);
+						// ドラッグ処理が伝播を止めても移動量と終了を追えるよう、window のキャプチャ段階で受ける
+						window.addEventListener(`pointermove`, trackMove, true);
+						window.addEventListener(`pointerup`, finishGesture, true);
+						window.addEventListener(`pointercancel`, finishGesture, true);
+					});
+				});
+			});
+		}
 	};
 	refresh();
 
@@ -6130,6 +6851,7 @@ const createDisplayPreview = (_parent, { x = 0, y = 0, w = g_sWidth, h = g_sHeig
 		refresh,
 		remove: () => {
 			unsubscribe();
+			cancelGestures();
 			g_handler.removeByContainer(root);
 			root.remove();
 		},
