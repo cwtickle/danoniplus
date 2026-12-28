@@ -55,7 +55,7 @@
         // 高さが伸びた分は、カード一覧と詳細領域に配分する
         const detailH = 220 + Math.max(0, Math.floor((g_sHeight - 500) * 2 / 3));
         const detailY = g_sHeight - 100 - detailH;
-        const cardsY = 84;
+        const cardsY = 100;
         const cardsH = Math.max(80, detailY - cardsY - 8);
 
         const main = createEmptySprite(divRoot, `tileMain`, { x: marginX, y: 0, w: areaW, h: g_sHeight });
@@ -81,9 +81,9 @@
                 x: i * (tabW + 6), y: 48, w: tabW, h: 28, siz: 13, groupName: PAGE,
             }, g_cssObj.button_Default)
         ));
-        // 初期値と異なる設定の件数 (全グループ分)
+        // 初期値と異なる設定の件数 (全グループ分)。タブやData Saveと重ならないよう、タブの下の行に置く
         const countLabel = createDivCss2Label(`tileNonDefaultCount`, ``,
-            { x: areaW - 260, y: 52, w: 160, h: 20, siz: 12, align: C_ALIGN_RIGHT });
+            { x: 0, y: 78, w: areaW, h: 18, siz: 12, align: C_ALIGN_RIGHT });
         main.appendChild(countLabel);
         const updateCount = () => {
             const count = visibleGroups.flatMap(group => getSettingItems(group.page))

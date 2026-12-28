@@ -3214,6 +3214,7 @@ const createSettingCards = (_parent, _items, {
 			return;
 		}
 		const usable = names.filter(isUsable);
+		const prevCurrent = current;
 		if (!usable.includes(current)) {
 			const idx = names.indexOf(current);
 			const next = [...names.slice(Math.max(idx, 0)), ...names.slice(0, Math.max(idx, 0))].find(isUsable) ?? ``;
@@ -3224,6 +3225,7 @@ const createSettingCards = (_parent, _items, {
 				}
 			}
 		}
+		const prevTop = cards.get(current)?.card.style.top;
 		let pos = 0;
 		names.forEach(name => {
 			const { card, label } = cards.get(name);
@@ -3249,6 +3251,10 @@ const createSettingCards = (_parent, _items, {
 			pos++;
 		});
 		inner.style.height = wUnit(Math.ceil(pos / colNum) * (cardH + gap));
+		// 再配置で選択中カードが表示範囲外へ出た場合だけ追従する (値だけの更新ではスクロールしない)
+		if (current !== prevCurrent || cards.get(current)?.card.style.top !== prevTop) {
+			scrollToCurrent();
+		}
 	};
 	const select = name => {
 		if (!isUsable(name) || !names.includes(name)) {
@@ -3262,14 +3268,16 @@ const createSettingCards = (_parent, _items, {
 		scrollToCurrent();
 		return true;
 	};
-	/** 使える設定の中で、選択を前後に動かす (端で止まらずに回る) */
+	/** 使える設定の中で、選択を前後に動かす (端で止まらずに回る。上下移動は列数分のオフセットを保つ) */
 	const moveItem = dir => {
 		const usable = names.filter(isUsable);
 		if (usable.length === 0) {
 			return false;
 		}
 		const idx = usable.indexOf(current);
-		return select(usable[nextPos(idx < 0 ? 0 : idx, Math.sign(dir) || 1, usable.length)]);
+		// 一覧が列数より短い場合でも折り返しが正しくなるよう、オフセットを一覧の長さで正規化する
+		const offset = (dir || 1) % usable.length;
+		return select(usable[nextPos(idx < 0 ? 0 : idx, offset, usable.length)]);
 	};
 	const unsubscribe = onSettingChange(null, refresh);
 	refresh();
