@@ -393,7 +393,12 @@ const titleInit = (_initFlg = false) => {
 			const parts = _val.split(`,`).map(file => getSkinFileLabel(file.trim()))
 				.filter(part => part.name !== ``);
 			const nonDefaultParts = parts.filter(part => part.name !== `default`);
-			return (nonDefaultParts.length > 0 ? nonDefaultParts : [{ name: `default`, parent: `` }])
+			// defaultのみの候補でも親ディレクトリ名を残し、同名候補の区別に使えるようにする
+			// (例: a/default$b/default → default (a) / default (b))。同一ファイルの重複は1つにまとめる
+			const displayParts = (nonDefaultParts.length > 0 ? nonDefaultParts : parts)
+				.filter((part, num, arr) => arr.findIndex(other => other.name === part.name
+					&& (!_withParentFlg || other.parent === part.parent)) === num);
+			return (displayParts.length > 0 ? displayParts : [{ name: `default`, parent: `` }])
 				.map(part => _withParentFlg && part.parent !== `` ? `${part.name} (${part.parent})` : part.name)
 				.join(`,`);
 		};
