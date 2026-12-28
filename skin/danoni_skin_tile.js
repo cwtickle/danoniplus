@@ -92,108 +92,43 @@
         // 下部の詳細 (選択中の設定の詳細ヘルプ / Displayプレビュー。選択肢はカードの反対段のチップで出すため、pickerは表示しない)
         const detail = createSettingDetail(detailArea, { idPrefix: `tile`, host, page: PAGE, x: 0, y: 0, w: areaW, h: detailH, compact: true, toggleOnClick: true, toggleHint: true, showPicker: false, helpPreviewSide: true });
 
-        // 選択肢のチップ帯 (選択中のカードと反対の段に重ねて表示する)
+        // 選択肢帯 (選択中のカードと反対の段に重ねて表示する)
         // 右端に段切り替えボタンと閉じるボタンを常時置き、タッチだけでも反対段のカードへ選択を移したり、
-        // 帯を閉じて2段ともカードを見たりできるようにする (チップ帯が反対段を覆うため)
+        // 帯を閉じて2段ともカードを見たりできるようにする (帯が反対段を覆うため)
         // 閉じている間は段切り替えボタンも帯と一緒に隠れる (2段とも直接押せるため不要)
-        const chipBand = createEmptySprite(main, `tileChipBand`, { x: 0, y: cardsY + cardH + 8, w: areaW, h: cardH, compact: true });
-        Object.assign(chipBand.style, {
-            background: g_headerObj.baseBrightFlg ? `#f4f4f4` : `#101028`,
-            borderRadius: `8px`, zIndex: `5`, overflowY: C_DIS_AUTO, overflowX: `hidden`, pointerEvents: C_DIS_AUTO,
-        });
+        // 初期表示とグループ切り替え直後は閉じた状態で、2段ともカードが見える
+        // (別のカードの選択で開く。ON/OFF型は再押しで閉じられないため、閉じた状態から始める)
         let cards = null;
         let currentRow = 0;
-        // 選択肢帯の開閉 (初期表示とグループ切り替え直後は閉じた状態で、2段ともカードが見える。
-        // 別のカードの選択で開く。ON/OFF型は再押しで閉じられないため、閉じた状態から始める)
-        let bandOpen = false;
-        let markedCard = null;
-        const rowSwitchW = 72;
-        const bandCloseW = 64;
-        const rowSwitchBtn = createCss2Button(`tileRowSwitch`, g_lblNameObj.tileRowSwitchDown, () => {
-            if (cards === null) {
-                return;
-            }
-            // 同じ列の反対段へ移る (端の列で反対段にカードが無い場合は、その段の最後のカードへ移る)
-            cards.moveRow(currentRow === 0 ? 1 : -1);
-        }, {
-            x: areaW - bandCloseW - rowSwitchW - 12, y: 4, w: rowSwitchW, h: Math.max(24, cardH - 8), siz: 12, groupName: PAGE,
-        }, g_cssObj.button_Default);
-        chipBand.appendChild(rowSwitchBtn);
-        const bandCloseBtn = createCss2Button(`tileBandClose`, g_lblNameObj.tileBandClose, () => setBandOpen(false), {
-            x: areaW - bandCloseW - 4, y: 4, w: bandCloseW, h: Math.max(24, cardH - 8), siz: 12, groupName: PAGE,
-        }, g_cssObj.button_Default);
-        chipBand.appendChild(bandCloseBtn);
-        // ON/OFF型かどうか (カード一覧部品の切り替え判定と同じ)
-        const isToggleName = name => {
-            const def = g_settingDefs[name];
-            return def !== undefined && (def.pattern === undefined || def.pattern === `toggle`)
-                && (def.list?.() ?? g_settings[`${name}s`] ?? []).length === 2;
-        };
-        // 開閉の表示反映 (帯の表示・非表示と、選択中カードの印・title)
-        const applyBandMark = () => {
-            chipBand.style.display = bandOpen ? `` : C_DIS_NONE;
-            if (markedCard !== null) {
-                markedCard.style.outline = ``;
-                markedCard = null;
-            }
-            const selected = cards?.getSelected() ?? ``;
-            const card = selected === `` ? null : document.getElementById(`tileCardsCard${selected}`);
-            if (card !== null) {
-                markedCard = card;
-                if (!bandOpen) {
-                    // 閉じている間は破線の枠で示す (もう一度押すと開くことが分かるように)
-                    card.style.outline = `2px dashed currentColor`;
-                    card.style.outlineOffset = `-4px`;
-                }
-                if (!isToggleName(selected)) {
-                    card.title = bandOpen ? g_lblNameObj.tileBandCloseHint : g_lblNameObj.tileBandOpenHint;
-                }
-            }
-        };
-        const setBandOpen = open => {
-            bandOpen = open;
-            applyBandMark();
-        };
-        // Oキーで開閉する (ショートカットは非表示ボタンのクリックに割り当てる)
-        main.appendChild(createCss2Button(`tileBandToggle`, ``, () => setBandOpen(!bandOpen),
-            { x: 0, y: 0, w: 0, h: 0, groupName: PAGE }));
-        let chipPicker = null;
-        let chipName = ``;
-        const showChips = name => {
-            if (name === chipName && chipPicker !== null) {
-                chipPicker.update();
-                return;
-            }
-            chipName = name;
-            chipPicker?.remove();
-            chipPicker = null;
-            if (name === ``) {
-                return;
-            }
-            const def = g_settingDefs[name];
-            const list = def?.list?.() ?? g_settings[`${name}s`] ?? [];
-            const sliderFlg = def?.pattern !== undefined ? def.pattern === `slider` : list.length > 12;
-            // 選択肢の幅は全体の幅に合わせる (全体の幅自体に上限があるため、横長画面ではチップが1行に多く並ぶ。
-            // 段切り替え・閉じるボタンの分は引く。スライダーも同じ幅にそろえる)
-            const chipW = areaW - 16 - rowSwitchW - bandCloseW - 8;
-            chipPicker = createSettingPicker(chipBand, name, sliderFlg
-                ? { id: `tileChipPk`, pattern: `slider`, x: 8, y: Math.max(0, (cardH - 44) / 2), w: chipW, maxW: chipW, h: 44 }
-                : { id: `tileChipPk`, pattern: `chips`, x: 8, y: 3, w: chipW, maxW: chipW, h: 24, siz: 13 });
-        };
-        // チップ帯は、選択中のカードと反対の段に置く (再配置で段が変わった場合も追従する)
+        const band = createSettingChoiceBand(main, {
+            idPrefix: `tile`, page: PAGE, x: 0, y: cardsY + cardH + 8, w: areaW, h: cardH,
+            extraButtons: [{
+                id: `tileRowSwitch`, label: g_lblNameObj.tileRowSwitchDown, w: 72,
+                onClick: () => {
+                    if (cards === null) {
+                        return;
+                    }
+                    // 同じ列の反対段へ移る (端の列で反対段にカードが無い場合は、その段の最後のカードへ移る)
+                    cards.moveRow(currentRow === 0 ? 1 : -1);
+                },
+            }],
+            markElement: name => document.getElementById(`tileCardsCard${name}`),
+        });
+        const rowSwitchBtn = band.extraButtons[0];
+        // 選択肢帯は、選択中のカードと反対の段に置く (再配置で段が変わった場合も追従する)
         // 段切り替えボタンの表示も、移る先の段に合わせる
         const placeChipBand = info => {
             currentRow = info.row;
-            chipBand.style.top = wUnit(cardsY + (info.row === 0 ? cardH + 8 : 0));
+            band.setY(cardsY + (info.row === 0 ? cardH + 8 : 0));
             rowSwitchBtn.textContent = info.row === 0 ? g_lblNameObj.tileRowSwitchDown : g_lblNameObj.tileRowSwitchUp;
-            applyBandMark();
+            band.refreshMark();
         };
 
         const selectGroup = group => {
             currentGroupName = group.name;
             tabs.select(group);
             // グループ切り替え直後も、全体の設定が見えるよう閉じた状態にする
-            bandOpen = false;
+            band.setOpen(false);
             cards?.remove();
             cards = createSettingCards(main, getSettingItems(group.page), {
                 // 並びは行方向 (1段目に1,2,3…、2段目に続き) にし、見える範囲を超える分は右へスクロールする
@@ -203,24 +138,23 @@
                 // ←→は設定によらず列の移動に統一し、値の調整は , / . キーに寄せる
                 shortcutPage: PAGE, highlightNonDefault: true, toggleOnClick: true, valueKeys: true, sliderArrowValue: false,
                 // 別のカードを選んだら選択肢帯を開く (閉じた状態からでも選択肢が見えるように)
-                onSelect: (name, info) => { bandOpen = true; detail.show(name); showChips(name); placeChipBand(info); },
+                onSelect: (name, info) => { detail.show(name); band.show(name); band.setOpen(true); placeChipBand(info); },
                 // 選択中のカードをもう一度押したら開閉する。ON/OFF型は値の切り替えが主のため、
                 // 開いているときは閉じず、閉じているときだけ開く (閉じるのは帯のボタンかOキー)
-                onReselect: name => setBandOpen(isToggleName(name) ? true : !bandOpen),
+                onReselect: name => band.setOpen(isToggleSetting(name) ? true : !band.isOpen()),
                 onRefresh: placeChipBand,
             });
-            main.appendChild(chipBand);
+            main.appendChild(band.element);
             // カード一覧の生成時の初期選択でも onSelect が呼ばれるため、ここで閉じた状態に戻す
-            bandOpen = false;
-            applyBandMark();
+            band.setOpen(false);
             const first = cards.getSelected();
             if (first !== ``) {
                 detail.show(first);
-                showChips(first);
+                band.show(first);
                 placeChipBand(cards.getSelectedInfo());
             } else {
                 detail.clear();
-                showChips(``);
+                band.show(``);
             }
         };
         selectGroup(currentGroup);

@@ -2504,9 +2504,12 @@ const g_settingShortcutRegs = [];
  * @returns {function} 登録解除用の関数
  */
 const onSettingChange = (_keys, _func) => {
-	const listener = { keys: _keys === null ? null : [_keys].flat(), func: _func };
+	const listener = { keys: _keys === null ? null : [_keys].flat(), func: _func, active: true };
 	g_settingListeners.push(listener);
 	return () => {
+		// 通知の途中で解除された場合も、その通知では呼ばれないようにする
+		// (通知先一覧のコピーを回しているため、配列から外すだけでは残ってしまう)
+		listener.active = false;
 		g_settingListeners = g_settingListeners.filter(val => val !== listener);
 	};
 };
@@ -2515,6 +2518,7 @@ const onSettingChange = (_keys, _func) => {
  * 設定画面に登録された通知先をすべて破棄する (画面の切り替え時)
  */
 const clearSettingListeners = () => {
+	g_settingListeners.forEach(listener => { listener.active = false; });
 	g_settingListeners = [];
 	g_settingCleanups.splice(0).reverse().forEach(func => func());
 	g_settingShortcutRegs.length = 0;
@@ -2528,8 +2532,9 @@ const clearSettingListeners = () => {
  */
 const notifySettingChange = _key => {
 	refreshHelpPane(_key);
-	[...g_settingListeners].forEach(({ keys, func }) => {
-		if (_key === undefined || keys === null || keys.includes(_key)) {
+	[...g_settingListeners].forEach(listener => {
+		const { keys, func } = listener;
+		if (listener.active && (_key === undefined || keys === null || keys.includes(_key))) {
 			try {
 				func(_key);
 			} catch (e) {
@@ -2907,6 +2912,33 @@ const createSettingHeader = (_divRoot, _page, {
 };
 
 /**
+ * ON/OFF型の設定かどうか (pickerのtoggle判定と同じ: pattern指定があればそれを優先し、無ければ選択肢2つ)
+ * @param {string} _name 設定名
+ * @returns {boolean}
+ */
+const isToggleSetting = _name => {
+	const def = g_settingDefs[_name];
+	if (def === undefined || (def.pattern !== undefined && def.pattern !== `toggle`)) {
+		return false;
+	}
+	return (def.list?.() ?? g_settings[`${_name}s`] ?? []).length === 2;
+};
+
+/**
+ * スライダー型の設定かどうか (pickerの既定判定と同じ: pattern指定があればそれを優先し、無ければ選択肢13以上)
+ * @param {string} _name 設定名
+ * @returns {boolean}
+ */
+const isSliderSetting = _name => {
+	const def = g_settingDefs[_name];
+	if (def === undefined) {
+		return false;
+	}
+	return def.pattern !== undefined ? def.pattern === `slider`
+		: (def.list?.() ?? g_settings[`${_name}s`] ?? []).length > 12;
+};
+
+/**
  * 設定値の変更部品。設定画面のボタンとは別の場所に、同じ設定を操作する部品を置く
  * - 表示パターンは設定定義の pattern が既定で、呼び出し側の pattern で上書きできる
  *   slider: スライダーと左右ボタンで選ぶ (左右ボタンは1目盛りずつ微調整) / toggle: 2択ボタン / stepper: 「 < 」 現在値 「 > 」 / popup: ボタンを押すと全選択肢が出て選ぶ
@@ -2946,8 +2978,12 @@ const createSettingPicker = (_parent, _settingName, {
 	let renderedList = [];
 	let slider = null;
 	let valEl = null;
+	let disposed = false;
 
 	const rebuild = () => {
+		if (disposed) {
+			return;
+		}
 		g_handler.removeByContainer(picker);
 		picker.textContent = ``;
 		controls.length = 0;
@@ -3085,7 +3121,7 @@ const createSettingPicker = (_parent, _settingName, {
 	};
 
 	const update = () => {
-		if (!picker.isConnected) {
+		if (disposed || !picker.isConnected) {
 			return;
 		}
 		const disabled = isSettingDisabled(_settingName);
@@ -3115,6 +3151,9 @@ const createSettingPicker = (_parent, _settingName, {
 	rebuild();
 	// 選択肢自体が変わる場合 (譜面切り替えなど) に備え、全体通知では作り直す
 	const unsubscribe = onSettingChange([_settingName, `${_settingName}Type`], key => {
+		if (disposed) {
+			return;
+		}
 		const list = getList();
 		if (key === undefined || list.length !== renderedList.length ||
 			list.some((val, idx) => `${val}` !== `${renderedList[idx]}`)) {
@@ -3124,6 +3163,11 @@ const createSettingPicker = (_parent, _settingName, {
 		}
 	});
 	const remove = () => {
+		if (disposed) {
+			return;
+		}
+		// 破棄後に通知や再描画が届いても、切り離した部品へリスナーを登録し直さない
+		disposed = true;
 		unsubscribe();
 		g_handler.removeByContainer(picker);
 		picker.remove();
@@ -3477,14 +3521,6 @@ const createSettingCards = (_parent, _items, {
 	};
 	let current = selected !== undefined && names.includes(selected) ? selected : ``;
 	const isUsable = name => hasSettingDef(name) && !isSettingDisabled(name);
-	// ON/OFF型かどうか (pickerのtoggle判定と同じ: pattern指定があればそれを優先し、無ければ選択肢2つ)
-	const isToggle = name => {
-		const def = g_settingDefs[name];
-		if (def === undefined || (def.pattern !== undefined && def.pattern !== `toggle`)) {
-			return false;
-		}
-		return (def.list?.() ?? g_settings[`${name}s`] ?? []).length === 2;
-	};
 	const cards = new Map();
 	items.forEach(({ name, label }) => {
 		const card = createCss2Button(`${id}Card${name}`, ``, evt => {
@@ -3494,7 +3530,7 @@ const createSettingCards = (_parent, _items, {
 			}
 			const reselectFlg = name === current;
 			// ON/OFF型は選択と同時に切り替える (選択を先に行い、詳細ペインを表示してから値を変える)
-			if (select(name) && toggleOnClick && isToggle(name)) {
+			if (select(name) && toggleOnClick && isToggleSetting(name)) {
 				stepSetting(name, 1);
 			}
 			// 選択中のカードをもう一度押した場合は、利用側へ知らせる (選択肢の開閉などに使う)
@@ -3560,7 +3596,7 @@ const createSettingCards = (_parent, _items, {
 				width: wUnit(cardW), height: wUnit(cardH),
 			});
 			const { nonDefault, subText, color } = getSettingHighlight(name, highlightNonDefault);
-			const toggleFlg = toggleOnClick && isToggle(name);
+			const toggleFlg = toggleOnClick && isToggleSetting(name);
 			card.title = toggleFlg ? `${label}: ${g_lblNameObj.cardToggleHint}` : ``;
 			card.style.cursor = toggleFlg ? `pointer` : ``;
 			// 付随設定の表示で3行になる場合、<br> がflex項目として高さを持ち上下にはみ出すため、
@@ -3649,15 +3685,6 @@ const createSettingCards = (_parent, _items, {
 		refresh();
 	}
 	scrollToCurrent();
-	// スライダー型かどうか (pickerの既定判定と同じ: pattern指定があればそれを優先し、無ければ選択肢13以上)
-	const isSlider = name => {
-		const def = g_settingDefs[name];
-		if (def === undefined) {
-			return false;
-		}
-		return def.pattern !== undefined ? def.pattern === `slider`
-			: (def.list?.() ?? g_settings[`${name}s`] ?? []).length > 12;
-	};
 	/** 選択中の設定の値を前後に動かす (level は stepSetting と同じ。一覧部品の stepValue と同じ形) */
 	const stepValue = (dir, level = 1) => current !== `` && stepSetting(current, dir, { level });
 
@@ -3670,7 +3697,7 @@ const createSettingCards = (_parent, _items, {
 	let shortcutReg = null;
 	if (shortcutPage !== undefined) {
 		const stepOrMove = dir => () => {
-			if (horizontal && sliderArrowValue && isSlider(current)) {
+			if (horizontal && sliderArrowValue && isSliderSetting(current)) {
 				stepSetting(current, dir);
 			} else {
 				// rowMajor の場合は ←→ が前後の項目への移動になる
@@ -3762,6 +3789,171 @@ const createSettingCards = (_parent, _items, {
 	};
 	g_settingCleanups.push(remove);
 	return { id, select, getSelected: () => current, getSelectedInfo: selectedInfo, moveItem, moveRow, stepValue, refresh, remove };
+};
+
+/**
+ * 設定の選択肢帯 (選択中の設定の選択肢を、チップまたはスライダーで横長の帯に表示する)
+ * - スライダー型は横長のスライダー、それ以外は全選択肢のチップで表示する
+ *   (譜面切り替えなどで選択肢数が変わり、スライダー型かどうかが変わった場合は表示形式も切り替える)
+ * - 帯の配置 (反対段に重ねる、下部シート内、展開行など) は利用側が決め、帯自体は幅・位置・開閉・対象設定を受け取る
+ * - 右端に閉じるボタンを置く。利用側のボタン (段切り替えなど) は extraButtons でその左に並べられる
+ * - 閉じている間は、対象設定の要素 (markElement) に破線の枠を付けて示す
+ *   (ON/OFF型はクリックで値が切り替わるため、開閉の案内titleは付けない)
+ * - 開閉のショートカットは、非表示ボタン (${idPrefix}BandToggle) のクリックに割り当てる形で用意する
+ *   (キーの登録自体は inheritSettingShortcuts の extra などで利用側が行う)
+ * @param {HTMLDivElement} _parent 配置先
+ * @param {object} [object]
+ * @param {string} [object.idPrefix=`setting`] 部品IDの接頭辞 (帯は ${idPrefix}ChipBand、pickerは ${idPrefix}ChipPk、
+ *   閉じるボタンは ${idPrefix}BandClose、開閉ボタンは ${idPrefix}BandToggle)
+ * @param {string} [object.page] 呼び出し側の画面名 (ボタンのグループ名)
+ * @param {number} [object.x=0] 帯の左位置
+ * @param {number} [object.y=0] 帯の上位置 (setY で後から変えられる)
+ * @param {number} [object.w] 帯の幅 (既定: g_btnWidth(3 / 4))
+ * @param {number} [object.h=56] 帯の高さ
+ * @param {boolean} [object.open=false] 最初から開いた状態にするか
+ * @param {number} [object.closeW=64] 閉じるボタンの幅
+ * @param {Array<{id: string, label: string, w: number, onClick: function}>} [object.extraButtons=[]]
+ *   閉じるボタンの左に並べる利用側のボタン (段切り替えなど)。戻り値の extraButtons で要素を受け取り、表示名を更新できる
+ * @param {function(string): (HTMLDivElement|null)} [object.markElement] 対象設定の要素を返す関数 (カードなど。閉じている間の印に使う)
+ * @returns {{element: HTMLDivElement, extraButtons: Array<HTMLDivElement>, show: function, setOpen: function,
+ *   toggle: function, isOpen: function, getCurrent: function, setY: function, refreshMark: function, remove: function}}
+ */
+const createSettingChoiceBand = (_parent, {
+	idPrefix = `setting`, page, x = 0, y = 0, w = g_btnWidth(3 / 4), h = 56, open = false, closeW = 64,
+	extraButtons = [], markElement = () => null,
+} = {}) => {
+	const band = createEmptySprite(_parent, `${idPrefix}ChipBand`, { x, y, w, h, compact: true });
+	Object.assign(band.style, {
+		background: g_headerObj.baseBrightFlg ? `#f4f4f4` : `#101028`,
+		borderRadius: `8px`, zIndex: `5`, overflowY: C_DIS_AUTO, overflowX: `hidden`, pointerEvents: C_DIS_AUTO,
+	});
+	// 右端のボタン群 (閉じるボタンと、利用側のボタン)。選択肢の幅はその分を引く
+	const btnH = Math.max(24, h - 8);
+	let extraRight = w - closeW - 4;
+	const extraBtnEls = extraButtons.map(({ id, label, w: btnW, onClick }) => {
+		extraRight -= 8 + btnW;
+		const btn = createCss2Button(id, label, onClick, {
+			x: extraRight, y: 4, w: btnW, h: btnH, siz: 12, groupName: page,
+		}, g_cssObj.button_Default);
+		band.appendChild(btn);
+		return btn;
+	});
+	band.appendChild(createCss2Button(`${idPrefix}BandClose`, g_lblNameObj.tileBandClose, () => setOpen(false), {
+		x: w - closeW - 4, y: 4, w: closeW, h: btnH, siz: 12, groupName: page,
+	}, g_cssObj.button_Default));
+	// 追加ボタンが2個以上の場合は、ボタン間の隙間 (8px) も確保幅に含める
+	// (含めないと、追加ボタンの個数が増えるほど選択肢の右端がボタンに重なる)
+	const extraW = extraButtons.reduce((sum, btn) => sum + btn.w, 0)
+		+ Math.max(0, extraButtons.length - 1) * 8;
+
+	let bandOpen = open;
+	let current = ``;
+	let picker = null;
+	let disposed = false;
+	let pickerSliderFlg = false;
+	let markedEl = null;
+	// 対象要素に付けた印・開閉案内titleを外す (titleは帯が付けたものだけを消す)
+	const clearMark = () => {
+		if (markedEl !== null) {
+			markedEl.style.outline = ``;
+			if (markedEl.title === g_lblNameObj.tileBandCloseHint
+				|| markedEl.title === g_lblNameObj.tileBandOpenHint) {
+				markedEl.title = ``;
+			}
+			markedEl = null;
+		}
+	};
+	// 開閉の表示反映 (帯の表示・非表示と、対象要素の印・title)
+	const refreshMark = () => {
+		band.style.display = bandOpen ? `` : C_DIS_NONE;
+		clearMark();
+		const el = current === `` ? null : markElement(current);
+		if (el !== null) {
+			markedEl = el;
+			if (!bandOpen) {
+				// 閉じている間は破線の枠で示す (もう一度押すと開くことが分かるように)
+				el.style.outline = `2px dashed currentColor`;
+				el.style.outlineOffset = `-4px`;
+			}
+			if (!isToggleSetting(current)) {
+				el.title = bandOpen ? g_lblNameObj.tileBandCloseHint : g_lblNameObj.tileBandOpenHint;
+			}
+		}
+	};
+	const setOpen = _open => {
+		bandOpen = _open;
+		refreshMark();
+	};
+	// 開閉のショートカット用 (帯が隠れている間も押せるよう、帯の外に置く)
+	const toggleBtn = createCss2Button(`${idPrefix}BandToggle`, ``, () => setOpen(!bandOpen),
+		{ x: 0, y: 0, w: 0, h: 0, groupName: page });
+	_parent.appendChild(toggleBtn);
+	// 対象設定のpickerを作る (スライダー型かどうかで表示形式を決める)
+	const buildPicker = name => {
+		pickerSliderFlg = isSliderSetting(name);
+		// 選択肢の幅は帯の幅に合わせる (右端のボタン群の分は引く。スライダーも同じ幅にそろえる)
+		const pickerW = w - 16 - extraW - closeW - 8;
+		picker = createSettingPicker(band, name, pickerSliderFlg
+			? { id: `${idPrefix}ChipPk`, pattern: `slider`, x: 8, y: Math.max(0, (h - 44) / 2), w: pickerW, maxW: pickerW, h: 44 }
+			: { id: `${idPrefix}ChipPk`, pattern: `chips`, x: 8, y: 3, w: pickerW, maxW: pickerW, h: 24, siz: 13 });
+	};
+	// 対象設定の選択肢を表示する (同じ設定の場合は表示の更新だけ行う。
+	// ただし譜面切り替えなどで選択肢数が変わり、スライダー型かどうかが変わった場合はpickerを作り直す)
+	const show = name => {
+		if (disposed) {
+			return;
+		}
+		if (name === current && picker !== null) {
+			if (pickerSliderFlg !== isSliderSetting(name)) {
+				picker.remove();
+				buildPicker(name);
+			} else {
+				picker.update();
+			}
+			refreshMark();
+			return;
+		}
+		current = name;
+		picker?.remove();
+		picker = null;
+		if (name !== ``) {
+			buildPicker(name);
+		}
+		refreshMark();
+	};
+	// 譜面切り替えなどで対象設定の選択肢リストが変わった場合も、表示形式を追従させる
+	// (picker自体は選択肢の変化で作り直すが、チップ／スライダーの別は帯が決めているため)
+	const unsubscribe = onSettingChange(null, key => {
+		if (current !== `` && (key === undefined || key === current || key === `${current}Type`)) {
+			show(current);
+		}
+	});
+	const remove = () => {
+		if (disposed) {
+			return;
+		}
+		disposed = true;
+		unsubscribe();
+		picker?.remove();
+		picker = null;
+		clearMark();
+		g_handler.removeByContainer(band);
+		band.remove();
+		// 開閉ボタンは帯の外にあるため、リスナーを個別に外す (外さないと画面を開くたびに残る)
+		g_handler.removeByContainer(toggleBtn);
+		toggleBtn.remove();
+		const cleanupIdx = g_settingCleanups.indexOf(remove);
+		if (cleanupIdx !== -1) {
+			g_settingCleanups.splice(cleanupIdx, 1);
+		}
+	};
+	g_settingCleanups.push(remove);
+	refreshMark();
+	return {
+		element: band, extraButtons: extraBtnEls, show, setOpen,
+		toggle: () => setOpen(!bandOpen), isOpen: () => bandOpen, getCurrent: () => current,
+		setY: _y => { band.style.top = wUnit(_y); }, refreshMark, remove,
+	};
 };
 
 /**
