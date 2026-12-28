@@ -38,11 +38,6 @@
 
     const sidemenuOptionInit = divRoot => {
 
-        // 楽曲データの表示 (譜面切り替え時に標準の部品が更新するため必要)
-        const musicText = getMusicInfoView();
-        divRoot.appendChild(createDivCss2Label(`lblMusicInfo`, musicText,
-            { ...g_lblPosObj.lblMusicInfo, siz: getFontSize2(musicText, g_btnWidth(3 / 4), { maxSiz: 12 }) }));
-
         // ショートカット (標準の option からカーソルキー系を除いたものを引き継ぎ、一覧のキー操作を加える)
         // 標準の部品がショートカットの表示を作るため、部品を作る前に用意する
         // displayWindowUse / exSettingWindowUse が false の画面は、タブごと出さない
@@ -77,78 +72,11 @@
             }, g_cssObj.button_Default)
         ));
 
-        // 譜面選択 (標準の譜面選択ボタンを操作する。譜面数が多い場合は、譜面選択画面が右側の領域に開く)
-        const lnkDifficulty = document.getElementById(`lnkDifficulty`);
-        const clickStd = id => () => document.getElementById(id).click();
-        multiAppend(side,
-            createCss2Button(`sidemenuDifPrev`, `<`, clickStd(`lnkDifficultyL`), { x: 0, y: 44, w: 26, h: 32, siz: 16, groupName: PAGE }, g_cssObj.button_Default),
-            createCss2Button(`sidemenuDif`, ``, clickStd(`lnkDifficulty`), {
-                x: 28, y: 44, w: SIDE_W - 86, h: 32, siz: 13, groupName: PAGE, cxtFunc: clickStd(`lnkDifficultyL`),
-            }, g_cssObj.button_Default),
-            createCss2Button(`sidemenuDifNext`, `>`, clickStd(`lnkDifficultyR`), { x: SIDE_W - 56, y: 44, w: 26, h: 32, siz: 16, groupName: PAGE }, g_cssObj.button_Default),
-        );
-        // キーモードヘルプ (「?」ボタン) は非表示の標準部品側に残るため、譜面選択の右横へ移して押せるようにする
-        // 表示・非表示は標準側 (setDifficulty) が切り替える
-        const btnKeymodeHelp = document.getElementById(`btnKeymodeHelp`);
-        if (btnKeymodeHelp !== null) {
-            Object.assign(btnKeymodeHelp.style, {
-                left: wUnit(SIDE_W - 28), top: wUnit(44), width: wUnit(28), height: wUnit(32),
-            });
-            side.appendChild(btnKeymodeHelp);
-        }
-        // 譜面選択のショートカット表示は非表示の標準部品側に作られるため、譜面選択ボタンの両端へ移す
-        // 譜面一覧 (L) を使う場合は L) だけ、使わない場合は D) だけを表示する
-        const scDif = document.getElementById(g_headerObj.difSelectorUse ? `scDifficultyList` : `scDifficulty`);
-        if (scDif !== null) {
-            Object.assign(scDif.style, { left: wUnit(0), top: wUnit(44), width: wUnit(26) });
-            side.appendChild(scDif);
-        }
-        // 譜面名は括弧の前で折り返し、幅に合わせて文字を縮小する
-        const updateDif = () => {
-            const dif = document.getElementById(`sidemenuDif`);
-            if (dif === null) {
-                return;
-            }
-            const text = lnkDifficulty.textContent;
-            const parenIdx = Math.max(text.lastIndexOf(`(`), text.lastIndexOf(`（`));
-            const lines = parenIdx > 0 ? [text.slice(0, parenIdx), text.slice(parenIdx)] : [text];
-            dif.textContent = ``;
-            lines.forEach((line, i) => {
-                if (i > 0) {
-                    dif.appendChild(document.createElement(`br`));
-                }
-                dif.appendChild(document.createTextNode(line));
-            });
-            Object.assign(dif.style, {
-                whiteSpace: `normal`, lineHeight: `1.1`, overflow: `hidden`,
-                fontSize: wUnit(getFontSize2(lines.join(`<br>`), SIDE_W - 94, { maxSiz: 13, minSiz: 7 })),
-            });
-        };
-        updateDif();
-        // 譜面名の更新を、標準のボタンの表示から追従する
-        const difObserver = new MutationObserver(updateDif);
-        difObserver.observe(lnkDifficulty, { childList: true, characterData: true, subtree: true });
-        g_settingCleanups.push(() => difObserver.disconnect());
-        // 譜面一覧は scoreDetail と同じく画面中央に置く
-        // 譜面一覧・scoreDetail が開いている間は左右とも半透明にして操作不可にする
-        // (iボタンとData Saveは領域の外に置くため押せる)
-        const difX = (g_sWidth - 445) / 2;
-        setDifSelectorArea(divRoot, {
-            cover: { ...g_windowObj.difCover, x: difX, y: g_windowObj.difCover.y + 30 },
-            list: { ...g_windowObj.difList, x: difX + 165, y: g_windowObj.difList.y + 30 },
+        // ヘッダー (楽曲情報・譜面選択・scoreDetail入口。譜面一覧・scoreDetail表示中は左右をロックする)
+        createSettingHeader(divRoot, PAGE, {
+            parent: side, idPrefix: `sidemenu`, x: 0, y: 44, w: SIDE_W,
+            lockTargets: [side, panel], scoreDetailX: panelX + panelW - 30, scoreDetailY: 40,
         });
-        const updateSidemenuLock = () => {
-            const sd = document.getElementById(`scoreDetail`);
-            const v = document.getElementById(`difList`) !== null
-                || (sd !== null && sd.style.visibility !== `hidden`);
-            [side, panel].forEach(el => {
-                el.style.opacity = v ? 0.4 : 1;
-                el.classList.toggle(`sidemenuLocked`, v);
-            });
-        };
-        const lockObserver = new MutationObserver(updateSidemenuLock);
-        lockObserver.observe(divRoot, { childList: true });
-        g_settingCleanups.push(() => lockObserver.disconnect());
 
         // 右側の領域
         const heading = createDivCss2Label(`sidemenuHeading`, ``, { x: 0, y: 0, w: panelW - 40, h: 30, siz: 18, align: C_ALIGN_LEFT });
@@ -161,22 +89,6 @@
                 siz: getFontSize2(g_lblNameObj.sidemenuShortcutDesc, g_sWidth - 60, { maxSiz: 11, minSiz: 8 }) });
         Object.assign(shortcutDesc.style, { whiteSpace: `nowrap`, overflow: `hidden` });
         divRoot.appendChild(shortcutDesc);
-
-        // 譜面明細: 入口 (i ボタン) を右上へ、明細は一覧・右側より前面へ
-        const btnGraph = document.getElementById(`btnGraph`);
-        if (btnGraph !== null) {
-            [`btnGraph`, `btnGraphB`].forEach(id => {
-                const btn = document.getElementById(id);
-                Object.assign(btn.style, { left: wUnit(panelX + panelW - 30), top: wUnit(40) });
-                divRoot.appendChild(btn);
-            });
-            const sd = document.getElementById(`scoreDetail`);
-            const sdObserver = new MutationObserver(updateSidemenuLock);
-            sdObserver.observe(sd, { attributes: true, attributeFilter: [`style`] });
-            g_settingCleanups.push(() => sdObserver.disconnect());
-            sd.style.left = wUnit((g_sWidth - 460) / 2);
-            divRoot.appendChild(sd);
-        }
 
         // ゲージ詳細・Excessive (Gauge を選んだときだけ表示。表の幅は設定ボタンに合わせる)
         const gaugeParts = [`lblGauge2`, `lblExcessive`, `lnkExcessive`].map(id => document.getElementById(id));

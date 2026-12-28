@@ -29,6 +29,11 @@
 	pointer-events: none !important;
 }
 
+/* 譜面一覧・scoreDetail表示中にロックする領域 (子要素も操作不可にする) */
+.setting_Locked * {
+	pointer-events: none !important;
+}
+
 /* 疑似フルスクリーン */
 html.danoni-pseudo-fullscreen,
 html.danoni-pseudo-fullscreen body {
