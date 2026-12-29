@@ -2415,7 +2415,9 @@ const createOptionWindow = _sprite => {
  * - スキンなどが、設定画面のボタンを介さずに、値の変更・取得を行うために使用する
  * - 値の変更・取得は、stepSetting / getSettingText / isSettingDisabled を使用すること
  * - list: 設定リストが g_settings.xxxs と異なる設定 (Display設定) のみ、設定リストを返す処理
- * @type {Object.<string, { name: string, page: string, linkId: string, unitName: string, skipTerms: number[], isAvailable: Function, list: Function, change: Function, set: Function }>}
+ * - グループ設定 (children を持つ親) は、子設定を束ねて1項目として表示する。親の現在値は value() で返す
+ *   子設定は parent に親の設定名を持ち、一覧・カードには出さない
+ * @type {Object.<string, { name: string, page: string, linkId: string, unitName: string, skipTerms: number[], isAvailable: Function, list: Function, change: Function, set: Function, children: string[], parent: string, label: string, helpKey: string, value: Function, text: Function }>}
  */
 const g_settingDefs = {};
 
@@ -2425,7 +2427,17 @@ const g_settingDefs = {};
  * @returns {boolean}
  */
 const hasSettingDef = _settingName =>
-	g_settingDefs[_settingName] !== undefined && document.getElementById(g_settingDefs[_settingName].linkId) !== null;
+	g_settingDefs[_settingName] !== undefined
+	&& (g_settingDefs[_settingName].linkId === undefined
+		|| document.getElementById(g_settingDefs[_settingName].linkId) !== null);
+
+/**
+ * 設定の現在値 (グループ設定は子設定から組み立てた値)
+ * @param {string} _settingName 設定名
+ * @returns {*} 現在値
+ */
+const getSettingValue = _settingName =>
+	g_settingDefs[_settingName]?.value?.() ?? g_stateObj[_settingName];
 
 /**
  * 設定が使えない状態かどうか (xxxUse: false、リングのみの譜面など。ボタンの無効表示と同じ状態。
@@ -2479,7 +2491,7 @@ const setSettingValue = (_settingName, _val) => {
  */
 const getSettingText = _settingName => {
 	const def = g_settingDefs[_settingName];
-	return def === undefined ? `` : (def.text?.() ?? `${getStgDetailName(g_stateObj[_settingName])}${def.unitName}`);
+	return def === undefined ? `` : (def.text?.() ?? `${getStgDetailName(getSettingValue(_settingName))}${def.unitName}`);
 };
 
 /**
@@ -2550,6 +2562,9 @@ const notifySettingChange = _key => {
  * @returns {string} 表示名 (見つからない場合は設定名そのまま。末尾が Type の場合は「表示名 Type」)
  */
 const getSettingLabel = _settingName => {
+	if (g_settingDefs[_settingName]?.label !== undefined) {
+		return g_settingDefs[_settingName].label;
+	}
 	// 大文字小文字の違いと d_ 接頭辞の有無を吸収して表示名を探す
 	// 正確な形 (先頭を大文字化したキーなど) を最優先し、大小だけ違うキーが
 	// 両方定義されている場合に意図しない方を拾わないようにする
@@ -2602,7 +2617,7 @@ const getSettingGroups = () => [
  */
 const getSettingItems = _page => {
 	let names = Object.values(g_settingDefs)
-		.filter(def => def.page === _page).map(def => def.name);
+		.filter(def => def.page === _page && def.parent === undefined).map(def => def.name);
 	if (_page === `settingsDisplay`) {
 		const idx = names.indexOf(`appearance`);
 		if (idx > 0) {
@@ -2997,10 +3012,10 @@ const createSettingPicker = (_parent, _settingName, {
 			const btnW = Math.min(h, width / 4);
 			const step = dir => () => {
 				const currentList = getList();
-				let idx = currentList.findIndex(val => `${val}` === `${g_stateObj[_settingName]}`);
-				if (idx < 0 && currentList.every(val => Number.isFinite(Number(val))) && Number.isFinite(Number(g_stateObj[_settingName]))) {
+				let idx = currentList.findIndex(val => `${val}` === `${getSettingValue(_settingName)}`);
+				if (idx < 0 && currentList.every(val => Number.isFinite(Number(val))) && Number.isFinite(Number(getSettingValue(_settingName)))) {
 					idx = currentList.reduce((best, val, i) =>
-						Math.abs(Number(val) - Number(g_stateObj[_settingName])) < Math.abs(Number(currentList[best]) - Number(g_stateObj[_settingName])) ? i : best, 0);
+						Math.abs(Number(val) - Number(getSettingValue(_settingName))) < Math.abs(Number(currentList[best]) - Number(getSettingValue(_settingName))) ? i : best, 0);
 				}
 				const nextIdx = dir > 0
 					? Math.min((Math.floor(idx / stepNum) + 1) * stepNum, currentList.length - 1)
@@ -3055,7 +3070,7 @@ const createSettingPicker = (_parent, _settingName, {
 						() => { setSettingValue(_settingName, val); closePopup(); update(); },
 						{ x: 4 + (idx % cols) * itemW, y: 4 + Math.floor(idx / cols) * itemH, w: itemW, h: itemH, siz: getFontSize2(itemText, itemW - 10, { maxSiz: siz }),
 							groupName: g_currentPage }, g_cssObj.button_Default);
-					if (`${val}` === `${g_stateObj[_settingName]}`) {
+					if (`${val}` === `${getSettingValue(_settingName)}`) {
 						item.style.background = `rgba(255,255,255,0.18)`;
 					}
 					popup.appendChild(item);
@@ -3130,7 +3145,7 @@ const createSettingPicker = (_parent, _settingName, {
 			valEl.style.opacity = disabled ? 0.4 : ``;
 		}
 		if (slider !== null) {
-			const idx = getList().findIndex(val => `${val}` === `${g_stateObj[_settingName]}`);
+			const idx = getList().findIndex(val => `${val}` === `${getSettingValue(_settingName)}`);
 			if (idx >= 0) {
 				slider.value = idx;
 			}
@@ -3139,7 +3154,7 @@ const createSettingPicker = (_parent, _settingName, {
 		controls.forEach((btn, idx) => {
 			setButtonDisabled(btn, disabled, { reason: `picker` });
 			if (mode !== `stepper` && mode !== `popup` && mode !== `slider`) {
-				const selected = `${getList()[idx]}` === `${g_stateObj[_settingName]}`;
+				const selected = `${getList()[idx]}` === `${getSettingValue(_settingName)}`;
 				btn.style.background = mode === `chips` && selected ? `rgba(255,255,255,0.22)` : ``;
 				btn.style.outline = selected ? `2px solid currentColor` : ``;
 				// 隣のボタンに選択枠が隠れないよう、枠はボタン内側に描く
@@ -3173,6 +3188,69 @@ const createSettingPicker = (_parent, _settingName, {
 		picker.remove();
 	};
 	return { id, update, remove };
+};
+
+/**
+ * グループ設定の変更部品 (子設定のpickerを、ラベル付きで並べる)
+ * - rows: 子設定を縦に並べる (詳細ペイン用)。inline: 横に並べる (選択肢帯用)
+ * @param {HTMLDivElement} _parent 配置先
+ * @param {string} _settingName グループ設定名 (children を持つ設定)
+ * @param {object} [object]
+ * @param {string} [object.id] 部品のID (既定: gpk + 設定名)
+ * @param {string} [object.layout=`rows`] 並び方 (rows / inline)
+ * @param {number} [object.x=0]
+ * @param {number} [object.y=0]
+ * @param {number} [object.w] 全体の幅 (既定: g_btnWidth(3 / 4))
+ * @param {number} [object.h=44] 1行分の高さ
+ * @param {number} [object.siz=14] 子設定名の文字サイズ
+ * @returns {{id: string, update: function, remove: function}|null}
+ */
+const createSettingGroupPicker = (_parent, _settingName, {
+	id = `gpk${toCapitalize(_settingName)}`, layout = `rows`, x = 0, y = 0,
+	w = g_btnWidth(3 / 4), h = 44, siz = 14,
+} = {}) => {
+	const children = g_settingDefs[_settingName]?.children;
+	if (children === undefined || document.getElementById(id) !== null) {
+		return null;
+	}
+	const inline = layout === `inline`;
+	const picker = createEmptySprite(_parent, id, { x, y, w, h: inline ? h : h * children.length });
+	const childPickers = [];
+	children.forEach((child, i) => {
+		const childX = inline ? i * ((w - 24) / children.length + 24) : 0;
+		const childY = inline ? 0 : i * h;
+		// 子設定名の幅は文字数から決める (inline ではpickerの幅を優先する)
+		const labelText = getSettingLabel(child);
+		const textW = [...labelText].reduce((sum, ch) => sum + (ch.charCodeAt(0) > 0xff ? siz : siz * 0.55), 0);
+		const labelW = inline ? Math.min(96, Math.ceil(textW) + 4)
+			: Math.min(120, Math.max(72, w * 0.42));
+		const label = createDivCss2Label(`${id}Lbl${i}`, escapeHtml(labelText), {
+			x: childX, y: inline ? 3 : childY, w: labelW, h: inline ? 24 : h, siz, align: C_ALIGN_LEFT,
+		});
+		label.style.whiteSpace = `nowrap`;
+		label.style.overflow = `hidden`;
+		label.style.display = `flex`;
+		label.style.alignItems = `center`;
+		picker.appendChild(label);
+		if (inline && i > 0) {
+			// 子設定の境目に区切り線を入れる
+			const divider = createEmptySprite(picker, `${id}Divider${i}`, {
+				x: childX - 12, y: 6, w: 1, h: h - 12,
+				background: g_headerObj.baseBrightFlg ? `#cccccc` : `#444466`,
+			});
+			picker.appendChild(divider);
+		}
+		const pickerW = inline ? (w - 24) / children.length - labelW - 4 : w - labelW - 4;
+		// inline (選択肢帯) では、他の設定と同じチップ表示・大きさにそろえる
+		childPickers.push(createSettingPicker(picker, child, inline
+			? { id: `${id}Pk${i}`, pattern: `chips`, x: childX + labelW + 4, y: 3, w: pickerW, maxW: pickerW, h: 24, siz: 13 }
+			: { id: `${id}Pk${i}`, x: childX + labelW + 4, y: childY + Math.max(0, (h - 32) / 2), w: pickerW, maxW: pickerW, h: Math.min(32, h), siz: Math.min(siz, 13) }));
+	});
+	const remove = () => {
+		childPickers.forEach(childPicker => childPicker?.remove());
+		picker.remove();
+	};
+	return { id, update: () => childPickers.forEach(childPicker => childPicker?.update()), remove };
 };
 
 /**
@@ -3428,8 +3506,11 @@ const createSettingList = (_parent, _items, {
  * @returns {{nonDefault: boolean, subText: string, color: string}}
  */
 const getSettingHighlight = (_name, _highlightNonDefault) => {
+	const children = g_settingDefs[_name]?.children;
 	const nonDefault = _highlightNonDefault && _name !== `speed`
-		&& _name in g_settingDefaults && g_stateObj[_name] !== g_settingDefaults[_name];
+		&& (children !== undefined
+			? children.some(child => child in g_settingDefaults && g_stateObj[child] !== g_settingDefaults[child])
+			: _name in g_settingDefaults && g_stateObj[_name] !== g_settingDefaults[_name]);
 	// 一覧に無い付随設定 (曲中変更・Excessive) が初期値と異なる場合は、親の設定に添えて示す
 	const subName = { speed: `speedChange`, gauge: `excessive` }[_name];
 	const subNonDefault = _highlightNonDefault && subName !== undefined && g_stateObj[subName] === C_FLG_ON;
@@ -3893,6 +3974,13 @@ const createSettingChoiceBand = (_parent, {
 		pickerSliderFlg = isSliderSetting(name);
 		// 選択肢の幅は帯の幅に合わせる (右端のボタン群の分は引く。スライダーも同じ幅にそろえる)
 		const pickerW = w - 16 - extraW - closeW - 8;
+		// グループ設定は、子設定のpickerを横並びで表示する
+		if (g_settingDefs[name]?.children !== undefined) {
+			picker = createSettingGroupPicker(band, name, {
+				id: `${idPrefix}ChipPk`, layout: `inline`, x: 8, y: 3, w: pickerW, h: h - 6, siz: 13,
+			});
+			return;
+		}
 		picker = createSettingPicker(band, name, pickerSliderFlg
 			? { id: `${idPrefix}ChipPk`, pattern: `slider`, x: 8, y: Math.max(0, (h - 44) / 2), w: pickerW, maxW: pickerW, h: 44 }
 			: { id: `${idPrefix}ChipPk`, pattern: `chips`, x: 8, y: 3, w: pickerW, maxW: pickerW, h: 24, siz: 13 });
@@ -3924,7 +4012,8 @@ const createSettingChoiceBand = (_parent, {
 	// 譜面切り替えなどで対象設定の選択肢リストが変わった場合も、表示形式を追従させる
 	// (picker自体は選択肢の変化で作り直すが、チップ／スライダーの別は帯が決めているため)
 	const unsubscribe = onSettingChange(null, key => {
-		if (current !== `` && (key === undefined || key === current || key === `${current}Type`)) {
+		if (current !== `` && (key === undefined || key === current || key === `${current}Type`
+			|| (g_settingDefs[current]?.children ?? []).includes(key))) {
 			show(current);
 		}
 	});
@@ -4049,7 +4138,13 @@ const createSettingDetail = (_parent, {
 		previewCleanup = null;
 		closeHelpPane();
 		heading.textContent = getSettingLabel(name);
-		picker = showPicker ? createSettingPicker(pickerArea, name, { id: `${idPrefix}Pk`, x: 0, y: 0, w, h: 44 }) : null;
+		const groupChildren = g_settingDefs[name]?.children;
+		picker = !showPicker ? null : groupChildren !== undefined
+			? createSettingGroupPicker(pickerArea, name, { id: `${idPrefix}Pk`, layout: `rows`, x: 0, y: 0, w, h: 44 })
+			: createSettingPicker(pickerArea, name, { id: `${idPrefix}Pk`, x: 0, y: 0, w, h: 44 });
+		// グループ設定は子設定の行数分だけpickerが高くなるため、ヘルプの開始位置を下げる
+		const detailHelpBaseY = showPicker && groupChildren !== undefined
+			? (compact ? 26 : 36) + groupChildren.length * 44 + 6 : helpBaseY;
 		const gaugeFlg = name === `gauge`;
 		// Appearance の範囲スライダーとロックボタンは、選択中だけ詳細ペインへ移して表示する
 		// (範囲指定のモード以外では、標準画面と同様にスライダーとロックボタンを出さない)
@@ -4094,7 +4189,7 @@ const createSettingDetail = (_parent, {
 				? { left: wUnit(rightX), top: wUnit(helpBaseY), width: wUnit(rightW), fontSize: wUnit(Math.min(12, 12 * rightW / 405)) }
 				: { left: wUnit(0), top: wUnit(helpBaseY), width: wUnit(w), fontSize: wUnit(Math.min(12, 12 * w / 405)) });
 		}
-		const helpY = helpBaseY + (attachedSideFlg ? 0 : appearanceFlg ? 42 : gaugeFlg ? 90 : judgRangeFlg ? 76 : speedChangeFlg ? 26 : 0);
+		const helpY = detailHelpBaseY + (attachedSideFlg ? 0 : appearanceFlg ? 42 : gaugeFlg ? 90 : judgRangeFlg ? 76 : speedChangeFlg ? 26 : 0);
 		helpArea.style.top = wUnit(helpY);
 		helpArea.style.width = wUnit(attachedSideFlg ? bodyW : w);
 		helpArea.style.height = wUnit(Math.max(60, h - helpY));
@@ -4131,10 +4226,11 @@ const createSettingDetail = (_parent, {
 			return;
 		}
 		// Gauge は Excessive の説明も含めて表示する
-		const msg = gaugeFlg ? `${g_msgObj.gauge}\n\n[Excessive] ${g_msgObj.excessive}` : g_msgObj[name];
+		const helpKey = g_settingDefs[name]?.helpKey ?? name;
+		const msg = gaugeFlg ? `${g_msgObj.gauge}\n\n[Excessive] ${g_msgObj.excessive}` : g_msgObj[helpKey];
 		// プレビューがある場合は概要と現在値の説明だけを表示し、プレビュー・Canvas側を大きく見せる
 		// 表を右に置く場合は、概要を左列の幅で表示し、選択肢行の名前と説明は縦に積む
-		openHelpPane(helpArea, msg, name, { x: 0, y: 0, w: attachedSideFlg ? bodyW : w, h: Math.max(60, h - helpY), chips: false, previewRate: 0.68, previewSide: helpPreviewSide, summary: `current`, stackedRows: attachedSideFlg, keepNames: gaugeFlg ? [`Excessive`] : [] });
+		openHelpPane(helpArea, msg, helpKey, { x: 0, y: 0, w: attachedSideFlg ? bodyW : w, h: Math.max(60, h - helpY), chips: false, previewRate: 0.68, previewSide: helpPreviewSide, summary: groupChildren !== undefined && !helpPreviewSide ? true : `current`, stackedRows: attachedSideFlg, keepNames: gaugeFlg ? [`Excessive`] : [] });
 	};
 	return { show, clear, getCurrent: () => current };
 };
@@ -4331,6 +4427,23 @@ const parseHelpLines = _msg => _msg.split(/\r?\n/).map(line => {
  * @returns {{ sub: string, subList: string[], currentVals: string[], currentNames: string[], optNames: Map }}
  */
 const getHelpValueNames = _stateKey => {
+	// グループ設定は、組み合わせ名と、有効な子設定の表示名を現在値として扱う
+	const groupDef = Object.values(g_settingDefs).find(def => def.children !== undefined
+		&& (def.helpKey ?? def.name) === _stateKey);
+	if (groupDef !== undefined) {
+		const currentVals = [groupDef.value()];
+		const currentNames = [...currentVals,
+			...groupDef.children.filter(child => g_stateObj[child] === C_FLG_ON)
+				.map(child => g_lblNameObj[`d_${toCapitalize(child.slice(2))}`] ?? getSettingLabel(child))];
+		const optNames = new Map([
+			...(groupDef.list?.() ?? []).map(val => [val, [val, getStgDetailName(val)]]),
+			...groupDef.children.map(child => {
+				const label = g_lblNameObj[`d_${toCapitalize(child.slice(2))}`] ?? getSettingLabel(child);
+				return [label, [label]];
+			}),
+		]);
+		return { sub: undefined, subList: [], currentVals, currentNames, optNames };
+	}
 	const sub = g_helpPreviewDefs[_stateKey]?.sub || (_stateKey + `Type`);
 	const subList = sub !== undefined ? (g_settings[`${sub}s`] ?? []) : [];
 	const currentVals = [g_stateObj[_stateKey], ...(subList.length > 0 ? [g_stateObj[sub]] : [])];
@@ -4523,7 +4636,10 @@ const openHelpOverlay = (_title, _msg, _stateKey) => {
 	});
 
 	// プレビューがある設定は、本文の下にプレビュー領域を確保する
-	const previewH = hasHelpPreview(_stateKey) ? Math.round(g_sHeight * g_limitObj.helpPreviewRate) : 0;
+	// グループ設定は2×2パネルになるため、本文よりプレビューを大きく取る
+	const groupFlg = g_settingDefs[g_displayHelpDefs[_stateKey]?.setting]?.children !== undefined;
+	const previewH = hasHelpPreview(_stateKey)
+		? Math.round(g_sHeight * (groupFlg ? 0.6 : g_limitObj.helpPreviewRate)) : 0;
 
 	// 本文(スクロール可)。本文内のクリックでは閉じない
 	const body = createEmptySprite(overlay, `helpBody`, {
@@ -4764,7 +4880,10 @@ const refreshHelpPane = _key => {
 	}
 	const { stateKey } = g_helpPane;
 	const subKey = g_helpPreviewDefs[stateKey]?.sub || `${stateKey}Type`;
-	if (_key !== undefined && ![stateKey, subKey].includes(_key)) return;
+	const groupDef = Object.values(g_settingDefs).find(def => def.children !== undefined
+		&& (def.helpKey ?? def.name) === stateKey);
+	const relatedKeys = [stateKey, subKey, groupDef?.name, ...(groupDef?.children ?? [])];
+	if (_key !== undefined && !relatedKeys.includes(_key)) return;
 	if (g_helpPaneLock) {
 		g_helpPane.markCurrentRows();
 		return;
@@ -4800,7 +4919,7 @@ const isLongHelp = _msg =>
 const g_displayHelpDefs = {
 	d_velocity: {},
 	d_color: { options: [`ON`, `OFF`] },
-	d_background: { options: [`ON`, `OFF`, `Lyrics`] },
+	d_background: { options: [`ON`, `BackMask`, `Lyrics`, `OFF`], setting: `d_backgroundGroup` },
 	d_arroweffect: { options: [`ON`, `OFF`] },
 };
 
@@ -4850,15 +4969,20 @@ const g_displayHelpColors = {
  * @returns {boolean} プレビューを描画したかどうか (領域が小さすぎる場合などは false)
  */
 const makeDisplayHelpPreview = (_parent, _key, _top, _height, { x: areaX = 30, w: areaW = g_sWidth - 60, apply = true, chips: chipsUse = true, optionOrder = `help` } = {}) => {
-	// 狭い埋め込み領域でも、Background の3パネルは横に3つ並べる
+	// Backgroundグループは、オーバーレイでは2×2パネル (行=背景・マスク、列=歌詞)、
+	// 埋め込み表示では現在値の1パネルだけを表示する
 	// 高さは、d_background のミニ画面の太陽の半径が負になる (IndexSizeError) 72pxを下回らないようにするための下限も兼ねる
+	const settingName = g_displayHelpDefs[_key].setting ?? _key;
+	const groupFlg = g_settingDefs[settingName]?.children !== undefined;
 	const helpOptions = _key === `d_velocity` ? [`ON`, `OFF`, `Extreme`, `Soft`] : g_displayHelpDefs[_key].options;
-	const settingOptions = g_settingDefs[_key]?.list?.() ?? [C_FLG_OFF, C_FLG_ON];
-	const options = optionOrder === `setting`
-		? [...settingOptions.filter(opt => helpOptions.includes(opt)), ...helpOptions.filter(opt => !settingOptions.includes(opt))]
-		: helpOptions;
+	const settingOptions = g_settingDefs[settingName]?.list?.() ?? [C_FLG_OFF, C_FLG_ON];
+	const options = groupFlg && !chipsUse ? [getSettingValue(settingName)]
+		: groupFlg ? helpOptions
+		: optionOrder === `setting`
+			? [...settingOptions.filter(opt => helpOptions.includes(opt)), ...helpOptions.filter(opt => !settingOptions.includes(opt))]
+			: helpOptions;
 	const optionNum = options.length;
-	const panelCols = optionNum;
+	const panelCols = groupFlg && chipsUse ? 2 : optionNum;
 	const panelRows = Math.ceil(optionNum / panelCols);
 	const panelGap = 12;
 	const panelLayout = {
@@ -4891,7 +5015,7 @@ const makeDisplayHelpPreview = (_parent, _key, _top, _height, { x: areaX = 30, w
 		fillCanvasTextRaw(ctx, text, x, y, { color, baseline: `middle` });
 
 	// 設定への反映 (設定画面に対象の設定がある場合のみ)。反映する場合は、図の選択肢をボタンにして、図は選択に合わせて描き直す
-	const applyMain = apply && hasSettingDef(_key);
+	const applyMain = apply && hasSettingDef(settingName);
 	const legendW = w < 300 ? 110 : 150;
 	const velocityLayout = { legendW, gx0: w < 300 ? 44 : 70, gx1: w - legendW };
 
@@ -4964,7 +5088,7 @@ const makeDisplayHelpPreview = (_parent, _key, _top, _height, { x: areaX = 30, w
 				? [velocityLayout.gx1 + (legendW < 150 ? 40 : 56), 20 + 14 + i * 28 - 12, legendW - (legendW < 150 ? 40 : 66), 24]
 				: [rowOffsetX + col * (panelW + gap) + 8, row * (panelH + gap) + 5, panelW - 16, 26];
 			return createCss2Button(`pvDisplayChip${i}`, getStgDetailName(opt), () => {
-				if (withHelpPaneLock(() => setSettingValue(_key, opt))) {
+				if (withHelpPaneLock(() => setSettingValue(settingName, opt))) {
 					draw();
 					markBtns();
 				}
@@ -4973,24 +5097,39 @@ const makeDisplayHelpPreview = (_parent, _key, _top, _height, { x: areaX = 30, w
 		const markBtns = () => {
 			btns.forEach((btn, i) => {
 				btn.classList.remove(g_cssObj.button_Default, g_cssObj.button_Setting);
-				btn.classList.add(options[i] === g_stateObj[_key] ? g_cssObj.button_Setting : g_cssObj.button_Default);
+				btn.classList.add(options[i] === getSettingValue(settingName) ? g_cssObj.button_Setting : g_cssObj.button_Default);
 			});
-			g_helpSelectHook([g_stateObj[_key]]);
+			g_helpSelectHook([getSettingValue(settingName)]);
 		};
 		multiAppend(area, ...btns);
 		// 設定が使えない場合 (表示されない場合など) は、設定ボタンと同じく選択できない状態で表示する
-		if (isSettingDisabled(_key)) {
+		if (isSettingDisabled(settingName)) {
 			btns.forEach(btn => setButtonDisabled(btn, true));
 		}
 		markBtns();
 		// 上下キー: 選択肢を前後に動かす (設定が使えない場合は setSettingValue が false を返し、何もしない)
-		g_helpPreviewMove = _dir => {
-			const opt = options[nextPos(options.indexOf(g_stateObj[_key]), _dir, options.length)];
-			if (withHelpPaneLock(() => setSettingValue(_key, opt))) {
+		// グループ設定は、上下キーで1つ目の子設定、左右キーで2つ目の子設定を切り替える
+		const toggleChild = child => {
+			if (withHelpPaneLock(() => setSettingValue(child,
+				g_stateObj[child] === C_FLG_ON ? C_FLG_OFF : C_FLG_ON))) {
 				draw();
 				markBtns();
 			}
 		};
+		g_helpPreviewMove = _dir => {
+			if (groupFlg) {
+				toggleChild(g_settingDefs[settingName].children[0]);
+				return;
+			}
+			const opt = options[nextPos(options.indexOf(getSettingValue(settingName)), _dir, options.length)];
+			if (withHelpPaneLock(() => setSettingValue(settingName, opt))) {
+				draw();
+				markBtns();
+			}
+		};
+		if (groupFlg) {
+			g_helpPreviewColumn = _dir => toggleChild(g_settingDefs[settingName].children[1]);
+		}
 		g_helpPreviewStop = () => {
 			g_helpPreviewStop = () => true;
 			g_helpPreviewMove = _dir => true;
@@ -5010,7 +5149,7 @@ const makeDisplayHelpPreview = (_parent, _key, _top, _height, { x: areaX = 30, w
  * @param {object} _colors 描画色 { fg, grid, bright }、パネルの見出し (選択肢名) を描画するか (title)、パネル配置 (layout)、選択肢の並び順 (options)
  */
 const drawDisplayHelpPanels = (ctx, _key, _w, _h, { fg, grid, bright, title = true, layout, options = g_displayHelpDefs[_key].options }) => {
-	const current = g_stateObj[_key];
+	const current = _key === `d_background` ? getBackgroundCombo() : g_stateObj[_key];
 	const gap = layout?.gap ?? 12;
 	const cols = layout?.cols ?? options.length;
 	const rows = layout?.rows ?? 1;
@@ -5111,7 +5250,7 @@ const drawDisplayHelpPanels = (ctx, _key, _w, _h, { fg, grid, bright, title = tr
 			const [sx, sy, sw, sh] = [innerX, top, innerW, innerH - 22];
 			setCtxProp(ctx, `fillStyle`, stageBg);
 			ctx.fillRect(sx, sy, sw, sh);
-			const showBack = enabled, showMask = enabled, showLyrics = opt !== `OFF`;
+			const showBack = opt === `ON` || opt === `BackMask`, showMask = showBack, showLyrics = opt === `ON` || opt === `Lyrics`;
 			if (showBack) {
 				const grad = ctx.createLinearGradient(sx, sy, sx, sy + sh);
 				grad.addColorStop(0, g_displayHelpColors.background.grad[0]);
@@ -7822,7 +7961,9 @@ const createSettingsDisplayWindow = (_sprite, { createRingSettings = hasRingNote
 	 */
 	const makeDisplayButton = (_name, _heightPos, _widthPos) => {
 
-		const flg = g_stateObj[`d_${_name.toLowerCase()}`];
+		// Background は背景・マスク (d_background) と歌詞 (d_lyrics) のグループ設定
+		const bgFlg = _name === `background`;
+		const flg = bgFlg ? getBackgroundCombo() : g_stateObj[`d_${_name.toLowerCase()}`];
 		const linkId = `lnk${_name}`;
 
 		/**
@@ -7839,6 +7980,7 @@ const createSettingsDisplayWindow = (_sprite, { createRingSettings = hasRingNote
 		// 使えない間は setDisplayDisabled で無効表示にする (DisplayとEx-Settingsを同時に保持する画面でも戻せるようにするため)
 		const useFlg = _name === `arrowEffect`
 			? g_headerObj.arrowEffectUseOrg ?? g_headerObj.arrowEffectUse
+			: bgFlg ? g_headerObj.backgroundUse || g_headerObj.lyricsUse
 			: g_headerObj[`${_name}Use`];
 		if (useFlg) {
 
@@ -7852,7 +7994,7 @@ const createSettingsDisplayWindow = (_sprite, { createRingSettings = hasRingNote
 			const lbls = [toCapitalize(_name), toCapitalize(_name)]
 				.concat(g_settings[`d_${_name}s`] || []);
 
-			const dispView = () => [C_FLG_OFF, C_FLG_ON].includes(g_stateObj[`d_${_name.toLowerCase()}`])
+			const dispView = () => [C_FLG_OFF, C_FLG_ON].includes(bgFlg ? getBackgroundCombo() : g_stateObj[`d_${_name.toLowerCase()}`])
 				? g_lblNameObj[`d_${toCapitalize(_name)}`]
 				: getStgDetailName(lbls[g_settings.displayNum[_name]]);
 
@@ -7861,11 +8003,50 @@ const createSettingsDisplayWindow = (_sprite, { createRingSettings = hasRingNote
 			const withShortCutDesc = () => createScText(document.getElementById(linkId), `${toCapitalize(_name)}`,
 				{ displayName: displayPage, targetLabel: linkId, x: -5 });
 
+			// Backgroundグループの子設定をまとめて反映する
+			// (使えない子設定は、ヘッダーで指定された値に固定する)
+			const applyBackground = (_nextBack, _nextLyrics) => {
+				const displayKeys = Object.keys(g_stateObj).filter(key => key.startsWith(`d_`));
+				const prevStates = displayKeys.map(key => g_stateObj[key]);
+				const prevBack = g_stateObj.d_background, prevLyrics = g_stateObj.d_lyrics;
+				g_stateObj.d_background = g_headerObj.backgroundUse ? _nextBack : g_headerObj.backgroundSet;
+				g_stateObj.d_lyrics = g_headerObj.lyricsUse ? _nextLyrics : g_headerObj.lyricsSet;
+				syncDisplaySetting(_name, { disabled: false });
+				if (g_stateObj.d_background !== prevBack) {
+					interlockingButton(g_headerObj, `background`, g_stateObj.d_background, prevBack, true);
+				}
+				if (g_stateObj.d_lyrics !== prevLyrics) {
+					interlockingButton(g_headerObj, `lyrics`, g_stateObj.d_lyrics, prevLyrics, true);
+				}
+				syncDisplaySetting(_name, { disabled: false });
+				updateSettingSummary();
+				displayKeys.forEach((key, i) => {
+					if (g_stateObj[key] !== prevStates[i]) {
+						notifySettingChange(key);
+					}
+				});
+				notifySettingChange(`d_backgroundGroup`);
+			};
+			const comboToChildren = _combo => [
+				_combo === C_FLG_ON || _combo === `BackMask` ? C_FLG_ON : C_FLG_OFF,
+				_combo === C_FLG_ON || _combo === `Lyrics` ? C_FLG_ON : C_FLG_OFF,
+			];
+			// 使えない子設定の固定値と矛盾しない組み合わせだけを巡回対象にする
+			const allowedCombos = () => list.filter(combo => {
+				const [back, lyrics] = comboToChildren(combo);
+				return (g_headerObj.backgroundUse || back === g_headerObj.backgroundSet)
+					&& (g_headerObj.lyricsUse || lyrics === g_headerObj.lyricsSet);
+			});
+
 			/**
 			 * Displayを、選択肢リスト (OFF, ON, 拡張設定...) の指定した番号にする
 			 * @param {number} _nextDisp 選択肢リストの番号
 			 */
 			const setDisplayNum = _nextDisp => {
+				if (bgFlg) {
+					applyBackground(...comboToChildren(list[_nextDisp]));
+					return;
+				}
 				// 連動して変更される設定も検出するため、変更前の Display設定の状態を保持
 				const displayKeys = Object.keys(g_stateObj).filter(key => key.startsWith(`d_`));
 				const prevStates = displayKeys.map(key => g_stateObj[key]);
@@ -7888,29 +8069,86 @@ const createSettingsDisplayWindow = (_sprite, { createRingSettings = hasRingNote
 
 			/**
 			 * Displayボタン処理
-			 * @param {number} _scrollNum 
-			 * @param {boolean} _filterFlg 
+			 * @param {number} _scrollNum
+			 * @param {boolean} _filterFlg
 			 */
-			const switchDisplay = (_scrollNum = 1, _filterFlg = true) =>
-				setDisplayNum(nextPos(g_settings.displayNum[_name], _scrollNum, _filterFlg ? 2 : list.length));
+			const switchDisplay = (_scrollNum = 1, _filterFlg = true) => {
+				if (!bgFlg) {
+					setDisplayNum(nextPos(g_settings.displayNum[_name], _scrollNum, _filterFlg ? 2 : list.length));
+					return;
+				}
+				if (_filterFlg) {
+					// 本体ボタンは、使える子設定をまとめてON/OFFする
+					const enabledOn = (g_headerObj.backgroundUse && g_stateObj.d_background === C_FLG_ON)
+						|| (g_headerObj.lyricsUse && g_stateObj.d_lyrics === C_FLG_ON);
+					const next = enabledOn ? C_FLG_OFF : C_FLG_ON;
+					applyBackground(next, next);
+				} else {
+					// ミニボタンは4組み合わせを巡回する
+					const combos = allowedCombos();
+					const nextCombo = combos[nextPos(combos.indexOf(getBackgroundCombo()), _scrollNum, combos.length)];
+					applyBackground(...comboToChildren(nextCombo));
+				}
+			};
 
 			// 設定の定義を登録 (stepSetting / setSettingValue から、ボタンを介さずに変更するため)
 			// level: 0 は ON/OFF以外も巡回する右側のミニボタン、1 以上は ON/OFF の切替ボタンと同じ処理
-			g_settingDefs[`d_${_name.toLowerCase()}`] = {
-				name: `d_${_name.toLowerCase()}`, page: g_currentPage, linkId, unitName: ``, skipTerms: fillArray(3, 1),
-				// 非表示 (リングのみの譜面などで無効にしている場合) は使えない
-				isAvailable: () => g_headerObj[`${_name}Use`] && document.getElementById(linkId)?.style.display !== C_DIS_NONE,
-				list: () => list,
-				change: (_dir, _level) => switchDisplay(_dir, _level !== 0),
-				set: _num => {
-					if (_num !== g_settings.displayNum[_name]) {
-						setDisplayNum(_num);
-					}
-				},
-			};
+			if (bgFlg) {
+				const buttonVisible = () => document.getElementById(linkId)?.style.display !== C_DIS_NONE;
+				// 親 (グループ) は、Shiftの有無によらず4組み合わせを巡回する
+				g_settingDefs.d_backgroundGroup = {
+					name: `d_backgroundGroup`, page: g_currentPage, linkId, unitName: ``, skipTerms: fillArray(3, 1),
+					label: g_lblNameObj.d_Background, helpKey: `d_background`,
+					children: [`d_background`, `d_lyrics`],
+					isAvailable: () => (g_headerObj.backgroundUse || g_headerObj.lyricsUse) && buttonVisible(),
+					list: () => list,
+					value: () => getBackgroundCombo(),
+					change: _dir => switchDisplay(_dir, false),
+					set: _num => setDisplayNum(_num),
+				};
+				// 子設定 (背景・マスク / 歌詞) は、それぞれON/OFFで切り替える
+				[[`d_background`, g_lblNameObj.hlpBackMask, `background`],
+					[`d_lyrics`, g_lblNameObj.hlpLyrics, `lyrics`]].forEach(([child, label, headerName]) => {
+					g_settingDefs[child] = {
+						name: child, page: g_currentPage, linkId, unitName: ``, skipTerms: fillArray(3, 1),
+						label, parent: `d_backgroundGroup`,
+						isAvailable: () => g_headerObj[`${headerName}Use`] && buttonVisible(),
+						list: () => [C_FLG_OFF, C_FLG_ON],
+						change: () => {
+							const next = g_stateObj[child] === C_FLG_ON ? C_FLG_OFF : C_FLG_ON;
+							if (child === `d_background`) {
+								applyBackground(next, g_stateObj.d_lyrics);
+							} else {
+								applyBackground(g_stateObj.d_background, next);
+							}
+						},
+						set: _num => {
+							const next = [C_FLG_OFF, C_FLG_ON][_num];
+							if (child === `d_background`) {
+								applyBackground(next, g_stateObj.d_lyrics);
+							} else {
+								applyBackground(g_stateObj.d_background, next);
+							}
+						},
+					};
+				});
+			} else {
+				g_settingDefs[`d_${_name.toLowerCase()}`] = {
+					name: `d_${_name.toLowerCase()}`, page: g_currentPage, linkId, unitName: ``, skipTerms: fillArray(3, 1),
+					// 非表示 (リングのみの譜面などで無効にしている場合) は使えない
+					isAvailable: () => g_headerObj[`${_name}Use`] && document.getElementById(linkId)?.style.display !== C_DIS_NONE,
+					list: () => list,
+					change: (_dir, _level) => switchDisplay(_dir, _level !== 0),
+					set: _num => {
+						if (_num !== g_settings.displayNum[_name]) {
+							setDisplayNum(_num);
+						}
+					},
+				};
+			}
 
 			// Displayボタン初期化
-			g_settings.displayNum[_name] = list.findIndex(flg => flg === g_stateObj[`d_${_name.toLowerCase()}`]);
+			g_settings.displayNum[_name] = list.findIndex(flg => flg === (bgFlg ? getBackgroundCombo() : g_stateObj[`d_${_name.toLowerCase()}`]));
 			displaySprite.appendChild(
 				makeSettingLblCssButton(linkId, dispView(), _heightPos, () => switchDisplay(), {
 					x: 30 + 180 * _widthPos, y: 20 * _heightPos, w: 170, h: 18,
@@ -7946,12 +8184,13 @@ const createSettingsDisplayWindow = (_sprite, { createRingSettings = hasRingNote
 
 			// リングのみの譜面など、譜面ごとに無効にする場合の表示用ラベル (通常は非表示)
 			// ボタンと切り替えて表示する (setDisplayDisabled から呼ばれる)
-			const disabledLbl = makeDisabledDisplayLabel(`${linkId}Disabled`, flg, flg, { display: C_DIS_NONE });
+			const disabledLbl = makeDisabledDisplayLabel(`${linkId}Disabled`, flg, flg === C_FLG_OFF ? C_FLG_OFF : C_FLG_ON, { display: C_DIS_NONE });
 			displaySprite.appendChild(disabledLbl);
 			g_displayDisabledViews[_name] = (_disabled, _state = C_FLG_OFF) => {
-				disabledLbl.textContent = `${g_lblNameObj[`d_${toCapitalize(_name)}`]}:${_state}`;
+				const stateText = bgFlg && _disabled ? getBackgroundCombo() : _state;
+				disabledLbl.textContent = `${g_lblNameObj[`d_${toCapitalize(_name)}`]}:${stateText}`;
 				disabledLbl.classList.remove(g_cssObj.button_DisabledON, g_cssObj.button_DisabledOFF);
-				disabledLbl.classList.add(g_cssObj[`button_Disabled${_state}`]);
+				disabledLbl.classList.add(g_cssObj[`button_Disabled${stateText === C_FLG_OFF ? C_FLG_OFF : C_FLG_ON}`]);
 
 				disabledLbl.style.display = _disabled ? C_DIS_INHERIT : C_DIS_NONE;
 				[linkId, `${linkId}R`, `btnHelp${toCapitalize(_name)}`].forEach(id => {
@@ -7970,7 +8209,7 @@ const createSettingsDisplayWindow = (_sprite, { createRingSettings = hasRingNote
 					return;
 				}
 				const nextDisp = g_settings.displayNum[_name];
-				const state = g_stateObj[`d_${_name.toLowerCase()}`];
+				const state = bgFlg ? getBackgroundCombo() : g_stateObj[`d_${_name.toLowerCase()}`];
 				const disabledFlg = disabled ?? [g_cssObj.button_DisabledON, g_cssObj.button_DisabledOFF]
 					.some(className => btn.classList.contains(className));
 				const barColor = disabledFlg && [C_FLG_OFF, C_FLG_ON].includes(state)
@@ -7985,15 +8224,21 @@ const createSettingsDisplayWindow = (_sprite, { createRingSettings = hasRingNote
 		} else {
 			// 固定表示のラベル。リングのみの譜面などで無効にする場合は、他のボタンと同様に OFF 表示にする
 			// (通常時は、設定された状態 (xxxUse=false,ON/OFF) のまま。ファミリーが強制中の値ではなく、復元値を基準にする)
-			const baseFlg = getKeyFamilyBaseVal(`g_stateObj.d_${_name.toLowerCase()}`);
-			const staticLbl = makeDisabledDisplayLabel(linkId, baseFlg, baseFlg);
+			const baseCombo = () => {
+				const back = getKeyFamilyBaseVal(`g_stateObj.d_background`);
+				const lyrics = getKeyFamilyBaseVal(`g_stateObj.d_lyrics`);
+				return back === C_FLG_ON ? (lyrics === C_FLG_ON ? C_FLG_ON : `BackMask`)
+					: (lyrics === C_FLG_ON ? `Lyrics` : C_FLG_OFF);
+			};
+			const baseFlg = bgFlg ? baseCombo() : getKeyFamilyBaseVal(`g_stateObj.d_${_name.toLowerCase()}`);
+			const staticLbl = makeDisabledDisplayLabel(linkId, baseFlg, baseFlg === C_FLG_OFF ? C_FLG_OFF : C_FLG_ON);
 			displaySprite.appendChild(staticLbl);
 			g_displayDisabledViews[_name] = (_disabled, _state = C_FLG_OFF) => {
 				// 無効でない場合は、その時点の設定値 (連動更新後の値を含む) に戻す
-				const viewFlg = _disabled ? _state : getKeyFamilyBaseVal(`g_stateObj.d_${_name.toLowerCase()}`);
+				const viewFlg = _disabled ? _state : bgFlg ? baseCombo() : getKeyFamilyBaseVal(`g_stateObj.d_${_name.toLowerCase()}`);
 				staticLbl.textContent = `${g_lblNameObj[`d_${toCapitalize(_name)}`]}:${viewFlg}`;
 				staticLbl.classList.remove(g_cssObj.button_DisabledON, g_cssObj.button_DisabledOFF);
-				staticLbl.classList.add(g_cssObj[`button_Disabled${viewFlg}`]);
+				staticLbl.classList.add(g_cssObj[`button_Disabled${viewFlg === C_FLG_OFF ? C_FLG_OFF : C_FLG_ON}`]);
 			};
 
 			// 他の設定との連動で値が変わった場合も、固定表示を現在値に合わせる
@@ -8002,10 +8247,10 @@ const createSettingsDisplayWindow = (_sprite, { createRingSettings = hasRingNote
 				if (!staticLbl.isConnected || staticLbl.hasAttribute(`data-disabled-by`)) {
 					return;
 				}
-				const viewFlg = getKeyFamilyBaseVal(`g_stateObj.d_${_name.toLowerCase()}`);
+				const viewFlg = bgFlg ? baseCombo() : getKeyFamilyBaseVal(`g_stateObj.d_${_name.toLowerCase()}`);
 				staticLbl.textContent = `${g_lblNameObj[`d_${toCapitalize(_name)}`]}:${viewFlg}`;
 				staticLbl.classList.remove(g_cssObj.button_DisabledON, g_cssObj.button_DisabledOFF);
-				staticLbl.classList.add(g_cssObj[`button_Disabled${viewFlg}`]);
+				staticLbl.classList.add(g_cssObj[`button_Disabled${viewFlg === C_FLG_OFF ? C_FLG_OFF : C_FLG_ON}`]);
 			};
 		}
 	};
@@ -8181,8 +8426,13 @@ const g_displaySyncViews = {};
  * @param {boolean} [object.disabled] 連動で強制されている表示にするか (省略時は現在の表示を保つ)
  */
 const syncDisplaySetting = (_name, { disabled } = {}) => {
+	// 歌詞はBackgroundグループの一部として表示するため、Backgroundボタンへ反映する
+	if (_name === `lyrics`) {
+		syncDisplaySetting(`background`, { disabled });
+		return;
+	}
 	const list = [C_FLG_OFF, C_FLG_ON].concat(g_settings[`d_${_name}s`] || []);
-	const nextDisp = list.indexOf(g_stateObj[`d_${_name.toLowerCase()}`]);
+	const nextDisp = list.indexOf(_name === `background` ? getBackgroundCombo() : g_stateObj[`d_${_name.toLowerCase()}`]);
 	if (nextDisp >= 0) {
 		g_settings.displayNum[_name] = nextDisp;
 	}
@@ -8292,7 +8542,12 @@ const createExSettingWindow = _sprite => {
  * @param {string} _next 変更先
  * @param {boolean} _buttonFlg ボタンフラグ (false: 初期, true: ボタン)
  */
-const interlockingButton = (_headerObj, _name, _current, _next, _buttonFlg = false) => {
+const interlockingButton = (_headerObj, _name, _current, _next, _buttonFlg = false, _visited = new Set()) => {
+	// ChainOFFが循環している場合でも無限再帰にならないよう、たどった設定を記録する
+	// (記録は経路ごとに分け、別の経路から到達した場合は連動を伝える)
+	if (_visited.has(_name)) return;
+	const visited = new Set(_visited);
+	visited.add(_name);
 	let includeDefaults = [];
 	if (g_stateObj[`d_${_name.toLowerCase()}`] === C_FLG_OFF) {
 		g_displays.forEach(option => {
@@ -8305,21 +8560,37 @@ const interlockingButton = (_headerObj, _name, _current, _next, _buttonFlg = fal
 		});
 	}
 
-	if (_headerObj[`${_name}ChainOFF`].length !== 0) {
+	if ((_headerObj[`${_name}ChainOFF`] ?? []).length !== 0) {
 
 		// 連動してOFFにするボタンの設定
 		_headerObj[`${_name}ChainOFF`].filter(defaultOption => !includeDefaults.includes(defaultOption))
 			.forEach(defaultOption => {
+				// 使えない設定は、ヘッダーで指定された固定値を保つ
+				const nextVal = _headerObj[`${defaultOption}Use`] === false
+					? _headerObj[`${defaultOption}Set`] : _next;
 				// リングのみの譜面などでファミリーが強制中の場合は、強制値を保つため復元値のみ更新し、表示も変えない
-				const owned = updateKeyFamilySnapshot(`g_stateObj.d_${defaultOption.toLowerCase()}`, _next);
+				const owned = updateKeyFamilySnapshot(`g_stateObj.d_${defaultOption.toLowerCase()}`, nextVal);
 				if (!owned) {
-					g_stateObj[`d_${defaultOption.toLowerCase()}`] = _next;
+					g_stateObj[`d_${defaultOption.toLowerCase()}`] = nextVal;
 				}
 				if (_buttonFlg && !owned) {
 					syncDisplaySetting(defaultOption, { disabled: true });
 				}
 				// さらに連動する場合は設定を反転
-				interlockingButton(_headerObj, defaultOption, _next, _current, _buttonFlg);
+				interlockingButton(_headerObj, defaultOption, nextVal, _current, _buttonFlg, visited);
+				// 歌詞側が未指定でBackground側を引き継いだ場合は、歌詞も同じ値に合わせる
+				// (明示的な連動先や、歌詞自身の切り替えから始まった場合は上書きしない)
+				if (defaultOption === `background` && _headerObj.lyricsInherited && _headerObj.lyricsUse
+					&& !(_headerObj.backgroundChainOFF ?? []).includes(`lyrics`) && !visited.has(`lyrics`)) {
+					const lyricsOwned = updateKeyFamilySnapshot(`g_stateObj.d_lyrics`, nextVal);
+					if (!lyricsOwned) {
+						g_stateObj.d_lyrics = nextVal;
+					}
+					if (_buttonFlg && !lyricsOwned) {
+						syncDisplaySetting(`lyrics`, { disabled: true });
+					}
+					interlockingButton(_headerObj, `lyrics`, nextVal, _current, _buttonFlg, visited);
+				}
 			});
 	}
 };
