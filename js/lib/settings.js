@@ -2416,8 +2416,9 @@ const createOptionWindow = _sprite => {
  * - 値の変更・取得は、stepSetting / getSettingText / isSettingDisabled を使用すること
  * - list: 設定リストが g_settings.xxxs と異なる設定 (Display設定) のみ、設定リストを返す処理
  * - グループ設定 (children を持つ親) は、子設定を束ねて1項目として表示する。親の現在値は value() で返す
+ * - fullCycle: 一覧・カードの通常キー操作 (level 1) でも全選択肢を巡回する設定
  *   子設定は parent に親の設定名を持ち、一覧・カードには出さない
- * @type {Object.<string, { name: string, page: string, linkId: string, unitName: string, skipTerms: number[], isAvailable: Function, list: Function, change: Function, set: Function, children: string[], parent: string, label: string, helpKey: string, value: Function, text: Function }>}
+ * @type {Object.<string, { name: string, page: string, linkId: string, unitName: string, skipTerms: number[], isAvailable: Function, list: Function, change: Function, set: Function, children: string[], parent: string, label: string, helpKey: string, value: Function, text: Function, fullCycle: boolean }>}
  */
 const g_settingDefs = {};
 
@@ -2464,6 +2465,16 @@ const stepSetting = (_settingName, _dir, { level = 1 } = {}) => {
 	g_settingDefs[_settingName].change(Math.sign(_dir) || 1, level);
 	return true;
 };
+
+/**
+ * 一覧・カードのキー操作で使う level
+ * (fullCycle の設定は、通常キーでも Shift 併用と同じ全選択肢巡回にする)
+ * @param {string} _settingName 設定名
+ * @param {number} _level stepSetting と同じ level
+ * @returns {number} 実際に使う level
+ */
+const resolveStepLevel = (_settingName, _level) =>
+	_level === 1 && g_settingDefs[_settingName]?.fullCycle ? 0 : _level;
 
 /**
  * 設定を、指定した値にする (設定画面のボタンと同じ処理で、無効な設定は動かさない)
@@ -3282,7 +3293,7 @@ const createSettingGroupPicker = (_parent, _settingName, {
 			refreshFocus();
 			return true;
 		},
-		stepFocused: (dir, level = 1) => focused >= 0 && stepSetting(children[focused], dir, { level }),
+		stepFocused: (dir, level = 1) => focused >= 0 && stepSetting(children[focused], dir, { level: resolveStepLevel(children[focused], level) }),
 		clearFocus: () => { focused = -1; refreshFocus(); },
 		getFocusedChild: () => children[focused] ?? ``,
 		remove: () => {
@@ -3473,7 +3484,7 @@ const createSettingList = (_parent, _items, {
 		if (g_settingDefs[current]?.children !== undefined) {
 			return enterSubmenu(1) && (submenuPicker()?.stepFocused(dir, level) ?? false);
 		}
-		return current !== `` && stepSetting(current, dir, { level });
+		return current !== `` && stepSetting(current, dir, { level: resolveStepLevel(current, level) });
 	};
 
 	const unsubscribe = onSettingChange(null, refresh);
@@ -3880,7 +3891,7 @@ const createSettingCards = (_parent, _items, {
 			}
 			return picker.stepFocused(dir, level);
 		}
-		return current !== `` && stepSetting(current, dir, { level });
+		return current !== `` && stepSetting(current, dir, { level: resolveStepLevel(current, level) });
 	};
 
 	// ショートカットキー (←→: 左右のカード、↑↓: 上下のカードへ移動。
@@ -8288,6 +8299,8 @@ const createSettingsDisplayWindow = (_sprite, { createRingSettings = hasRingNote
 					// 非表示 (リングのみの譜面などで無効にしている場合) は使えない
 					isAvailable: () => g_headerObj[`${_name}Use`] && document.getElementById(linkId)?.style.display !== C_DIS_NONE,
 					list: () => list,
+					// StepZone / Judgment は、一覧・カードの通常キーでも FlatBar / FastSlow を含めて巡回する
+					fullCycle: _name === `stepZone` || _name === `judgment`,
 					change: (_dir, _level) => switchDisplay(_dir, _level !== 0),
 					set: _num => {
 						if (_num !== g_settings.displayNum[_name]) {
