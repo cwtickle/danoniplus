@@ -1888,6 +1888,8 @@ const headerConvert = _dosObj => {
 	//   (backgroundUse=false,OFF の作品で、歌詞だけ有効に戻らないようにするため)
 	const lyricsTempUse = _dosObj.lyricsUse ?? g_presetObj.settingUse?.lyrics
 		?? _dosObj.backgroundUse ?? g_presetObj.settingUse?.background ?? `true`;
+	// 歌詞側が未指定でBackground側を引き継いだ場合は、連動でBackgroundがOFFになったときも歌詞を合わせる
+	obj.lyricsInherited = _dosObj.lyricsUse === undefined && g_presetObj.settingUse?.lyrics === undefined;
 	const lyricsUse = lyricsTempUse?.split(`,`) ?? [true, C_FLG_ON];
 	obj.lyricsUse = setBoolVal(lyricsUse[0], true);
 	obj.lyricsSet = setVal(lyricsUse.length > 1 ? lyricsUse[1] :
@@ -1922,6 +1924,9 @@ const headerConvert = _dosObj => {
 				// 使えない設定は、ヘッダーで指定された固定値を保つ
 				if (obj[`${defaultOption}Use`] === false) return;
 				g_stateObj[`d_${defaultOption.toLowerCase()}`] = C_FLG_OFF;
+				if (defaultOption === `background` && obj.lyricsInherited && obj.lyricsUse) {
+					g_stateObj.d_lyrics = C_FLG_OFF;
+				}
 				interlockingButton(obj, defaultOption, C_FLG_OFF, C_FLG_ON);
 			}));
 	}

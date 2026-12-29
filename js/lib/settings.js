@@ -8544,8 +8544,10 @@ const createExSettingWindow = _sprite => {
  */
 const interlockingButton = (_headerObj, _name, _current, _next, _buttonFlg = false, _visited = new Set()) => {
 	// ChainOFFが循環している場合でも無限再帰にならないよう、たどった設定を記録する
+	// (記録は経路ごとに分け、別の経路から到達した場合は連動を伝える)
 	if (_visited.has(_name)) return;
-	_visited.add(_name);
+	const visited = new Set(_visited);
+	visited.add(_name);
 	let includeDefaults = [];
 	if (g_stateObj[`d_${_name.toLowerCase()}`] === C_FLG_OFF) {
 		g_displays.forEach(option => {
@@ -8575,7 +8577,18 @@ const interlockingButton = (_headerObj, _name, _current, _next, _buttonFlg = fal
 					syncDisplaySetting(defaultOption, { disabled: true });
 				}
 				// さらに連動する場合は設定を反転
-				interlockingButton(_headerObj, defaultOption, nextVal, _current, _buttonFlg, _visited);
+				interlockingButton(_headerObj, defaultOption, nextVal, _current, _buttonFlg, visited);
+				// 歌詞側が未指定でBackground側を引き継いだ場合は、歌詞も同じ値に合わせる
+				if (defaultOption === `background` && _headerObj.lyricsInherited && _headerObj.lyricsUse) {
+					const lyricsOwned = updateKeyFamilySnapshot(`g_stateObj.d_lyrics`, nextVal);
+					if (!lyricsOwned) {
+						g_stateObj.d_lyrics = nextVal;
+					}
+					if (_buttonFlg && !lyricsOwned) {
+						syncDisplaySetting(`lyrics`, { disabled: true });
+					}
+					interlockingButton(_headerObj, `lyrics`, nextVal, _current, _buttonFlg, visited);
+				}
 			});
 	}
 };
