@@ -3361,6 +3361,9 @@ const createSettingList = (_parent, _items, {
 			const idx = names.indexOf(current);
 			const next = [...names.slice(Math.max(idx, 0)), ...names.slice(0, Math.max(idx, 0))].find(isUsable) ?? ``;
 			if (next !== current) {
+				// 自動で別設定へ移った場合は、サブメニューの状態も消す
+				g_groupPickers.get(current)?.clearFocus();
+				submenuName = ``;
 				current = next;
 				if (current !== ``) {
 					onSelect(current);
@@ -3732,6 +3735,8 @@ const createSettingCards = (_parent, _items, {
 			const idx = names.indexOf(current);
 			const next = [...names.slice(Math.max(idx, 0)), ...names.slice(0, Math.max(idx, 0))].find(isUsable) ?? ``;
 			if (next !== current) {
+				// 自動で別設定へ移った場合は、サブメニューのフォーカスも消す
+				g_groupPickers.get(current)?.clearFocus();
 				current = next;
 				if (current !== ``) {
 					onSelect(current, selectedInfo());
@@ -3859,9 +3864,9 @@ const createSettingCards = (_parent, _items, {
 			}
 			picker.clearFocus();
 		}
-		const before = current;
 		const moved = move();
-		if (moved && current !== before) {
+		// 移動先が同じカードでも (使える設定がグループだけの場合) サブメニューへ入る
+		if (moved) {
 			enterSubmenu(dir);
 		}
 		return moved;
@@ -4073,6 +4078,10 @@ const createSettingChoiceBand = (_parent, {
 	};
 	const setOpen = _open => {
 		bandOpen = _open;
+		if (!bandOpen) {
+			// 閉じた状態で矢印キーが隠れた子設定を移動しないよう、子フォーカスを消す
+			picker?.clearFocus?.();
+		}
 		refreshMark();
 	};
 	// 開閉のショートカット用 (帯が隠れている間も押せるよう、帯の外に置く)
@@ -4346,6 +4355,33 @@ const createSettingDetail = (_parent, {
 		// 表を右に置く場合は、概要を左列の幅で表示し、選択肢行の名前と説明は縦に積む
 		openHelpPane(helpArea, msg, helpKey, { x: 0, y: 0, w: attachedSideFlg ? bodyW : w, h: Math.max(60, h - helpY), chips: false, previewRate: 0.68, previewSide: helpPreviewSide, summary: groupChildren !== undefined && !helpPreviewSide ? true : `current`, stackedRows: attachedSideFlg, keepNames: gaugeFlg ? [`Excessive`] : [] });
 	};
+	// 子設定の可用性が変わったら、子リストを作り直す (フォーカスは子名で保持し、ヘルプ開始位置も追従する)
+	let detailRefreshing = false;
+	const unsubscribeDetail = onSettingChange(null, () => {
+		if (detailRefreshing || !showPicker || current === `` || picker?.children === undefined) {
+			return;
+		}
+		const groupChildren = g_settingDefs[current]?.children;
+		if (groupChildren === undefined) {
+			return;
+		}
+		const available = groupChildren.filter(child => hasSettingDef(child) && !isSettingDisabled(child));
+		if (available.join(`,`) === picker.children.join(`,`)) {
+			return;
+		}
+		const focusedChild = picker.getFocusedChild?.() ?? ``;
+		detailRefreshing = true;
+		try {
+			show(current);
+			const idx = picker?.children?.indexOf(focusedChild) ?? -1;
+			if (idx >= 0) {
+				picker.focusChild(idx);
+			}
+		} finally {
+			detailRefreshing = false;
+		}
+	});
+	g_settingCleanups.push(unsubscribeDetail);
 	return { show, clear, getCurrent: () => current };
 };
 
