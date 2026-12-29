@@ -1,4 +1,4 @@
-'use strict';
+﻿'use strict';
 /**
  * Dancing☆Onigiri スキンjsファイル (tile)
  *
@@ -113,6 +113,8 @@
                 },
             }],
             markElement: name => document.getElementById(`tileCardsCard${name}`),
+            // フォーカス/ホバー中の子設定の説明を、詳細の左下に出す
+            onChildActivate: child => detail.showChildDescription(child),
         });
         const rowSwitchBtn = band.extraButtons[0];
         // 選択肢帯は、選択中のカードと反対の段に置く (再配置で段が変わった場合も追従する)

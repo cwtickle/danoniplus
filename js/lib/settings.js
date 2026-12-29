@@ -3214,7 +3214,7 @@ const createSettingPicker = (_parent, _settingName, {
 const g_groupPickers = new Map();
 const createSettingGroupPicker = (_parent, _settingName, {
 	id = `gpk${toCapitalize(_settingName)}`, layout = `rows`, x = 0, y = 0,
-	w = g_btnWidth(3 / 4), h = 44, siz = 14,
+	w = g_btnWidth(3 / 4), h = 44, siz = 14, onChildActivate = () => { },
 } = {}) => {
 	const allChildren = g_settingDefs[_settingName]?.children;
 	if (allChildren === undefined || document.getElementById(id) !== null) {
@@ -3253,6 +3253,16 @@ const createSettingGroupPicker = (_parent, _settingName, {
 		picker.appendChild(container);
 		childEls.set(child, container);
 		const labelText = getSettingLabel(child);
+		// 設定ごとの境界が分かるよう、明暗どちらの背景でも見える枠と背景差を付ける
+		Object.assign(container.style, {
+			boxSizing: `border-box`, borderRadius: `6px`,
+			border: `1px solid ${g_headerObj.baseBrightFlg ? `rgba(60, 60, 60, 0.85)` : `rgba(170, 180, 210, 0.9)`}`,
+			background: g_headerObj.baseBrightFlg ? `rgba(0, 0, 0, 0.08)` : `rgba(255, 255, 255, 0.09)`,
+		});
+		// 意味が分かるよう、既存の詳細ヘルプ説明文をマウスオーバーで出す
+		const helpText = `${g_msgObj[g_settingDefs[child]?.helpKey ?? child] ?? ``}`;
+		container.title = helpText === `` ? labelText : `${labelText}: ${helpText}`;
+		container.addEventListener(`mouseenter`, () => onChildActivate(child));
 		if (mode === `toggle`) {
 			// トグル: 名前+現在値の1ボタン。押すたびに切り替わる
 			const btn = createCss2Button(`${id}Tgl${i}`, ``, () => { focused = i; refreshFocus(); stepSetting(child, 1); },
@@ -3334,19 +3344,22 @@ const createSettingGroupPicker = (_parent, _settingName, {
 		focusChild: idx => {
 			focused = children.length === 0 ? -1 : Math.min(Math.max(idx, 0), children.length - 1);
 			refreshFocus();
+			onChildActivate(children[focused] ?? null);
 			return focused >= 0;
 		},
 		// フォーカスを移動する (cols: 横方向の列数。rows表示のトグル2列など)
 		moveFocus: (dir, cols = 1) => {
-			if (children.length === 0) {
+			if (children.length === 0 || focused + dir < 0 || focused + dir >= children.length) {
+				// 端では回らず false を返し、呼び出し側で次の親項目へ移る
 				return false;
 			}
-			focused = nextPos(focused < 0 ? 0 : focused, dir, children.length);
+			focused = focused < 0 ? 0 : focused + dir;
 			refreshFocus();
+			onChildActivate(children[focused] ?? null);
 			return true;
 		},
 		stepFocused: (dir, level = 1) => focused >= 0 && stepSetting(children[focused], dir, { level }),
-		clearFocus: () => { focused = -1; refreshFocus(); },
+		clearFocus: () => { focused = -1; refreshFocus(); onChildActivate(null); },
 		getFocusedChild: () => children[focused] ?? ``,
 	};
 	g_groupPickers.set(_settingName, api);
@@ -3499,9 +3512,11 @@ const createSettingList = (_parent, _items, {
 
 	/** 使える設定の中で、選択を前後に動かす (端で止まらずに回る) */
 	const moveItem = dir => {
-		if (submenuName !== ``) {
-			return submenuPicker()?.moveFocus(dir) ?? false;
+		if (submenuName !== `` && (submenuPicker()?.moveFocus(dir) ?? false)) {
+			return true;
 		}
+		// 子設定の端でさらに移動したら、サブメニューを抜けて次の親項目へ移る
+		exitSubmenu();
 		const usable = names.filter(isUsable);
 		if (usable.length === 0) {
 			return false;
@@ -3922,8 +3937,13 @@ const createSettingCards = (_parent, _items, {
 	if (shortcutPage !== undefined) {
 		const stepOrMove = dir => () => {
 			const picker = submenuPicker();
+			if (picker !== null && picker.moveFocus(dir)) {
+				return;
+			}
+			// 子設定の端でさらに移動したら、サブメニューを抜けて次の親項目へ移る
+			picker?.clearFocus();
 			if (picker !== null) {
-				picker.moveFocus(dir);
+				moveItem(dir);
 			} else if (horizontal && sliderArrowValue && isSliderSetting(current)) {
 				stepSetting(current, dir);
 			} else {
@@ -3932,8 +3952,8 @@ const createSettingCards = (_parent, _items, {
 			}
 		};
 		const actions = [[`Left`, stepOrMove(-1)], [`Right`, stepOrMove(1)],
-			[`Up`, () => submenuPicker()?.moveFocus(-1) ?? moveRow(-1)],
-			[`Down`, () => submenuPicker()?.moveFocus(1) ?? moveRow(1)],
+			[`Up`, () => { const picker = submenuPicker(); if (picker === null) { moveRow(-1); } else if (!picker.moveFocus(-1)) { picker.clearFocus(); moveItem(-1); } }],
+			[`Down`, () => { const picker = submenuPicker(); if (picker === null) { moveRow(1); } else if (!picker.moveFocus(1)) { picker.clearFocus(); moveItem(1); } }],
 			[`ExitSub`, () => { const picker = submenuPicker(); if (picker !== null) { picker.clearFocus(); } else { document.getElementById(`btnBack`)?.click(); } }],
 			...(valueKeys ? [[`Dec`, () => stepValue(-1)], [`Inc`, () => stepValue(1)],
 				[`DecL`, () => stepValue(-1, 0)], [`IncL`, () => stepValue(1, 0)]] : [])];
@@ -4049,7 +4069,7 @@ const createSettingCards = (_parent, _items, {
  */
 const createSettingChoiceBand = (_parent, {
 	idPrefix = `setting`, page, x = 0, y = 0, w = g_btnWidth(3 / 4), h = 56, open = false, closeW = 64,
-	extraButtons = [], markElement = () => null,
+	extraButtons = [], markElement = () => null, onChildActivate = () => { },
 } = {}) => {
 	const band = createEmptySprite(_parent, `${idPrefix}ChipBand`, { x, y, w, h, compact: true });
 	Object.assign(band.style, {
@@ -4142,7 +4162,7 @@ const createSettingChoiceBand = (_parent, {
 			const groupH = g_settingDefs[name].children.length > 2 ? Math.max(h, 72) : h;
 			band.style.height = wUnit(groupH);
 			picker = createSettingGroupPicker(band, name, {
-				id: `${idPrefix}ChipPk`, layout: `inline`, x: 8, y: 3, w: pickerW, h: groupH - 6, siz: 13,
+				id: `${idPrefix}ChipPk`, layout: `inline`, x: 8, y: 3, w: pickerW, h: groupH - 6, siz: 13, onChildActivate,
 			});
 			return;
 		}
@@ -4266,10 +4286,31 @@ const createSettingDetail = (_parent, {
 	let current = ``;
 	let picker = null;
 	let previewCleanup = null;
+	// 子設定の説明 (tileのようにpickerを帯に出す画面で、フォーカス/ホバー中の子設定の意味を左下に出す)
+	const childDesc = createDivCss2Label(`${idPrefix}ChildDesc`, ``, {
+		x: 0, y: Math.max(0, h - 66), w: Math.min(300, Math.floor(w * 0.38)), h: 62, siz: 12, align: C_ALIGN_LEFT,
+	});
+	Object.assign(childDesc.style, {
+		whiteSpace: `normal`, overflow: `hidden`, pointerEvents: `none`, display: C_DIS_NONE,
+		padding: `4px 6px`, boxSizing: `border-box`, borderRadius: `6px`,
+		background: g_headerObj.baseBrightFlg ? `rgba(255, 255, 255, 0.88)` : `rgba(16, 16, 40, 0.88)`,
+		border: `1px solid ${g_headerObj.baseBrightFlg ? `rgba(60, 60, 60, 0.7)` : `rgba(170, 180, 210, 0.8)`}`,
+	});
+	panel.appendChild(childDesc);
+	const showChildDescription = child => {
+		if (child === null || child === undefined || g_settingDefs[current]?.children === undefined) {
+			childDesc.style.display = C_DIS_NONE;
+			return;
+		}
+		const helpText = `${g_msgObj[g_settingDefs[child]?.helpKey ?? child] ?? ``}`;
+		childDesc.textContent = helpText === `` ? getSettingLabel(child) : `${getSettingLabel(child)}: ${helpText}`;
+		childDesc.style.display = ``;
+	};
 	// Displayプレビューを詳細ヘルプの代わりに表示する設定 (Opacity, HitPosition, StepZone〜Score)
 	const previewItems = [`opacity`, `hitPosition`, `d_displayGroup`, `d_stepzone`, `d_judgment`, `d_lifegauge`, `d_score`, `d_musicinfo`];
 	const clear = () => {
 		current = ``;
+		childDesc.style.display = C_DIS_NONE;
 		picker?.remove();
 		picker = null;
 		previewCleanup?.();
@@ -4293,6 +4334,7 @@ const createSettingDetail = (_parent, {
 	};
 	const show = name => {
 		current = name;
+		childDesc.style.display = C_DIS_NONE;
 		// 付随設定のショートカットは、対応する設定の詳細を表示中だけ有効にする
 		if (g_shortcutObj[page] !== undefined) {
 			if (name === `gauge`) { g_shortcutObj[page].KeyE = { id: `lnkExcessive` }; } else { delete g_shortcutObj[page].KeyE; }
@@ -4399,7 +4441,7 @@ const createSettingDetail = (_parent, {
 		// 表を右に置く場合は、概要を左列の幅で表示し、選択肢行の名前と説明は縦に積む
 		openHelpPane(helpArea, msg, helpKey, { x: 0, y: 0, w: attachedSideFlg ? bodyW : w, h: Math.max(60, h - helpY), chips: false, previewRate: 0.68, previewSide: helpPreviewSide, summary: groupChildren !== undefined && !helpPreviewSide ? true : `current`, stackedRows: attachedSideFlg, keepNames: gaugeFlg ? [`Excessive`] : [] });
 	};
-	return { show, clear, getCurrent: () => current };
+	return { show, clear, getCurrent: () => current, showChildDescription };
 };
 
 /**
