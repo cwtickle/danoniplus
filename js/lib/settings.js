@@ -3217,7 +3217,7 @@ const createSettingGroupPicker = (_parent, _settingName, {
 	const picker = createEmptySprite(_parent, id, { x, y, w, h: inline ? h : h * children.length });
 	const childPickers = [];
 	children.forEach((child, i) => {
-		const childX = inline ? i * (w / children.length) : 0;
+		const childX = inline ? i * ((w - 24) / children.length + 24) : 0;
 		const childY = inline ? 0 : i * h;
 		// 子設定名の幅は文字数から決める (inline ではpickerの幅を優先する)
 		const labelText = getSettingLabel(child);
@@ -3232,7 +3232,8 @@ const createSettingGroupPicker = (_parent, _settingName, {
 		label.style.display = `flex`;
 		label.style.alignItems = `center`;
 		picker.appendChild(label);
-		const pickerW = (inline ? w / children.length : w) - labelW - 4;
+		// inline ではpickerを広げすぎず、次の子設定名との間に間隔を空ける
+		const pickerW = inline ? Math.min((w - 24) / children.length - labelW - 4, 140) : w - labelW - 4;
 		childPickers.push(createSettingPicker(picker, child, {
 			id: `${id}Pk${i}`, x: childX + labelW + 4, y: childY + Math.max(0, (h - 32) / 2),
 			w: pickerW, maxW: pickerW, h: Math.min(32, h), siz: Math.min(siz, 13),
@@ -4628,7 +4629,10 @@ const openHelpOverlay = (_title, _msg, _stateKey) => {
 	});
 
 	// プレビューがある設定は、本文の下にプレビュー領域を確保する
-	const previewH = hasHelpPreview(_stateKey) ? Math.round(g_sHeight * g_limitObj.helpPreviewRate) : 0;
+	// グループ設定は2×2パネルになるため、本文よりプレビューを大きく取る
+	const groupFlg = g_settingDefs[g_displayHelpDefs[_stateKey]?.setting]?.children !== undefined;
+	const previewH = hasHelpPreview(_stateKey)
+		? Math.round(g_sHeight * (groupFlg ? 0.6 : g_limitObj.helpPreviewRate)) : 0;
 
 	// 本文(スクロール可)。本文内のクリックでは閉じない
 	const body = createEmptySprite(overlay, `helpBody`, {
