@@ -26,7 +26,7 @@
     const PAGE = `sidemenuOption`;
 
     /** グループごとのカテゴリ境界 (一覧の区切り線を引く設定)。グループ自体は本体の getSettingGroups を使う */
-    const groupBorders = { settings: [`adjustment`], display: [`d_stepzone`, `d_velocity`] };
+    const groupBorders = { settings: [`adjustment`], display: [`d_displayGroup`, `d_velocity`] };
     let currentGroupName = `settings`;
 
     const sidemenuOptionInit = (divRoot, runHooks) => {

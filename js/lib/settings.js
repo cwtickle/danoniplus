@@ -3100,7 +3100,7 @@ const createSettingPicker = (_parent, _settingName, {
 			list.forEach((val, idx) => {
 				const chipText = `${getStgDetailName(val)}${g_settingDefs[_settingName].unitName ?? ``}`;
 				const textW = [...chipText].reduce((sum, ch) => sum + (ch.charCodeAt(0) > 0xff ? siz : siz * 0.55), 0);
-				const chipW = Math.min(width, Math.max(40, Math.ceil(textW) + 16));
+				const chipW = Math.min(width, Math.max(siz <= 11 ? 30 : 40, Math.ceil(textW) + (siz <= 11 ? 6 : 16)));
 				if (chipX > 0 && chipX + chipW > width) {
 					chipX = 0;
 					chipY += h + 4;
@@ -3193,6 +3193,10 @@ const createSettingPicker = (_parent, _settingName, {
 /**
  * グループ設定の変更部品 (子設定のpickerを、ラベル付きで並べる)
  * - rows: 子設定を縦に並べる (詳細ペイン用)。inline: 横に並べる (選択肢帯用)
+ * - 選択不可の子設定 (xxxUse: false など) はサブメニューに出さない
+ * - 子設定が多い場合は、3種以上の設定はチップで全選択肢、2択の設定は名前+現在値のトグルで表示する
+ *   (rows: チップ行 + トグル2列 / inline: 1段目チップ、2段目トグル)
+ * - キー操作用のフォーカス (focusChild / moveFocus / stepFocused) を持ち、フォーカス中の子設定に枠を付ける
  * @param {HTMLDivElement} _parent 配置先
  * @param {string} _settingName グループ設定名 (children を持つ設定)
  * @param {object} [object]
@@ -3203,54 +3207,150 @@ const createSettingPicker = (_parent, _settingName, {
  * @param {number} [object.w] 全体の幅 (既定: g_btnWidth(3 / 4))
  * @param {number} [object.h=44] 1行分の高さ
  * @param {number} [object.siz=14] 子設定名の文字サイズ
- * @returns {{id: string, update: function, remove: function}|null}
+ * @returns {{id: string, height: number, children: string[], update: function, remove: function,
+ *   focusChild: function, moveFocus: function, stepFocused: function, clearFocus: function,
+ *   getFocusedChild: function}|null}
  */
+const g_groupPickers = new Map();
 const createSettingGroupPicker = (_parent, _settingName, {
 	id = `gpk${toCapitalize(_settingName)}`, layout = `rows`, x = 0, y = 0,
 	w = g_btnWidth(3 / 4), h = 44, siz = 14,
 } = {}) => {
-	const children = g_settingDefs[_settingName]?.children;
-	if (children === undefined || document.getElementById(id) !== null) {
+	const allChildren = g_settingDefs[_settingName]?.children;
+	if (allChildren === undefined || document.getElementById(id) !== null) {
 		return null;
 	}
+	// 選択不可の子設定はサブメニューから外す
+	const children = allChildren.filter(child => hasSettingDef(child) && !isSettingDisabled(child));
 	const inline = layout === `inline`;
-	const picker = createEmptySprite(_parent, id, { x, y, w, h: inline ? h : h * children.length });
+	const multi = children.length > 2;
+	const chipChildren = multi ? children.filter(child => (g_settingDefs[child].list?.() ?? []).length > 2) : [];
+	const toggleChildren = multi ? children.filter(child => !chipChildren.includes(child)) : [];
+	const rowH = inline ? Math.max(24, Math.floor((h - 6) / 2)) : 26;
+	// 詳細ペインでは、幅に余裕があればトグルを1行に並べてプレビュー領域を広く取る
+	const toggleCols = !inline && w >= 320 ? Math.max(1, toggleChildren.length) : 2;
+	const height = children.length === 0 ? 0
+		: !multi ? (inline ? h : h * children.length)
+		: inline ? rowH * 2 + 6
+		: chipChildren.length * rowH + Math.ceil(toggleChildren.length / toggleCols) * rowH;
+	const picker = createEmptySprite(_parent, id, { x, y, w, h: height });
 	const childPickers = [];
-	children.forEach((child, i) => {
-		const childX = inline ? i * ((w - 24) / children.length + 24) : 0;
-		const childY = inline ? 0 : i * h;
-		// 子設定名の幅は文字数から決める (inline ではpickerの幅を優先する)
+	const childEls = new Map();
+	let focused = -1;
+	const refreshFocus = () => {
+		children.forEach((child, i) => {
+			const el = childEls.get(child);
+			if (el !== undefined) {
+				el.style.outline = i === focused ? `2px solid #66aaff` : ``;
+				el.style.outlineOffset = i === focused ? `-2px` : ``;
+				el.style.borderRadius = `6px`;
+			}
+		});
+	};
+	const addChild = (child, childX, childY, childW, childH, mode) => {
+		const i = children.indexOf(child);
+		const container = createEmptySprite(picker, `${id}Child${i}`, { x: childX, y: childY, w: childW, h: childH });
+		picker.appendChild(container);
+		childEls.set(child, container);
 		const labelText = getSettingLabel(child);
-		const textW = [...labelText].reduce((sum, ch) => sum + (ch.charCodeAt(0) > 0xff ? siz : siz * 0.55), 0);
-		const labelW = inline ? Math.min(96, Math.ceil(textW) + 4)
+		if (mode === `toggle`) {
+			// トグル: 名前+現在値の1ボタン。押すたびに切り替わる
+			const btn = createCss2Button(`${id}Tgl${i}`, ``, () => { focused = i; refreshFocus(); stepSetting(child, 1); },
+				{ x: 0, y: 0, w: childW, h: childH, siz: 13, groupName: g_currentPage }, g_cssObj.button_Default);
+			Object.assign(btn.style, { display: `flex`, flexDirection: `row`, alignItems: `center`, justifyContent: `space-between`, padding: `0 6px`, boxSizing: `border-box`, whiteSpace: `nowrap`, fontSize: toggleCols > 2 ? `10px` : inline ? `11px` : `` });
+			const updateBtn = () => {
+				btn.innerHTML = `<span style="line-height:1">${escapeHtml(labelText)}</span><span style="opacity:0.85;line-height:1">${escapeHtml(getSettingText(child))}</span>`;
+				btn.style.opacity = getSettingValue(child) === C_FLG_OFF ? 0.65 : 1;
+			};
+			updateBtn();
+			const unsubscribe = onSettingChange([child], updateBtn);
+			childPickers.push({ update: updateBtn, remove: () => { unsubscribe(); g_handler.removeByContainer(btn); } });
+			container.appendChild(btn);
+			return;
+		}
+		const labelSiz = inline && multi ? 11 : siz;
+		const textW = [...labelText].reduce((sum, ch) => sum + (ch.charCodeAt(0) > 0xff ? labelSiz : labelSiz * 0.55), 0);
+		const labelW = inline && multi ? Math.ceil(textW) + 6
+			: inline || multi ? Math.min(96, Math.ceil(textW) + 4)
 			: Math.min(120, Math.max(72, w * 0.42));
 		const label = createDivCss2Label(`${id}Lbl${i}`, escapeHtml(labelText), {
-			x: childX, y: inline ? 3 : childY, w: labelW, h: inline ? 24 : h, siz, align: C_ALIGN_LEFT,
+			x: inline && multi ? 4 : 0, y: Math.max(0, (childH - 24) / 2), w: labelW, h: 24, siz: labelSiz, align: C_ALIGN_LEFT,
 		});
 		label.style.whiteSpace = `nowrap`;
 		label.style.overflow = `hidden`;
 		label.style.display = `flex`;
 		label.style.alignItems = `center`;
-		picker.appendChild(label);
-		if (inline && i > 0) {
-			// 子設定の境目に区切り線を入れる
-			const divider = createEmptySprite(picker, `${id}Divider${i}`, {
-				x: childX - 12, y: 6, w: 1, h: h - 12,
-				background: g_headerObj.baseBrightFlg ? `#cccccc` : `#444466`,
-			});
-			picker.appendChild(divider);
-		}
-		const pickerW = inline ? (w - 24) / children.length - labelW - 4 : w - labelW - 4;
-		// inline (選択肢帯) では、他の設定と同じチップ表示・大きさにそろえる
-		childPickers.push(createSettingPicker(picker, child, inline
-			? { id: `${id}Pk${i}`, pattern: `chips`, x: childX + labelW + 4, y: 3, w: pickerW, maxW: pickerW, h: 24, siz: 13 }
-			: { id: `${id}Pk${i}`, x: childX + labelW + 4, y: childY + Math.max(0, (h - 32) / 2), w: pickerW, maxW: pickerW, h: Math.min(32, h), siz: Math.min(siz, 13) }));
-	});
-	const remove = () => {
-		childPickers.forEach(childPicker => childPicker?.remove());
-		picker.remove();
+		container.appendChild(label);
+		const pickerW = childW - labelW - (inline && multi ? 8 : 4);
+		childPickers.push(createSettingPicker(container, child, inline || mode === `chips`
+			? { id: `${id}Pk${i}`, pattern: `chips`, x: labelW + (inline && multi ? 8 : 4), y: Math.max(0, (childH - 24) / 2), w: pickerW, maxW: pickerW, h: 24, siz: inline && multi ? 11 : 13 }
+			: { id: `${id}Pk${i}`, x: labelW + 4, y: Math.max(0, (childH - 32) / 2), w: pickerW, maxW: pickerW, h: Math.min(32, childH), siz: Math.min(siz, 13) }));
 	};
-	return { id, update: () => childPickers.forEach(childPicker => childPicker?.update()), remove };
+	if (!multi) {
+		children.forEach((child, i) => {
+			if (inline) {
+				const childW = (w - 24 * (children.length - 1)) / children.length;
+				const childX = i * (childW + 24);
+				if (i > 0) {
+					// 子設定の境目に区切り線を入れる
+					const divider = createEmptySprite(picker, `${id}Divider${i}`, {
+						x: childX - 12, y: 6, w: 1, h: h - 12,
+						background: g_headerObj.baseBrightFlg ? `#cccccc` : `#444466`,
+					});
+					picker.appendChild(divider);
+				}
+				addChild(child, childX, 3, childW, 24, `chips`);
+			} else {
+				addChild(child, 0, i * h, w, h, `picker`);
+			}
+		});
+	} else if (inline) {
+		// 1段目: チップ設定を横並び、2段目: トグルを横並び
+		chipChildren.forEach((child, i) => {
+			const childW = (w - 12 * (chipChildren.length - 1)) / Math.max(1, chipChildren.length);
+			addChild(child, i * (childW + 12), 0, childW, rowH, `chips`);
+		});
+		toggleChildren.forEach((child, i) => {
+			const childW = (w - 8 * (toggleChildren.length - 1)) / Math.max(1, toggleChildren.length);
+			addChild(child, i * (childW + 8), rowH + 6, childW, rowH, `toggle`);
+		});
+	} else {
+		chipChildren.forEach((child, i) => addChild(child, 0, i * rowH, w, rowH, `chips`));
+		toggleChildren.forEach((child, i) => {
+			const childW = (w - 8 * (toggleCols - 1)) / toggleCols;
+			addChild(child, (i % toggleCols) * (childW + 8), chipChildren.length * rowH + Math.floor(i / toggleCols) * rowH, childW, rowH - 4, `toggle`);
+		});
+	}
+	const api = {
+		id, height, children,
+		update: () => childPickers.forEach(childPicker => childPicker?.update()),
+		remove: () => {
+			childPickers.forEach(childPicker => childPicker?.remove());
+			if (g_groupPickers.get(_settingName) === api) {
+				g_groupPickers.delete(_settingName);
+			}
+			picker.remove();
+		},
+		focusChild: idx => {
+			focused = children.length === 0 ? -1 : Math.min(Math.max(idx, 0), children.length - 1);
+			refreshFocus();
+			return focused >= 0;
+		},
+		// フォーカスを移動する (cols: 横方向の列数。rows表示のトグル2列など)
+		moveFocus: (dir, cols = 1) => {
+			if (children.length === 0) {
+				return false;
+			}
+			focused = nextPos(focused < 0 ? 0 : focused, dir, children.length);
+			refreshFocus();
+			return true;
+		},
+		stepFocused: (dir, level = 1) => focused >= 0 && stepSetting(children[focused], dir, { level }),
+		clearFocus: () => { focused = -1; refreshFocus(); },
+		getFocusedChild: () => children[focused] ?? ``,
+	};
+	g_groupPickers.set(_settingName, api);
+	return api;
 };
 
 /**
@@ -3375,6 +3475,7 @@ const createSettingList = (_parent, _items, {
 			return false;
 		}
 		if (name !== current) {
+			exitSubmenu();
 			current = name;
 			refresh();
 			onSelect(name);
@@ -3383,8 +3484,24 @@ const createSettingList = (_parent, _items, {
 		return true;
 	};
 
+	// グループ設定のサブメニュー (→で子設定へ入り、↑↓で子移動、←→で値切替、Escで一覧へ戻る)
+	let submenuName = ``;
+	const submenuPicker = () => submenuName === `` ? null : g_groupPickers.get(submenuName) ?? null;
+	const exitSubmenu = () => { submenuPicker()?.clearFocus(); submenuName = ``; };
+	const enterSubmenu = () => {
+		const picker = g_groupPickers.get(current);
+		if (g_settingDefs[current]?.children === undefined || picker === undefined || picker.children.length === 0) {
+			return false;
+		}
+		submenuName = current;
+		return picker.focusChild(0);
+	};
+
 	/** 使える設定の中で、選択を前後に動かす (端で止まらずに回る) */
 	const moveItem = dir => {
+		if (submenuName !== ``) {
+			return submenuPicker()?.moveFocus(dir) ?? false;
+		}
 		const usable = names.filter(isUsable);
 		if (usable.length === 0) {
 			return false;
@@ -3394,7 +3511,16 @@ const createSettingList = (_parent, _items, {
 	};
 
 	/** 選択中の設定の値を前後に動かす (level は stepSetting と同じ) */
-	const stepValue = (dir, level = 1) => current !== `` && stepSetting(current, dir, { level });
+	const stepValue = (dir, level = 1) => {
+		if (submenuName !== ``) {
+			return submenuPicker()?.stepFocused(dir, level) ?? false;
+		}
+		// グループ設定は全パターン走査せず、→でサブメニューへ入る (←は何もしない)
+		if (g_settingDefs[current]?.children !== undefined) {
+			return dir > 0 ? enterSubmenu() : false;
+		}
+		return current !== `` && stepSetting(current, dir, { level });
+	};
 
 	const unsubscribe = onSettingChange(null, refresh);
 	refresh();
@@ -3416,6 +3542,7 @@ const createSettingList = (_parent, _items, {
 			[`Prev`, () => moveItem(-1)], [`Next`, () => moveItem(1)],
 			[`Dec`, () => stepValue(-1)], [`Inc`, () => stepValue(1)],
 			[`DecL`, () => stepValue(-1, 0)], [`IncL`, () => stepValue(1, 0)],
+			[`ExitSub`, () => { if (submenuName !== ``) { exitSubmenu(); } else { document.getElementById(`btnBack`)?.click(); } }],
 		];
 		actions.forEach(([suffix, func]) =>
 			outer.appendChild(createCss2Button(`${id}Sc${suffix}`, ``, func, { x: 0, y: 0, w: 0, h: 0, groupName: g_currentPage })));
@@ -3423,6 +3550,7 @@ const createSettingList = (_parent, _items, {
 			[`ShiftLeft_ArrowRight`, `IncL`], [`ShiftRight_ArrowRight`, `IncL`],
 			[`ShiftLeft_ArrowLeft`, `DecL`], [`ShiftRight_ArrowLeft`, `DecL`],
 			[`ArrowRight`, `Inc`], [`ArrowLeft`, `Dec`], [`ArrowUp`, `Prev`], [`ArrowDown`, `Next`],
+			[`Escape`, `ExitSub`],
 		];
 		// 既存の判定順 (Alt+矢印など) を保ちつつ、Shift 付きだけ通常の矢印より前に置く
 		g_shortcutObj[shortcutPage] ??= {};
@@ -3766,8 +3894,23 @@ const createSettingCards = (_parent, _items, {
 		refresh();
 	}
 	scrollToCurrent();
+	// グループ設定のサブメニュー (帯へフォーカス中は矢印で子移動、, / . で値切替、Escでカードへ戻る)
+	const submenuPicker = () => {
+		const picker = g_groupPickers.get(current);
+		return picker !== undefined && picker.getFocusedChild() !== `` ? picker : null;
+	};
 	/** 選択中の設定の値を前後に動かす (level は stepSetting と同じ。一覧部品の stepValue と同じ形) */
-	const stepValue = (dir, level = 1) => current !== `` && stepSetting(current, dir, { level });
+	const stepValue = (dir, level = 1) => {
+		const picker = submenuPicker();
+		if (picker !== null) {
+			return picker.stepFocused(dir, level);
+		}
+		// グループ設定は全パターン走査しない (Oキーで帯のサブメニューへ入る)
+		if (g_settingDefs[current]?.children !== undefined) {
+			return false;
+		}
+		return current !== `` && stepSetting(current, dir, { level });
+	};
 
 	// ショートカットキー (←→: 左右のカード、↑↓: 上下のカードへ移動。
 	// 横スクロール時は ↑↓ が段の移動、←→ が列の移動で、sliderArrowValue 指定時はスライダー型の選択中だけ ←→ で値を微調整する。
@@ -3778,7 +3921,10 @@ const createSettingCards = (_parent, _items, {
 	let shortcutReg = null;
 	if (shortcutPage !== undefined) {
 		const stepOrMove = dir => () => {
-			if (horizontal && sliderArrowValue && isSliderSetting(current)) {
+			const picker = submenuPicker();
+			if (picker !== null) {
+				picker.moveFocus(dir);
+			} else if (horizontal && sliderArrowValue && isSliderSetting(current)) {
 				stepSetting(current, dir);
 			} else {
 				// rowMajor の場合は ←→ が前後の項目への移動になる
@@ -3786,12 +3932,14 @@ const createSettingCards = (_parent, _items, {
 			}
 		};
 		const actions = [[`Left`, stepOrMove(-1)], [`Right`, stepOrMove(1)],
-			[`Up`, () => moveRow(-1)], [`Down`, () => moveRow(1)],
+			[`Up`, () => submenuPicker()?.moveFocus(-1) ?? moveRow(-1)],
+			[`Down`, () => submenuPicker()?.moveFocus(1) ?? moveRow(1)],
+			[`ExitSub`, () => { const picker = submenuPicker(); if (picker !== null) { picker.clearFocus(); } else { document.getElementById(`btnBack`)?.click(); } }],
 			...(valueKeys ? [[`Dec`, () => stepValue(-1)], [`Inc`, () => stepValue(1)],
 				[`DecL`, () => stepValue(-1, 0)], [`IncL`, () => stepValue(1, 0)]] : [])];
 		actions.forEach(([suffix, func]) =>
 			outer.appendChild(createCss2Button(`${id}Sc${suffix}`, ``, func, { x: 0, y: 0, w: 0, h: 0, groupName: g_currentPage })));
-		const keyMap = [[`ArrowLeft`, `Left`], [`ArrowRight`, `Right`], [`ArrowUp`, `Up`], [`ArrowDown`, `Down`],
+		const keyMap = [[`ArrowLeft`, `Left`], [`ArrowRight`, `Right`], [`ArrowUp`, `Up`], [`ArrowDown`, `Down`], [`Escape`, `ExitSub`],
 			...(valueKeys ? [[`ShiftLeft_Comma`, `DecL`], [`ShiftRight_Comma`, `DecL`],
 				[`ShiftLeft_Period`, `IncL`], [`ShiftRight_Period`, `IncL`],
 				[`Comma`, `Dec`], [`Period`, `Inc`]] : [])];
@@ -3963,11 +4111,25 @@ const createSettingChoiceBand = (_parent, {
 	};
 	const setOpen = _open => {
 		bandOpen = _open;
+		if (!_open) {
+			g_groupPickers.get(current)?.clearFocus();
+		}
 		refreshMark();
 	};
 	// 開閉のショートカット用 (帯が隠れている間も押せるよう、帯の外に置く)
-	const toggleBtn = createCss2Button(`${idPrefix}BandToggle`, ``, () => setOpen(!bandOpen),
-		{ x: 0, y: 0, w: 0, h: 0, groupName: page });
+	// グループ設定では、開いている帯へフォーカスを入れる (もう一度押すと閉じる)
+	const toggleBtn = createCss2Button(`${idPrefix}BandToggle`, ``, () => {
+		const groupPicker = g_settingDefs[current]?.children !== undefined ? g_groupPickers.get(current) : undefined;
+		if (bandOpen && groupPicker !== undefined && groupPicker.getFocusedChild() === ``
+			&& groupPicker.children.length > 0) {
+			groupPicker.focusChild(0);
+			return;
+		}
+		setOpen(!bandOpen);
+		if (bandOpen) {
+			groupPicker?.focusChild(0);
+		}
+	}, { x: 0, y: 0, w: 0, h: 0, groupName: page });
 	_parent.appendChild(toggleBtn);
 	// 対象設定のpickerを作る (スライダー型かどうかで表示形式を決める)
 	const buildPicker = name => {
@@ -3975,12 +4137,16 @@ const createSettingChoiceBand = (_parent, {
 		// 選択肢の幅は帯の幅に合わせる (右端のボタン群の分は引く。スライダーも同じ幅にそろえる)
 		const pickerW = w - 16 - extraW - closeW - 8;
 		// グループ設定は、子設定のpickerを横並びで表示する
+		// (子設定が多い場合は2段になるため、帯の高さも広げる)
 		if (g_settingDefs[name]?.children !== undefined) {
+			const groupH = g_settingDefs[name].children.length > 2 ? Math.max(h, 72) : h;
+			band.style.height = wUnit(groupH);
 			picker = createSettingGroupPicker(band, name, {
-				id: `${idPrefix}ChipPk`, layout: `inline`, x: 8, y: 3, w: pickerW, h: h - 6, siz: 13,
+				id: `${idPrefix}ChipPk`, layout: `inline`, x: 8, y: 3, w: pickerW, h: groupH - 6, siz: 13,
 			});
 			return;
 		}
+		band.style.height = wUnit(h);
 		picker = createSettingPicker(band, name, pickerSliderFlg
 			? { id: `${idPrefix}ChipPk`, pattern: `slider`, x: 8, y: Math.max(0, (h - 44) / 2), w: pickerW, maxW: pickerW, h: 44 }
 			: { id: `${idPrefix}ChipPk`, pattern: `chips`, x: 8, y: 3, w: pickerW, maxW: pickerW, h: 24, siz: 13 });
@@ -4101,7 +4267,7 @@ const createSettingDetail = (_parent, {
 	let picker = null;
 	let previewCleanup = null;
 	// Displayプレビューを詳細ヘルプの代わりに表示する設定 (Opacity, HitPosition, StepZone〜Score)
-	const previewItems = [`opacity`, `hitPosition`, `d_stepzone`, `d_judgment`, `d_lifegauge`, `d_score`, `d_musicinfo`];
+	const previewItems = [`opacity`, `hitPosition`, `d_displayGroup`, `d_stepzone`, `d_judgment`, `d_lifegauge`, `d_score`, `d_musicinfo`];
 	const clear = () => {
 		current = ``;
 		picker?.remove();
@@ -4142,9 +4308,10 @@ const createSettingDetail = (_parent, {
 		picker = !showPicker ? null : groupChildren !== undefined
 			? createSettingGroupPicker(pickerArea, name, { id: `${idPrefix}Pk`, layout: `rows`, x: 0, y: 0, w, h: 44 })
 			: createSettingPicker(pickerArea, name, { id: `${idPrefix}Pk`, x: 0, y: 0, w, h: 44 });
-		// グループ設定は子設定の行数分だけpickerが高くなるため、ヘルプの開始位置を下げる
+		// グループ設定は子設定の分だけpickerが高くなるため、ヘルプの開始位置を下げる
+		// (選択不可の子設定はpickerに出ないため、実際のpickerの高さで決める)
 		const detailHelpBaseY = showPicker && groupChildren !== undefined
-			? (compact ? 26 : 36) + groupChildren.length * 44 + 6 : helpBaseY;
+			? (compact ? 26 : 36) + (picker?.height ?? 0) + 6 : helpBaseY;
 		const gaugeFlg = name === `gauge`;
 		// Appearance の範囲スライダーとロックボタンは、選択中だけ詳細ペインへ移して表示する
 		// (範囲指定のモード以外では、標準画面と同様にスライダーとロックボタンを出さない)
@@ -4200,7 +4367,7 @@ const createSettingDetail = (_parent, {
 			const sideFlg = helpPreviewSide && w >= 440;
 			const descW = sideFlg ? Math.floor(w * 0.36) : w - 84;
 			const desc = createDivCss2Label(`${idPrefix}PreviewDesc`, `${g_msgObj[name] ?? ``}`.split(`\n`)[0],
-				{ x: 0, y: 0, w: descW, h: sideFlg ? Math.max(60, h - helpY) : 24, siz: 12, align: C_ALIGN_LEFT });
+				{ x: 0, y: 0, w: descW, h: sideFlg ? Math.max(60, h - helpY) : 18, siz: 12, align: C_ALIGN_LEFT });
 			Object.assign(desc.style, sideFlg
 				? { whiteSpace: `normal`, overflow: `hidden`, pointerEvents: C_DIS_AUTO }
 				: { whiteSpace: `nowrap`, overflow: `hidden`, textOverflow: `ellipsis`, pointerEvents: C_DIS_AUTO });
@@ -4209,7 +4376,7 @@ const createSettingDetail = (_parent, {
 			helpArea.appendChild(desc);
 			const preview = createDisplayPreview(helpArea, sideFlg
 				? { x: descW + 8, y: 0, w: w - descW - 8, h: Math.max(60, h - helpY), toggleOnClick, toggleHint }
-				: { x: 0, y: 24, w, h: Math.max(60, h - helpY - 24), toggleOnClick, toggleHint });
+				: { x: 0, y: 18, w, h: Math.max(60, h - helpY - 18), toggleOnClick, toggleHint });
 			// ドラッグで調整した位置を初期状態に戻す (標準画面のResetボタンと同じ処理)
 			const resetBtn = createCss2Button(`${idPrefix}PreviewReset`, `Reset`, () => {
 				if (resetDisplayPreviewPositions()) {
@@ -7959,6 +8126,35 @@ const createSettingsDisplayWindow = (_sprite, { createRingSettings = hasRingNote
 	 * @param {number} _heightPos 縦位置
 	 * @param {number} _widthPos 横位置
 	 */
+	// Displayグループ (StepZone〜FilterLine) は、sidemenu/tileの一覧・カードで親1項目に束ねる
+	// (デフォルト画面のボタン・枠・ショートカットは従来どおり個別)
+	const displayGroupNames = [`stepZone`, `judgment`, `lifeGauge`, `score`, `musicInfo`, `filterLine`];
+	const registerDisplayGroup = () => {
+		if (g_settingDefs.d_displayGroup !== undefined) {
+			return;
+		}
+		const children = displayGroupNames.map(name => `d_${name.toLowerCase()}`);
+		const summary = () => {
+			// 全ての子設定が選択不可の場合は「ー」とし、詳細はDisplay Previewだけ表示する
+			if (displayGroupNames.every(name => !g_headerObj[`${name}Use`])) {
+				return `ー`;
+			}
+			const onNum = children.filter(child => g_stateObj[child] !== C_FLG_OFF).length;
+			return onNum === children.length ? C_FLG_ON : onNum === 0 ? C_FLG_OFF : `${onNum}/${children.length} ON`;
+		};
+		g_settingDefs.d_displayGroup = {
+			name: `d_displayGroup`, page: g_currentPage, unitName: ``, skipTerms: fillArray(3, 1),
+			label: `Display`, helpKey: `d_displayGroup`, children,
+			isAvailable: () => true,
+			list: () => [],
+			value: summary,
+			text: summary,
+			// 親の値変更はサブメニュー (子設定) で行うため、全パターン走査はしない
+			change: () => { },
+			set: () => { },
+		};
+	};
+
 	const makeDisplayButton = (_name, _heightPos, _widthPos) => {
 
 		// Background は背景・マスク (d_background) と歌詞 (d_lyrics) のグループ設定
@@ -8103,7 +8299,8 @@ const createSettingsDisplayWindow = (_sprite, { createRingSettings = hasRingNote
 					isAvailable: () => (g_headerObj.backgroundUse || g_headerObj.lyricsUse) && buttonVisible(),
 					list: () => list,
 					value: () => getBackgroundCombo(),
-					change: _dir => switchDisplay(_dir, false),
+					// 親の値変更はサブメニュー (子設定) で行うため、全組み合わせ巡回はしない
+					change: () => { },
 					set: _num => setDisplayNum(_num),
 				};
 				// 子設定 (背景・マスク / 歌詞) は、それぞれON/OFFで切り替える
@@ -8133,8 +8330,12 @@ const createSettingsDisplayWindow = (_sprite, { createRingSettings = hasRingNote
 					};
 				});
 			} else {
+				if (_name === `stepZone`) {
+					registerDisplayGroup();
+				}
 				g_settingDefs[`d_${_name.toLowerCase()}`] = {
 					name: `d_${_name.toLowerCase()}`, page: g_currentPage, linkId, unitName: ``, skipTerms: fillArray(3, 1),
+					...(displayGroupNames.includes(_name) ? { parent: `d_displayGroup` } : {}),
 					// 非表示 (リングのみの譜面などで無効にしている場合) は使えない
 					isAvailable: () => g_headerObj[`${_name}Use`] && document.getElementById(linkId)?.style.display !== C_DIS_NONE,
 					list: () => list,
@@ -8222,6 +8423,9 @@ const createSettingsDisplayWindow = (_sprite, { createRingSettings = hasRingNote
 				withShortCutDesc();
 			};
 		} else {
+			if (_name === `stepZone`) {
+				registerDisplayGroup();
+			}
 			// 固定表示のラベル。リングのみの譜面などで無効にする場合は、他のボタンと同様に OFF 表示にする
 			// (通常時は、設定された状態 (xxxUse=false,ON/OFF) のまま。ファミリーが強制中の値ではなく、復元値を基準にする)
 			const baseCombo = () => {

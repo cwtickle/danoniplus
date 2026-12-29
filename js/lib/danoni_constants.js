@@ -5728,6 +5728,7 @@ const g_lang_msgObj = {
         toDisplay: `プレイ画面上のオブジェクトの\n表示・非表示（一部透明度）を設定します。`,
         toSettings: `その他の拡張設定を設定します。`,
 
+        d_displayGroup: `表示要素の有効化設定`,
         d_stepzone: `ステップゾーンの表示\n[FlatBar] ステップゾーンをフラットな帯状にします`,
         d_judgment: `判定キャラクタ・コンボ、Fast/Slow表示\n[FastSlow] Fast/Slowのみ表示します`,
         d_fastslow: `Fast/Slow表示`,
@@ -5953,6 +5954,7 @@ const g_lang_msgObj = {
         toDisplay: `Set the display or non-display (partial transparency) of objects on the play screen.`,
         toSettings: `Set other extended settings.`,
 
+        d_displayGroup: `Enable display elements`,
         d_stepzone: `Display step zone\n[FlatBar] Make the step zone a flat bar shape.`,
         d_judgment: `Display judgment, combo counts, fast/slow judgments\n[FastSlow] Display fast and slow judgments only.`,
         d_lifegauge: `Display lifegauge`,
