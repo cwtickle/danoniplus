@@ -379,13 +379,68 @@ const titleInit = (_initFlg = false) => {
 			location.reload();
 		};
 		// スキンCSSのみで問題ない場合があるため、スキンJSの有無は警告しない
-		const skinTypeText = `Skin: ${g_skinTypeObj.val}`;
-		divRoot.appendChild(createCss2Button(`btnSkinType`, escapeHtml(skinTypeText), () => true, {
-			...g_lblPosObj.btnSkinType,
-			siz: getFontSize2(skinTypeText, g_lblPosObj.btnSkinType.w - 10, { maxSiz: 14, minSiz: 9 }),
-			resetFunc: () => switchSkinType(1),
-			cxtFunc: () => switchSkinType(-1),
-		}, g_cssObj.button_Start));
+		// ボタン表示名はパスを除いた名前だけにし、複数ファイルの default は除く
+		// (例: default,sidemenu → sidemenu、(..)../skin/sidemenu → sidemenu、light,sidemenu → light,sidemenu)
+		// 同名候補が重なる場合だけ親ディレクトリ名を添え、それでも重なる場合は候補番号を添える
+		const getSkinFileLabel = _file => {
+			const segments = _file.replace(/^\(\.\.\)/, ``).split(`/`)
+				.filter(segment => segment !== `` && segment !== `.` && segment !== `..`);
+			const name = (segments.at(-1) ?? _file)
+				.replace(/^danoni_skin_/, ``).replace(/\.(?:js|css)$/, ``);
+			return { name, parent: segments.at(-2) ?? ``, file: _file.trim() };
+		};
+		const getSkinCandidateLabel = (_val, _withParentFlg = false) => {
+			const parts = _val.split(`,`).map(file => getSkinFileLabel(file.trim()))
+				.filter(part => part.name !== ``);
+			const nonDefaultParts = parts.filter(part => part.name !== `default`);
+			// defaultのみの候補でも親ディレクトリ名を残し、同名候補の区別に使えるようにする
+			// (例: a/default$b/default → default (a) / default (b))
+			// 重複除去は同一ファイルの指定だけにし、同名の別ファイルは表示に残す
+			// (例: a/foo,b/foo → foo (a),foo (b)、default,default → default)
+			const displayParts = (nonDefaultParts.length > 0 ? nonDefaultParts : parts)
+				.filter((part, num, arr) => arr.findIndex(other => other.file === part.file) === num);
+			return (displayParts.length > 0 ? displayParts : [{ name: `default`, parent: `` }])
+				.map(part => (_withParentFlg
+					|| displayParts.filter(other => other.name === part.name).length > 1)
+					&& part.parent !== `` ? `${part.name} (${part.parent})` : part.name)
+				.join(`,`);
+		};
+		// 全候補の実際の表示ラベルを先に決める。基本ラベルが重なる候補だけ親ディレクトリ名を添え、
+		// その結果（親付きと基本ラベルの衝突など）も含めて重なる場合は候補番号を添える
+		const skinCandidateBaseLabels = g_skinTypeObj.list.map(val => getSkinCandidateLabel(val));
+		let skinCandidateLabels = g_skinTypeObj.list.map((val, num) =>
+			skinCandidateBaseLabels.filter(label => label === skinCandidateBaseLabels[num]).length > 1
+				? getSkinCandidateLabel(val, true) : skinCandidateBaseLabels[num]);
+		while (skinCandidateLabels.some((label, num) =>
+			skinCandidateLabels.some((otherLabel, otherNum) => otherNum !== num && otherLabel === label))) {
+			skinCandidateLabels = skinCandidateLabels.map((label, num) =>
+				skinCandidateLabels.filter(otherLabel => otherLabel === label).length > 1
+					? `${label} (${num + 1}/${g_skinTypeObj.list.length})` : label);
+		}
+		const skinLabel = skinCandidateLabels[g_skinTypeObj.num];
+		const skinTypeText = `Skin: ${skinLabel}`;
+		// 幅が狭いときはタイトル文字 (DANCING) に重なるため、重なる場合だけボタン幅を縮める
+		// 疑似フルスクリーンの拡縮が効いていると矩形にはスケールが含まれるため、
+		// ボタンの位置・幅と同じレイアウト座標へ戻してから比べる
+		const dancingElem = divRoot.querySelector(`#lblTitle .settings_Title`);
+		const rootRect = divRoot.getBoundingClientRect();
+		const rootScale = divRoot.offsetWidth > 0 ? rootRect.width / divRoot.offsetWidth : 1;
+		const dancingLeft = dancingElem === null || rootScale <= 0 ? 0
+			: (dancingElem.getBoundingClientRect().left - rootRect.left) / rootScale;
+		const skinBtnWidth = dancingLeft > 0
+			? Math.max(60, Math.min(g_lblPosObj.btnSkinType.w,
+				Math.floor(dancingLeft - g_lblPosObj.btnSkinType.x - 8)))
+			: g_lblPosObj.btnSkinType.w;
+		divRoot.appendChild(createCss2Button(`btnSkinType`,
+			`<span style="max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(skinTypeText)}</span>`,
+			() => true, {
+				...g_lblPosObj.btnSkinType,
+				w: skinBtnWidth,
+				title: `${g_skinTypeObj.val}\n${g_msgObj.skinType}`,
+				siz: getFontSize2(skinTypeText, skinBtnWidth - 10, { maxSiz: 14, minSiz: 9 }),
+				resetFunc: () => switchSkinType(1),
+				cxtFunc: () => switchSkinType(-1),
+			}, g_cssObj.button_Start));
 	}
 
 	// コメントエリア作成
