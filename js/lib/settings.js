@@ -3239,18 +3239,18 @@ const createSettingGroupPicker = (_parent, _settingName, {
 	let focused = -1;
 	const refreshFocus = () => {
 		// 上下キーで移動するため、フォーカス中の行は背景強調+左端マーカー+太枠で一目で分かるようにする
-		// (一覧の選択表示と同じ考え方。明暗どちらの背景でも見える青系で統一)
+		// (通常の設定と同じ長方形・黒/グレー/白基調。明暗で反転させる)
 		children.forEach((child, i) => {
 			const el = childEls.get(child);
 			if (el !== undefined) {
 				const on = i === focused;
-				el.style.outline = on ? `3px solid #66aaff` : ``;
+				el.style.outline = on ? `3px solid ${g_headerObj.baseBrightFlg ? `#111111` : `#ffffff`}` : ``;
 				el.style.outlineOffset = on ? `-3px` : ``;
-				el.style.borderRadius = `6px`;
+				el.style.borderRadius = `0`;
 				el.style.background = on
-					? (g_headerObj.baseBrightFlg ? `rgba(70, 130, 255, 0.38)` : `rgba(102, 170, 255, 0.34)`)
+					? (g_headerObj.baseBrightFlg ? `rgba(0, 0, 0, 0.28)` : `rgba(255, 255, 255, 0.30)`)
 					: (g_headerObj.baseBrightFlg ? `rgba(0, 0, 0, 0.08)` : `rgba(255, 255, 255, 0.09)`);
-				el.style.boxShadow = on ? `inset 5px 0 0 #66aaff` : ``;
+				el.style.boxShadow = on ? `inset 5px 0 0 ${g_headerObj.baseBrightFlg ? `#111111` : `#ffffff`}` : ``;
 				el.style.fontWeight = on ? `bold` : ``;
 				el.style.zIndex = on ? `2` : ``;
 			}
@@ -3264,8 +3264,8 @@ const createSettingGroupPicker = (_parent, _settingName, {
 		const labelText = getSettingLabel(child);
 		// 設定ごとの境界が分かるよう、明暗どちらの背景でも見える枠と背景差を付ける
 		Object.assign(container.style, {
-			boxSizing: `border-box`, borderRadius: `6px`,
-			border: `1px solid ${g_headerObj.baseBrightFlg ? `rgba(60, 60, 60, 0.85)` : `rgba(170, 180, 210, 0.9)`}`,
+			boxSizing: `border-box`, borderRadius: `0`,
+			border: `1px solid ${g_headerObj.baseBrightFlg ? `rgba(60, 60, 60, 0.85)` : `rgba(170, 170, 170, 0.9)`}`,
 			background: g_headerObj.baseBrightFlg ? `rgba(0, 0, 0, 0.08)` : `rgba(255, 255, 255, 0.09)`,
 		});
 		// 意味が分かるよう、既存の詳細ヘルプ説明文をマウスオーバーで出す
@@ -3282,15 +3282,15 @@ const createSettingGroupPicker = (_parent, _settingName, {
 				const on = getSettingValue(child) !== C_FLG_OFF;
 				const bright = g_headerObj.baseBrightFlg;
 				btn.innerHTML = `<span style="line-height:1">${escapeHtml(labelText)}</span>`
-					+ `<span style="line-height:1;font-weight:bold;padding:1px 7px;border-radius:8px;`
-					+ (on ? `background:${bright ? `#2e7d32` : `#66bb6a`};color:${bright ? `#ffffff` : `#10240f`}`
+					+ `<span style="line-height:1;font-weight:bold;padding:1px 7px;border-radius:0;`
+					+ (on ? `background:${bright ? `#111111` : `#ffffff`};color:${bright ? `#ffffff` : `#111111`}`
 						: `background:${bright ? `rgba(0,0,0,0.18)` : `rgba(255,255,255,0.14)`};color:${bright ? `#666666` : `#999999`}`)
 					+ `">${escapeHtml(getSettingText(child))}</span>`;
 				btn.style.opacity = on ? 1 : 0.55;
 				btn.style.fontWeight = on ? `bold` : ``;
 				btn.style.background = on
-					? (bright ? `rgba(46, 125, 50, 0.22)` : `rgba(102, 187, 106, 0.30)`)
-					: (bright ? `rgba(0, 0, 0, 0.10)` : `rgba(0, 0, 0, 0.35)`);
+					? (bright ? `rgba(0, 0, 0, 0.22)` : `rgba(255, 255, 255, 0.30)`)
+					: (bright ? `rgba(0, 0, 0, 0.06)` : `rgba(0, 0, 0, 0.35)`);
 			};
 			updateBtn();
 			const unsubscribe = onSettingChange([child], updateBtn);
@@ -3326,7 +3326,7 @@ const createSettingGroupPicker = (_parent, _settingName, {
 					// 子設定の境目に区切り線を入れる
 					const divider = createEmptySprite(picker, `${id}Divider${i}`, {
 						x: childX - 12, y: 6, w: 1, h: h - 12,
-						background: g_headerObj.baseBrightFlg ? `#cccccc` : `#444466`,
+						background: g_headerObj.baseBrightFlg ? `#cccccc` : `#444444`,
 					});
 					picker.appendChild(divider);
 				}
@@ -4340,9 +4340,9 @@ const createSettingDetail = (_parent, {
 	});
 	Object.assign(childDesc.style, {
 		whiteSpace: `normal`, overflow: `hidden`, pointerEvents: `none`, display: C_DIS_NONE,
-		padding: `4px 6px`, boxSizing: `border-box`, borderRadius: `6px`,
-		background: g_headerObj.baseBrightFlg ? `rgba(255, 255, 255, 0.88)` : `rgba(16, 16, 40, 0.88)`,
-		border: `1px solid ${g_headerObj.baseBrightFlg ? `rgba(60, 60, 60, 0.7)` : `rgba(170, 180, 210, 0.8)`}`,
+		padding: `4px 6px`, boxSizing: `border-box`, borderRadius: `0`,
+		background: g_headerObj.baseBrightFlg ? `rgba(255, 255, 255, 0.88)` : `rgba(17, 17, 17, 0.88)`,
+		border: `1px solid ${g_headerObj.baseBrightFlg ? `rgba(60, 60, 60, 0.7)` : `rgba(170, 170, 170, 0.8)`}`,
 	});
 	panel.appendChild(childDesc);
 	const showChildDescription = child => {
@@ -8427,7 +8427,9 @@ const createSettingsDisplayWindow = (_sprite, { createRingSettings = hasRingNote
 					name: `d_${_name.toLowerCase()}`, page: g_currentPage, linkId, unitName: ``, skipTerms: fillArray(3, 1),
 					...(displayGroupNames.includes(_name) ? { parent: `d_displayGroup` } : {}),
 					// 非表示 (リングのみの譜面などで無効にしている場合) は使えない
-					isAvailable: () => g_headerObj[`${_name}Use`] && document.getElementById(linkId)?.style.display !== C_DIS_NONE,
+					// FilterLineは、Appearanceが範囲指定 (Hidden+など) のときだけ使える
+					isAvailable: () => g_headerObj[`${_name}Use`] && document.getElementById(linkId)?.style.display !== C_DIS_NONE
+						&& (_name !== `filterLine` || g_appearanceRanges.includes(g_stateObj.appearance)),
 					list: () => list,
 					change: (_dir, _level) => switchDisplay(_dir, _level !== 0),
 					set: _num => {
