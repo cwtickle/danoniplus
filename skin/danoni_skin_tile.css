@@ -16,12 +16,14 @@
 
 #tileDetailArea #appearanceSlider { width: 100%; }
 
-/* スライダー: 移動できる範囲 (線) とつまみを見えるようにする */
+/* スライダー: 移動できる範囲 (線) とつまみを見えるようにする (選択肢帯はtileMain、詳細領域はtileDetailArea) */
+#tileMain input[type="range"]::-webkit-slider-runnable-track,
 #tileDetailArea input[type="range"]::-webkit-slider-runnable-track {
 	height: 6px;
 	background: #666666;
 	border-radius: 3px;
 }
+#tileMain input[type="range"]::-webkit-slider-thumb,
 #tileDetailArea input[type="range"]::-webkit-slider-thumb {
 	margin-top: -7px;
 	background: #cccccc;
@@ -29,11 +31,13 @@
 	border: 2px solid #888888;
 	box-sizing: border-box;
 }
+#tileMain input[type="range"]::-moz-range-track,
 #tileDetailArea input[type="range"]::-moz-range-track {
 	height: 6px;
 	background: #666666;
 	border-radius: 3px;
 }
+#tileMain input[type="range"]::-moz-range-thumb,
 #tileDetailArea input[type="range"]::-moz-range-thumb {
 	background: #cccccc;
 	opacity: 1;
