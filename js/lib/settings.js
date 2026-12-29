@@ -8108,7 +8108,7 @@ const createSettingsDisplayWindow = (_sprite, { createRingSettings = hasRingNote
 				};
 				// 子設定 (背景・マスク / 歌詞) は、それぞれON/OFFで切り替える
 				[[`d_background`, g_lblNameObj.hlpBackMask, `background`],
-					[`d_lyrics`, g_lblNameObj.d_Lyrics, `lyrics`]].forEach(([child, label, headerName]) => {
+					[`d_lyrics`, g_lblNameObj.hlpLyrics, `lyrics`]].forEach(([child, label, headerName]) => {
 					g_settingDefs[child] = {
 						name: child, page: g_currentPage, linkId, unitName: ``, skipTerms: fillArray(3, 1),
 						label, parent: `d_backgroundGroup`,
