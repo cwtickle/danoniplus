@@ -3278,8 +3278,19 @@ const createSettingGroupPicker = (_parent, _settingName, {
 				{ x: 0, y: 0, w: childW, h: childH, siz: 13, groupName: g_currentPage }, g_cssObj.button_Default);
 			Object.assign(btn.style, { display: `flex`, flexDirection: `row`, alignItems: `center`, justifyContent: `space-between`, padding: `0 6px 0 12px`, boxSizing: `border-box`, whiteSpace: `nowrap`, fontSize: toggleCols > 2 ? `10px` : inline ? `11px` : `` });
 			const updateBtn = () => {
-				btn.innerHTML = `<span style="line-height:1">${escapeHtml(labelText)}</span><span style="opacity:0.85;line-height:1">${escapeHtml(getSettingText(child))}</span>`;
-				btn.style.opacity = getSettingValue(child) === C_FLG_OFF ? 0.65 : 1;
+				// ON/OFFの差が一目で分かるよう、ONは明るい背景+太字、OFFは暗く薄くする
+				const on = getSettingValue(child) !== C_FLG_OFF;
+				const bright = g_headerObj.baseBrightFlg;
+				btn.innerHTML = `<span style="line-height:1">${escapeHtml(labelText)}</span>`
+					+ `<span style="line-height:1;font-weight:bold;padding:1px 7px;border-radius:8px;`
+					+ (on ? `background:${bright ? `#2e7d32` : `#66bb6a`};color:${bright ? `#ffffff` : `#10240f`}`
+						: `background:${bright ? `rgba(0,0,0,0.18)` : `rgba(255,255,255,0.14)`};color:${bright ? `#666666` : `#999999`}`)
+					+ `">${escapeHtml(getSettingText(child))}</span>`;
+				btn.style.opacity = on ? 1 : 0.55;
+				btn.style.fontWeight = on ? `bold` : ``;
+				btn.style.background = on
+					? (bright ? `rgba(46, 125, 50, 0.22)` : `rgba(102, 187, 106, 0.30)`)
+					: (bright ? `rgba(0, 0, 0, 0.10)` : `rgba(0, 0, 0, 0.35)`);
 			};
 			updateBtn();
 			const unsubscribe = onSettingChange([child], updateBtn);
@@ -3511,28 +3522,36 @@ const createSettingList = (_parent, _items, {
 	let submenuName = ``;
 	const submenuPicker = () => submenuName === `` ? null : g_groupPickers.get(submenuName) ?? null;
 	const exitSubmenu = () => { submenuPicker()?.clearFocus(); submenuName = ``; };
-	const enterSubmenu = () => {
+	const enterSubmenu = (dir = 1) => {
 		const picker = g_groupPickers.get(current);
 		if (g_settingDefs[current]?.children === undefined || picker === undefined || picker.children.length === 0) {
 			return false;
 		}
 		submenuName = current;
-		return picker.focusChild(0);
+		return picker.focusChild(dir > 0 ? 0 : picker.children.length - 1);
 	};
 
 	/** 使える設定の中で、選択を前後に動かす (端で止まらずに回る) */
 	const moveItem = dir => {
-		if (submenuName !== `` && (submenuPicker()?.moveFocus(dir) ?? false)) {
+		// 項目移動の途中でサブメニューへ入り、子設定を通って次の項目へ抜ける
+		if (submenuName !== ``) {
+			if (submenuPicker()?.moveFocus(dir) ?? false) {
+				return true;
+			}
+			exitSubmenu();
+		} else if (enterSubmenu(dir)) {
 			return true;
 		}
-		// 子設定の端でさらに移動したら、サブメニューを抜けて次の親項目へ移る
-		exitSubmenu();
 		const usable = names.filter(isUsable);
 		if (usable.length === 0) {
 			return false;
 		}
 		const idx = usable.indexOf(current);
-		return select(usable[nextPos(idx < 0 ? 0 : idx, Math.sign(dir) || 1, usable.length)]);
+		const moved = select(usable[nextPos(idx < 0 ? 0 : idx, Math.sign(dir) || 1, usable.length)]);
+		if (moved) {
+			enterSubmenu(dir);
+		}
+		return moved;
 	};
 
 	/** 選択中の設定の値を前後に動かす (level は stepSetting と同じ) */
@@ -3715,7 +3734,7 @@ const getSettingHighlight = (_name, _highlightNonDefault) => {
 const createSettingCards = (_parent, _items, {
 	id = `settingCards`, x = g_btnX(), y = 0, w = g_sWidth - g_btnX() * 2, h = g_sHeight - 200,
 	cols, cardW: fixedCardW, cardH = 72, gap = 8, selected, onSelect = () => { }, onReselect = () => { }, shortcutPage, highlightNonDefault = false, toggleOnClick = false,
-	rows, onRefresh = () => { }, valueKeys = false, sliderArrowValue = true, rowMajor = false,
+	rows, onRefresh = () => { }, valueKeys = false, sliderArrowValue = true, rowMajor = false, onEnterSubmenu = () => { },
 } = {}) => {
 	if (document.getElementById(id) !== null) {
 		return null;
@@ -3924,6 +3943,33 @@ const createSettingCards = (_parent, _items, {
 		const picker = g_groupPickers.get(current);
 		return picker !== undefined && picker.getFocusedChild() !== `` ? picker : null;
 	};
+	// グループ設定のサブメニューへ入る (帯を開いて先頭/末尾の子設定へフォーカス)
+	const enterSubmenu = (dir = 1) => {
+		const picker = g_groupPickers.get(current);
+		if (g_settingDefs[current]?.children === undefined || picker === undefined || picker.children.length === 0) {
+			return false;
+		}
+		onEnterSubmenu(current);
+		return picker.focusChild(dir > 0 ? 0 : picker.children.length - 1);
+	};
+	// 項目移動の途中でサブメニューへ入り、子設定を通って次の項目へ抜ける
+	const moveThrough = (dir, move) => {
+		const picker = submenuPicker();
+		if (picker !== null) {
+			if (picker.moveFocus(dir)) {
+				return;
+			}
+			picker.clearFocus();
+			moveItem(dir);
+			enterSubmenu(dir);
+			return;
+		}
+		if (enterSubmenu(dir)) {
+			return;
+		}
+		move();
+		enterSubmenu(dir);
+	};
 	/** 選択中の設定の値を前後に動かす (level は stepSetting と同じ。一覧部品の stepValue と同じ形) */
 	const stepValue = (dir, level = 1) => {
 		const picker = submenuPicker();
@@ -3946,24 +3992,16 @@ const createSettingCards = (_parent, _items, {
 	let shortcutReg = null;
 	if (shortcutPage !== undefined) {
 		const stepOrMove = dir => () => {
-			const picker = submenuPicker();
-			if (picker !== null && picker.moveFocus(dir)) {
+			if (submenuPicker() === null && horizontal && sliderArrowValue && isSliderSetting(current)
+				&& g_settingDefs[current]?.children === undefined) {
+				stepSetting(current, dir);
 				return;
 			}
-			// 子設定の端でさらに移動したら、サブメニューを抜けて次の親項目へ移る
-			picker?.clearFocus();
-			if (picker !== null) {
-				moveItem(dir);
-			} else if (horizontal && sliderArrowValue && isSliderSetting(current)) {
-				stepSetting(current, dir);
-			} else {
-				// rowMajor の場合は ←→ が前後の項目への移動になる
-				moveItem(dir * (horizontal && !rowMajor ? rowNum : 1));
-			}
+			moveThrough(dir, () => moveItem(dir * (horizontal && !rowMajor ? rowNum : 1)));
 		};
 		const actions = [[`Left`, stepOrMove(-1)], [`Right`, stepOrMove(1)],
-			[`Up`, () => { const picker = submenuPicker(); if (picker === null) { moveRow(-1); } else if (!picker.moveFocus(-1)) { picker.clearFocus(); moveItem(-1); } }],
-			[`Down`, () => { const picker = submenuPicker(); if (picker === null) { moveRow(1); } else if (!picker.moveFocus(1)) { picker.clearFocus(); moveItem(1); } }],
+			[`Up`, () => moveThrough(-1, () => moveRow(-1))],
+			[`Down`, () => moveThrough(1, () => moveRow(1))],
 			[`ExitSub`, () => { const picker = submenuPicker(); if (picker !== null) { picker.clearFocus(); } else { document.getElementById(`btnBack`)?.click(); } }],
 			...(valueKeys ? [[`Dec`, () => stepValue(-1)], [`Inc`, () => stepValue(1)],
 				[`DecL`, () => stepValue(-1, 0)], [`IncL`, () => stepValue(1, 0)]] : [])];

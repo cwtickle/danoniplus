@@ -144,7 +144,7 @@
                 // 選択中のカードをもう一度押したら開閉する。ON/OFF型は値の切り替えが主のため、
                 // 開いているときは閉じず、閉じているときだけ開く (閉じるのは帯のボタンかOキー)
                 onReselect: name => band.setOpen(isToggleSetting(name) ? true : !band.isOpen()),
-                onRefresh: placeChipBand,
+                onRefresh: placeChipBand, onEnterSubmenu: () => band.setOpen(true),
             });
             main.appendChild(band.element);
             // カード一覧の生成時の初期選択でも onSelect が呼ばれるため、ここで閉じた状態に戻す
