@@ -387,19 +387,22 @@ const titleInit = (_initFlg = false) => {
 				.filter(segment => segment !== `` && segment !== `.` && segment !== `..`);
 			const name = (segments.at(-1) ?? _file)
 				.replace(/^danoni_skin_/, ``).replace(/\.(?:js|css)$/, ``);
-			return { name, parent: segments.at(-2) ?? `` };
+			return { name, parent: segments.at(-2) ?? ``, file: _file.trim() };
 		};
 		const getSkinCandidateLabel = (_val, _withParentFlg = false) => {
 			const parts = _val.split(`,`).map(file => getSkinFileLabel(file.trim()))
 				.filter(part => part.name !== ``);
 			const nonDefaultParts = parts.filter(part => part.name !== `default`);
 			// defaultのみの候補でも親ディレクトリ名を残し、同名候補の区別に使えるようにする
-			// (例: a/default$b/default → default (a) / default (b))。同一ファイルの重複は1つにまとめる
+			// (例: a/default$b/default → default (a) / default (b))
+			// 重複除去は同一ファイルの指定だけにし、同名の別ファイルは表示に残す
+			// (例: a/foo,b/foo → foo (a),foo (b)、default,default → default)
 			const displayParts = (nonDefaultParts.length > 0 ? nonDefaultParts : parts)
-				.filter((part, num, arr) => arr.findIndex(other => other.name === part.name
-					&& (!_withParentFlg || other.parent === part.parent)) === num);
+				.filter((part, num, arr) => arr.findIndex(other => other.file === part.file) === num);
 			return (displayParts.length > 0 ? displayParts : [{ name: `default`, parent: `` }])
-				.map(part => _withParentFlg && part.parent !== `` ? `${part.name} (${part.parent})` : part.name)
+				.map(part => (_withParentFlg
+					|| displayParts.filter(other => other.name === part.name).length > 1)
+					&& part.parent !== `` ? `${part.name} (${part.parent})` : part.name)
 				.join(`,`);
 		};
 		// 全候補の実際の表示ラベルを先に決める。基本ラベルが重なる候補だけ親ディレクトリ名を添え、
