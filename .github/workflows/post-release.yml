@@ -30,6 +30,7 @@ jobs:
           fetch-depth: 0
 
       - name: Tag and back-merge
+        id: tag
         run: |
           VERSION=$(node -p "require('./package.json').version")
           TAG="v${VERSION}"
@@ -50,6 +51,20 @@ jobs:
           git merge --ff-only origin/master
           git push origin develop
 
+          # 旧メジャーの support ブランチが無ければ、旧メジャーの最新タグから作成する
+          # (切り忘れの自己修復。新メジャーの最初のリリースに限定しない。
+          #  タグ push より前に行い、失敗したらタグを発行しない)
+          MAJOR=${VERSION%%.*}
+          PREV=$((MAJOR - 1))
+          BRANCH="support/v${PREV}"
+          BASE_TAG=$(git tag -l "v${PREV}.*" | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n1 || true)
+          if [ -n "$BASE_TAG" ] && ! git ls-remote --exit-code --heads origin "$BRANCH" >/dev/null 2>&1; then
+            git push origin "${BASE_TAG}:refs/heads/${BRANCH}"
+            echo "support_branch=\`${BRANCH}\` を \`${BASE_TAG}\` から作成" >> "$GITHUB_OUTPUT"
+          else
+            echo "support_branch=作成不要 (\`${BRANCH}\` 作成済み、または旧メジャーのタグなし)" >> "$GITHUB_OUTPUT"
+          fi
+
           # タグはメッセージ無しの軽量タグ (マージコミットそのものを指す)
           git checkout master
           git tag "$TAG"
@@ -60,6 +75,7 @@ jobs:
         env:
           JOB_STATUS: ${{ job.status }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
+          SUPPORT_BRANCH: ${{ steps.tag.outputs.support_branch }}
         run: |
           VERSION=$(node -p "require('./package.json').version" 2>/dev/null || echo "?")
           {
@@ -69,5 +85,6 @@ jobs:
             if [ "$JOB_STATUS" = "success" ]; then
               echo "- develop へ逆マージ (fast-forward): 完了 (\`$(git rev-parse --short origin/develop 2>/dev/null || echo '?')\`)"
               echo "- master にタグ \`v${VERSION}\` を作成・push 済み (R04 / R05 が続けて動きます)"
+              echo "- support ブランチ: ${SUPPORT_BRANCH:-不明}"
             fi
           } >> "$GITHUB_STEP_SUMMARY"

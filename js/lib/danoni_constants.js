@@ -5,7 +5,7 @@
  *
  * Source by tickle
  * Created : 2019/11/19
- * Revised : 2026/12/26 (v54.3.0)
+ * Revised : 2026/12/29 (v54.4.0)
  *
  * https://github.com/cwtickle/danoniplus
  */
@@ -911,7 +911,7 @@ const C_MRK_CURRENT_DIRECTORY = `(..)`;
 
 // デフォルトセット（リモート取得対象）
 const g_defaultSets = {
-    skinType: [`default`, `light`, `skyblue`, `sidemenu`],
+    skinType: [`default`, `light`, `skyblue`, `sidemenu`, `tile`],
     imgType: [``, `classic`, `classic-thin`, `note`],
     imgList: [],
 };
@@ -1779,12 +1779,45 @@ const g_settingPages = new Map([
 ]);
 
 /**
+ * 設定画面の初期化の共通処理 (開始)
+ * - 標準の設定画面と、registerSettingScreen で登録したカスタム画面の両方で使う
+ * - clearWindow は、移動前の画面名 (g_currentPage) を見て後始末をするため、画面名の設定より先に行う
+ * @param {string} _pageName 画面名 (g_currentPage に設定する)
+ * @param {object} [object]
+ * @param {boolean} [object.entryFlg=false] option画面の入口としての処理 (BGM停止・譜面フィルタ初期化) を行うか
+ * @returns {HTMLDivElement} divRoot
+ */
+const beginSettingScreen = (_pageName, { entryFlg = false } = {}) => {
+    clearWindow();
+    if (entryFlg) {
+        pauseBGM();
+        g_stateObj.filterKeys = ``;
+    }
+    g_currentPage = _pageName;
+    return document.getElementById(`divRoot`);
+};
+
+/**
+ * 設定画面の初期化の共通処理 (終了)
+ * @param {object} [object]
+ * @param {boolean} [object.entryFlg=false] option画面の入口としての処理 (初期表示フラグ) を行うか
+ */
+const finishSettingScreen = ({ entryFlg = false } = {}) => {
+    document.oncontextmenu = () => true;
+    if (entryFlg) {
+        g_initialFlg = true;
+    }
+};
+
+/**
  * 設定画面の登録・差し替え (スキン・カスタムJS用)
  * - replace に既存の画面名を指定すると、その画面を差し替える (タイトル画面からの遷移や、設定画面間の移動も新しい画面になる)
  * - replace を省略すると新しい画面として追加する (nav が true なら、設定画面間の移動 (> ボタン) の順番に加える)
- * - 初期化関数は、標準の設定画面と同様に clearWindow() で始め、g_currentPage を設定する
+ * - 初期化の共通処理 (画面クリア・画面名設定など) は本体側で行うため、初期化関数は画面の構築だけを行えばよい。
+ *   初期化関数には divRoot が引数で渡される
+ * - option を差し替える場合は、BGM停止などの option 入口の処理も引き継ぐ
  * @param {string} _name 画面名
- * @param {function} _initFunc 画面の初期化関数
+ * @param {function} _initFunc 画面の初期化関数 (引数: divRoot)
  * @param {object} [object]
  * @param {string} [object.replace=''] 差し替える画面名 (option, settingsDisplay, exSetting など)
  * @param {boolean} [object.nav=true] 新規追加の画面を設定画面間の移動の順番に加えるか
@@ -1796,20 +1829,54 @@ const registerSettingScreen = (_name, _initFunc, { replace = ``, nav = true } = 
     if (replace !== `` && prevFunc === undefined) {
         return false;
     }
+    // 初期化の共通処理は本体側で包む (option を差し替える場合は、option 入口の処理も引き継ぐ)
+    const entryFlg = targetName === `option`;
+    const wrappedInit = () => {
+        const divRoot = beginSettingScreen(_name, { entryFlg });
+        _initFunc(divRoot);
+        finishSettingScreen({ entryFlg });
+    };
     if (prevFunc !== undefined) {
         // 差し替え: 移動の順番・ボタンの説明文は元の画面を引き継ぐ
         const idx = g_settings.settingWindows.indexOf(prevFunc);
         if (idx >= 0) {
-            g_settings.settingWindows[idx] = _initFunc;
+            g_settings.settingWindows[idx] = wrappedInit;
         }
         if (g_settingWindowTitleKeys.has(prevFunc)) {
-            g_settingWindowTitleKeys.set(_initFunc, g_settingWindowTitleKeys.get(prevFunc));
+            g_settingWindowTitleKeys.set(wrappedInit, g_settingWindowTitleKeys.get(prevFunc));
         }
     } else if (nav) {
-        g_settings.settingWindows.push(_initFunc);
+        g_settings.settingWindows.push(wrappedInit);
     }
-    g_settingPages.set(targetName, _initFunc);
+    g_settingPages.set(targetName, wrappedInit);
     return true;
+};
+
+/**
+ * グループ切り替え型の設定画面の登録 (Settings / Display / Ex-Settings を1画面に含めるサンプルスキン用)
+ * - 標準の設定画面 (option) を差し替える。Display, Ex-Settings はグループとして含めるため、
+ *   設定画面間の移動の順番からは外す (openSettingPage で開くことはできる)
+ * - カスタムイベントは、標準の option とは分けて画面名のプロパティを使う
+ *   (従来の option 向けに div 要素を指定するような処理が、この画面でエラーになるのを避けるため)。
+ *   スキンjsとカスタムjsの読み込み順は保証されないため、登録側でも ??= で用意してから push する
+ * - 初期化関数には divRoot と、カスタムイベントの実行関数が渡される。
+ *   実行関数は、標準の option と同じ位置 (画面の構築後、ボタン描画の前) で呼ぶこと
+ * @param {string} _name 画面名 (カスタムイベントのプロパティ名も兼ねる)
+ * @param {function} _initFunc 画面の初期化関数 (引数: divRoot, カスタムイベントの実行関数)
+ * @returns {boolean} 登録できた場合は true
+ */
+const registerGroupedSettingScreen = (_name, _initFunc) => {
+    g_customJsObj[_name] ??= [];
+    g_skinJsObj[_name] ??= [];
+    const runHooks = () => {
+        safeExecuteCustomHooks(`g_skinJsObj.${_name}`, g_skinJsObj[_name]);
+        safeExecuteCustomHooks(`g_customJsObj.${_name}`, g_customJsObj[_name]);
+    };
+    const result = registerSettingScreen(_name, divRoot => _initFunc(divRoot, runHooks), { replace: `option` });
+    [`settingsDisplay`, `exSetting`].forEach(name => {
+        g_settings.settingWindows = g_settings.settingWindows.filter(func => func !== g_settingPages.get(name));
+    });
+    return result;
 };
 
 /**
@@ -3744,6 +3811,8 @@ const g_cssObj = {
     button_Help: `button_Help`,
     button_Back: `button_Back`,
     button_Setting: `button_Setting`,
+    setting_Host: `setting_Host`,
+    setting_Locked: `setting_Locked`,
     button_Next: `button_Next`,
     button_Reset: `button_Reset`,
     button_Tweet: `button_Tweet`,
@@ -5372,6 +5441,15 @@ const g_lang_lblNameObj = {
         colorTypeDesc: `現在のColorTypeの設定では、色変化(Display:Color)は自動的にOFFになります`,
         sdShortcutDesc: `Hid+/Sud+時ショートカット：「pageUp」カバーを上へ / 「pageDown」下へ`,
         sidemenuShortcutDesc: `↑↓: 設定の切り替え / ←→: 値の変更 (Shift+←→: 大きく変更) / Tab: グループ切り替え`,
+        tileShortcutDesc: `矢印:移動 ,< /.> :値切替(Shift+) O:選択肢 Tab:タブ`,
+        tileBandClose: `✕ 閉じる`,
+        tileBandOpenHint: `クリックで選択肢を開く`,
+        tileBandCloseHint: `クリックで選択肢を閉じる`,
+        cardToggleHint: `クリックで切り替え`,
+        previewToggleHint: `破線の要素をクリックでON/OFF`,
+        tileNonDefaultCount: `初期値と異なる設定`,
+        tileRowSwitchDown: `↓ 2段目へ`,
+        tileRowSwitchUp: `↑ 1段目へ`,
         displayPreviewDesc: `判定キャラクタ、ショートカット、速度途中変更の表示はドラッグで移動するとその位置に補正されます`,
         displayPreviewDesc2: `枠外への移動はショートカットがデフォルトと異なるか、位置が通常と異なる場合のみ有効です`,
         arrowJdgUpdate: `矢印判定の座標を更新`,
@@ -5457,6 +5535,15 @@ const g_lang_lblNameObj = {
         colorTypeDesc: `With the current ColorType setting, color change (Display:Color) will be automatically turned OFF.`,
         sdShortcutDesc: `When "Hidden+" or "Sudden+" select, "pageUp" cover up / "pageDown" cover down`,
         sidemenuShortcutDesc: `↑↓: Switch setting / ←→: Change value (Shift+←→: Large step) / Tab: Switch group`,
+        tileShortcutDesc: `Arrows:Move ,< /.> :Value(Shift+) O:Choices Tab:Group`,
+        tileBandClose: `✕ Close`,
+        tileBandOpenHint: `Click to open choices`,
+        tileBandCloseHint: `Click to close choices`,
+        cardToggleHint: `Click to switch`,
+        previewToggleHint: `Click a dashed element to switch ON/OFF`,
+        tileNonDefaultCount: `Changed from default`,
+        tileRowSwitchDown: `↓ Row 2`,
+        tileRowSwitchUp: `↑ Row 1`,
         displayPreviewDesc: `The display of judgment characters, shortcuts, and speed changes can be adjusted by dragging them to the desired position.`,
         displayPreviewDesc2: `Moving outside the frame is only effective when the shortcut display position differs from the default.`,
         arrowJdgUpdate: `Update the coordinates (arrow)`,

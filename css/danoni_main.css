@@ -4,7 +4,7 @@
   本体cssファイル
 
   Created : 2018/10/08
-  Revised : 2026/12/26 (v54.3.0)
+  Revised : 2026/12/29 (v54.4.0)
 
   https://github.com/cwtickle/danoniplus
 ------------------------------------------ */
@@ -22,6 +22,16 @@
 	position: absolute;
 	left: 0;
 	overflow: hidden;
+}
+
+/* 設定画面の標準部品を非表示で保持する領域 (子要素のボタンも操作不可にする) */
+.setting_Host, .setting_Host * {
+	pointer-events: none !important;
+}
+
+/* 譜面一覧・scoreDetail表示中にロックする領域 (子要素も操作不可にする) */
+.setting_Locked * {
+	pointer-events: none !important;
 }
 
 /* 疑似フルスクリーン */

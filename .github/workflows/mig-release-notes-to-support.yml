@@ -27,6 +27,65 @@ jobs:
   migrate-release-notes:
     runs-on: ubuntu-latest
     steps:
+      # support/* は ruleset で保護され、bypass は danoniplus-ci-bot のみのため、
+      # ブランチ作成には App トークンを使う (GITHUB_TOKEN では作成できない)
+      - name: Generate GitHub App token
+        id: app_token
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ secrets.RELEASE_BOT_CLIENT_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+
+      # support ブランチが無ければ、旧メジャーの最新タグから作成する (安全網)
+      - name: Ensure support branch
+        env:
+          GH_TOKEN: ${{ steps.app_token.outputs.token }}
+          REPO: cwtickle/danoniplus
+          MAJOR: ${{ inputs.major_version }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          set -euo pipefail
+
+          if [[ ! "$MAJOR" =~ ^v[0-9]+$ ]]; then
+            echo "major_version の形式が不正です (例: v48): ${MAJOR}" >&2
+            exit 1
+          fi
+
+          BRANCH="support/${MAJOR}"
+          if gh api "repos/${REPO}/branches/${BRANCH//\//%2F}" --jq .name >/dev/null 2>&1; then
+            echo "${BRANCH} は作成済みです"
+            exit 0
+          fi
+
+          BASE_TAG=$(gh api --paginate "repos/${REPO}/tags?per_page=100" --jq '.[].name' \
+            | grep -E "^${MAJOR}\.[0-9]+\.[0-9]+$" | sort -V | tail -n1 || true)
+          if [ -z "$BASE_TAG" ]; then
+            echo "::error::${MAJOR} のタグが見つからないため、${BRANCH} を作成できません"
+            exit 1
+          fi
+
+          if [ "$DRY_RUN" = "true" ]; then
+            echo "::warning::${BRANCH} が未作成です。本実行時に ${BASE_TAG} から作成します"
+            {
+              echo "## ⚠️ support ブランチ未作成"
+              echo ""
+              echo "- \`${BRANCH}\` がありません。本実行時に \`${BASE_TAG}\` から作成します"
+              echo ""
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          # タグの指すコミット SHA を取得する (annotated tag の場合は剥がす)
+          TAG_OBJ=$(gh api "repos/${REPO}/git/ref/tags/${BASE_TAG}")
+          SHA=$(jq -r .object.sha <<< "$TAG_OBJ")
+          if [ "$(jq -r .object.type <<< "$TAG_OBJ")" = "tag" ]; then
+            SHA=$(gh api "repos/${REPO}/git/tags/${SHA}" --jq .object.sha)
+          fi
+          gh api --method POST "repos/${REPO}/git/refs" \
+            -f ref="refs/heads/${BRANCH}" -f sha="$SHA" >/dev/null
+          echo "${BRANCH} を ${BASE_TAG} (${SHA}) から作成しました"
+          echo "- \`${BRANCH}\` を \`${BASE_TAG}\` から作成しました" >> "$GITHUB_STEP_SUMMARY"
+
       - name: Migrate releases
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
