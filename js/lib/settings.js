@@ -8542,7 +8542,10 @@ const createExSettingWindow = _sprite => {
  * @param {string} _next 変更先
  * @param {boolean} _buttonFlg ボタンフラグ (false: 初期, true: ボタン)
  */
-const interlockingButton = (_headerObj, _name, _current, _next, _buttonFlg = false) => {
+const interlockingButton = (_headerObj, _name, _current, _next, _buttonFlg = false, _visited = new Set()) => {
+	// ChainOFFが循環している場合でも無限再帰にならないよう、たどった設定を記録する
+	if (_visited.has(_name)) return;
+	_visited.add(_name);
 	let includeDefaults = [];
 	if (g_stateObj[`d_${_name.toLowerCase()}`] === C_FLG_OFF) {
 		g_displays.forEach(option => {
@@ -8572,7 +8575,7 @@ const interlockingButton = (_headerObj, _name, _current, _next, _buttonFlg = fal
 					syncDisplaySetting(defaultOption, { disabled: true });
 				}
 				// さらに連動する場合は設定を反転
-				interlockingButton(_headerObj, defaultOption, nextVal, _current, _buttonFlg);
+				interlockingButton(_headerObj, defaultOption, nextVal, _current, _buttonFlg, _visited);
 			});
 	}
 };
