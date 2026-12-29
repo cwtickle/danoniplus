@@ -8579,7 +8579,9 @@ const interlockingButton = (_headerObj, _name, _current, _next, _buttonFlg = fal
 				// さらに連動する場合は設定を反転
 				interlockingButton(_headerObj, defaultOption, nextVal, _current, _buttonFlg, visited);
 				// 歌詞側が未指定でBackground側を引き継いだ場合は、歌詞も同じ値に合わせる
-				if (defaultOption === `background` && _headerObj.lyricsInherited && _headerObj.lyricsUse) {
+				// (明示的な連動先や、歌詞自身の切り替えから始まった場合は上書きしない)
+				if (defaultOption === `background` && _headerObj.lyricsInherited && _headerObj.lyricsUse
+					&& !(_headerObj.backgroundChainOFF ?? []).includes(`lyrics`) && !visited.has(`lyrics`)) {
 					const lyricsOwned = updateKeyFamilySnapshot(`g_stateObj.d_lyrics`, nextVal);
 					if (!lyricsOwned) {
 						g_stateObj.d_lyrics = nextVal;

@@ -1918,9 +1918,15 @@ const headerConvert = _dosObj => {
 		}
 	}
 
-	// 循環が検出された場合は、設定画面で切り替えたときにも連動が暴走しないよう連動自体を無効化する
+	// 循環が検出された場合は、設定画面で切り替えたときにも連動が暴走しないよう、
+	// 循環に含まれる設定の連動だけを無効化する (無関係な連動は残す)
 	if (interlockingErrorFlg) {
-		[...g_displays, `lyrics`].forEach(option => obj[`${option}ChainOFF`] = []);
+		const chainOptions = [...g_displays, `lyrics`];
+		const reaches = (from, to, seen = new Set()) => (obj[`${from}ChainOFF`] ?? [])
+			.filter(target => chainOptions.includes(target) && !seen.has(target))
+			.some(target => target === to || reaches(target, to, seen.add(target)));
+		chainOptions.filter(option => reaches(option, option))
+			.forEach(option => obj[`${option}ChainOFF`] = []);
 	}
 
 	if (!interlockingErrorFlg) {
