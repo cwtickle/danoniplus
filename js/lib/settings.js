@@ -3225,19 +3225,26 @@ const createSettingGroupPicker = (_parent, _settingName, {
 		const labelW = inline ? Math.min(96, Math.ceil(textW) + 4)
 			: Math.min(120, Math.max(72, w * 0.42));
 		const label = createDivCss2Label(`${id}Lbl${i}`, escapeHtml(labelText), {
-			x: childX, y: childY, w: labelW, h, siz, align: C_ALIGN_LEFT,
+			x: childX, y: inline ? 3 : childY, w: labelW, h: inline ? 24 : h, siz, align: C_ALIGN_LEFT,
 		});
 		label.style.whiteSpace = `nowrap`;
 		label.style.overflow = `hidden`;
 		label.style.display = `flex`;
 		label.style.alignItems = `center`;
 		picker.appendChild(label);
-		// inline ではpickerを広げすぎず、次の子設定名との間に間隔を空ける
-		const pickerW = inline ? Math.min((w - 24) / children.length - labelW - 4, 140) : w - labelW - 4;
-		childPickers.push(createSettingPicker(picker, child, {
-			id: `${id}Pk${i}`, x: childX + labelW + 4, y: childY + Math.max(0, (h - 32) / 2),
-			w: pickerW, maxW: pickerW, h: Math.min(32, h), siz: Math.min(siz, 13),
-		}));
+		if (inline && i > 0) {
+			// 子設定の境目に区切り線を入れる
+			const divider = createEmptySprite(picker, `${id}Divider${i}`, {
+				x: childX - 12, y: 6, w: 1, h: h - 12,
+				background: g_headerObj.baseBrightFlg ? `#cccccc` : `#444466`,
+			});
+			picker.appendChild(divider);
+		}
+		const pickerW = inline ? (w - 24) / children.length - labelW - 4 : w - labelW - 4;
+		// inline (選択肢帯) では、他の設定と同じチップ表示・大きさにそろえる
+		childPickers.push(createSettingPicker(picker, child, inline
+			? { id: `${id}Pk${i}`, pattern: `chips`, x: childX + labelW + 4, y: 3, w: pickerW, maxW: pickerW, h: 24, siz: 13 }
+			: { id: `${id}Pk${i}`, x: childX + labelW + 4, y: childY + Math.max(0, (h - 32) / 2), w: pickerW, maxW: pickerW, h: Math.min(32, h), siz: Math.min(siz, 13) }));
 	});
 	const remove = () => {
 		childPickers.forEach(childPicker => childPicker?.remove());
