@@ -1918,6 +1918,11 @@ const headerConvert = _dosObj => {
 		}
 	}
 
+	// 循環が検出された場合は、設定画面で切り替えたときにも連動が暴走しないよう連動自体を無効化する
+	if (interlockingErrorFlg) {
+		[...g_displays, `lyrics`].forEach(option => obj[`${option}ChainOFF`] = []);
+	}
+
 	if (!interlockingErrorFlg) {
 		[...g_displays, `lyrics`].forEach(option =>
 			obj[`${option}ChainOFF`].forEach(defaultOption => {
