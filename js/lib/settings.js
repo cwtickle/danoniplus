@@ -3238,12 +3238,21 @@ const createSettingGroupPicker = (_parent, _settingName, {
 	const childEls = new Map();
 	let focused = -1;
 	const refreshFocus = () => {
+		// 上下キーで移動するため、フォーカス中の行は背景強調+左端マーカー+太枠で一目で分かるようにする
+		// (一覧の選択表示と同じ考え方。明暗どちらの背景でも見える青系で統一)
 		children.forEach((child, i) => {
 			const el = childEls.get(child);
 			if (el !== undefined) {
-				el.style.outline = i === focused ? `2px solid #66aaff` : ``;
-				el.style.outlineOffset = i === focused ? `-2px` : ``;
+				const on = i === focused;
+				el.style.outline = on ? `3px solid #66aaff` : ``;
+				el.style.outlineOffset = on ? `-3px` : ``;
 				el.style.borderRadius = `6px`;
+				el.style.background = on
+					? (g_headerObj.baseBrightFlg ? `rgba(70, 130, 255, 0.38)` : `rgba(102, 170, 255, 0.34)`)
+					: (g_headerObj.baseBrightFlg ? `rgba(0, 0, 0, 0.08)` : `rgba(255, 255, 255, 0.09)`);
+				el.style.boxShadow = on ? `inset 5px 0 0 #66aaff` : ``;
+				el.style.fontWeight = on ? `bold` : ``;
+				el.style.zIndex = on ? `2` : ``;
 			}
 		});
 	};
@@ -3267,7 +3276,7 @@ const createSettingGroupPicker = (_parent, _settingName, {
 			// トグル: 名前+現在値の1ボタン。押すたびに切り替わる
 			const btn = createCss2Button(`${id}Tgl${i}`, ``, () => { focused = i; refreshFocus(); stepSetting(child, 1); },
 				{ x: 0, y: 0, w: childW, h: childH, siz: 13, groupName: g_currentPage }, g_cssObj.button_Default);
-			Object.assign(btn.style, { display: `flex`, flexDirection: `row`, alignItems: `center`, justifyContent: `space-between`, padding: `0 6px`, boxSizing: `border-box`, whiteSpace: `nowrap`, fontSize: toggleCols > 2 ? `10px` : inline ? `11px` : `` });
+			Object.assign(btn.style, { display: `flex`, flexDirection: `row`, alignItems: `center`, justifyContent: `space-between`, padding: `0 6px 0 12px`, boxSizing: `border-box`, whiteSpace: `nowrap`, fontSize: toggleCols > 2 ? `10px` : inline ? `11px` : `` });
 			const updateBtn = () => {
 				btn.innerHTML = `<span style="line-height:1">${escapeHtml(labelText)}</span><span style="opacity:0.85;line-height:1">${escapeHtml(getSettingText(child))}</span>`;
 				btn.style.opacity = getSettingValue(child) === C_FLG_OFF ? 0.65 : 1;
@@ -3281,11 +3290,12 @@ const createSettingGroupPicker = (_parent, _settingName, {
 		const labelSiz = inline && multi ? 11 : siz;
 		const textW = [...labelText].reduce((sum, ch) => sum + (ch.charCodeAt(0) > 0xff ? labelSiz : labelSiz * 0.55), 0);
 		const labelW = inline && multi ? Math.ceil(textW) + 6
-			: inline || multi ? Math.min(96, Math.ceil(textW) + 4)
+			: inline || multi ? Math.min(104, Math.ceil(textW) + 12)
 			: Math.min(120, Math.max(72, w * 0.42));
 		const label = createDivCss2Label(`${id}Lbl${i}`, escapeHtml(labelText), {
 			x: inline && multi ? 4 : 0, y: Math.max(0, (childH - 24) / 2), w: labelW, h: 24, siz: labelSiz, align: C_ALIGN_LEFT,
 		});
+		label.style.paddingLeft = `7px`;
 		label.style.whiteSpace = `nowrap`;
 		label.style.overflow = `hidden`;
 		label.style.display = `flex`;
