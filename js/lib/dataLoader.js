@@ -1504,8 +1504,8 @@ const scoreConvert = (_dosObj, _scoreId, _preblankFrame, _dummyNo = ``,
 
 		if (g_stateObj.d_background === C_FLG_OFF && g_headerObj.resultMotionSet) {
 			[`Result`, `Failed`].forEach(backName => {
-				g_headerObj[`${backName}Data`] = [];
-				g_headerObj[`${backName}MaxDepth`] = -1;
+				g_headerObj[`${sprite}${backName}Data`] = [];
+				g_headerObj[`${sprite}${backName}MaxDepth`] = -1;
 			});
 		} else {
 			[g_headerObj[`${sprite}ResultData`], g_headerObj[`${sprite}ResultMaxDepth`]] =

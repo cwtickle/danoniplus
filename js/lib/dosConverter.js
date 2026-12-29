@@ -1894,16 +1894,33 @@ const headerConvert = _dosObj => {
 		boolToSwitch(obj.lyricsUse), ``, C_TYP_SWITCH);
 	g_stateObj.d_lyrics = setVal(obj.lyricsSet, C_FLG_ON, C_TYP_SWITCH);
 	obj.lyricsChainOFF = _dosObj.lyricsChainOFF?.split(`,`) ?? [];
-	if (!interlockingErrorFlg && (obj.lyricsChainOFF.includes(`lyrics`)
-		|| g_displays.some(option => obj.lyricsChainOFF.includes(option)
-			&& obj[`${option}ChainOFF`].includes(`lyrics`)))) {
-		interlockingErrorFlg = true;
-		makeWarningWindow(g_msgInfoObj.E_0051);
+
+	// ChainOFFの循環 (自己参照・双方向・3つ以上の循環) は、連動処理が無限再帰になるためブロックする
+	if (!interlockingErrorFlg) {
+		const chainOptions = [...g_displays, `lyrics`];
+		const visited = new Set(), visiting = new Set();
+		const hasCycle = option => {
+			if (visiting.has(option)) return true;
+			if (visited.has(option)) return false;
+			visiting.add(option);
+			const cycle = (obj[`${option}ChainOFF`] ?? [])
+				.filter(target => chainOptions.includes(target))
+				.some(target => hasCycle(target));
+			visiting.delete(option);
+			visited.add(option);
+			return cycle;
+		};
+		if (chainOptions.some(option => hasCycle(option))) {
+			interlockingErrorFlg = true;
+			makeWarningWindow(g_msgInfoObj.E_0051);
+		}
 	}
 
 	if (!interlockingErrorFlg) {
 		[...g_displays, `lyrics`].forEach(option =>
 			obj[`${option}ChainOFF`].forEach(defaultOption => {
+				// 使えない設定は、ヘッダーで指定された固定値を保つ
+				if (obj[`${defaultOption}Use`] === false) return;
 				g_stateObj[`d_${defaultOption.toLowerCase()}`] = C_FLG_OFF;
 				interlockingButton(obj, defaultOption, C_FLG_OFF, C_FLG_ON);
 			}));

@@ -8560,16 +8560,19 @@ const interlockingButton = (_headerObj, _name, _current, _next, _buttonFlg = fal
 		// 連動してOFFにするボタンの設定
 		_headerObj[`${_name}ChainOFF`].filter(defaultOption => !includeDefaults.includes(defaultOption))
 			.forEach(defaultOption => {
+				// 使えない設定は、ヘッダーで指定された固定値を保つ
+				const nextVal = _headerObj[`${defaultOption}Use`] === false
+					? _headerObj[`${defaultOption}Set`] : _next;
 				// リングのみの譜面などでファミリーが強制中の場合は、強制値を保つため復元値のみ更新し、表示も変えない
-				const owned = updateKeyFamilySnapshot(`g_stateObj.d_${defaultOption.toLowerCase()}`, _next);
+				const owned = updateKeyFamilySnapshot(`g_stateObj.d_${defaultOption.toLowerCase()}`, nextVal);
 				if (!owned) {
-					g_stateObj[`d_${defaultOption.toLowerCase()}`] = _next;
+					g_stateObj[`d_${defaultOption.toLowerCase()}`] = nextVal;
 				}
 				if (_buttonFlg && !owned) {
 					syncDisplaySetting(defaultOption, { disabled: true });
 				}
 				// さらに連動する場合は設定を反転
-				interlockingButton(_headerObj, defaultOption, _next, _current, _buttonFlg);
+				interlockingButton(_headerObj, defaultOption, nextVal, _current, _buttonFlg);
 			});
 	}
 };
