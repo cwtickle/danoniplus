@@ -1427,6 +1427,7 @@ const g_stateObj = {
     d_velocity: C_FLG_ON,
     d_arroweffect: C_FLG_ON,
     d_background: C_FLG_ON,
+    d_lyrics: C_FLG_ON,
     d_special: C_FLG_ON,
     appearance: `Visible`,
     filterLock: C_FLG_OFF,
@@ -1474,7 +1475,7 @@ const g_settingDefaults = Object.fromEntries(
     [`motion`, `reverse`, `scroll`, `shuffle`, `autoPlay`, `gauge`, `excessive`, `adjustment`, `fadein`, `volume`,
         `appearance`, `opacity`, `hitPosition`, `ringSpeed`, `ringGuide`,
         `d_stepzone`, `d_judgment`, `d_lifegauge`, `d_score`, `d_musicinfo`, `d_filterline`,
-        `d_velocity`, `d_color`, `d_background`, `d_arroweffect`,
+        `d_velocity`, `d_color`, `d_background`, `d_lyrics`, `d_arroweffect`,
         `playWindow`, `playWindowType`, `stepArea`, `frzReturn`, `frzReturnType`, `shaking`, `effect`, `camoufrage`, `camoufrageType`,
         `swapping`, `judgRange`, `autoRetry`].map(name => [name, g_stateObj[name]]));
 
@@ -1664,7 +1665,7 @@ const g_settings = {
     d_stepZones: [`FlatBar`],
     d_judgments: [`FastSlow`],
     d_velocitys: [`Extreme`, `Soft`],
-    d_backgrounds: [`Lyrics`],
+    d_backgrounds: [`BackMask`, `Lyrics`],
 
     displayNum: {
         stepZone: 0,
@@ -2813,6 +2814,12 @@ const g_keycons = {
 
 let g_displays = [`stepZone`, `judgment`, `lifeGauge`, `score`, `musicInfo`, `filterLine`,
     `velocity`, `color`, `background`, `arrowEffect`, `special`];
+
+// Backgroundグループ (背景・マスク / 歌詞) の組み合わせ名
+// - 両方有効: ON、背景・マスクのみ: BackMask、歌詞のみ: Lyrics、両方無効: OFF
+const getBackgroundCombo = () => g_stateObj.d_background === C_FLG_ON
+    ? (g_stateObj.d_lyrics === C_FLG_ON ? C_FLG_ON : `BackMask`)
+    : (g_stateObj.d_lyrics === C_FLG_ON ? `Lyrics` : C_FLG_OFF);
 
 // ローカルストレージ保存対象
 let g_storeSettings = [`adjustment`, `volume`, `appearance`, `opacity`, `hitPosition`, `laneSpread`, `ringSpeed`, `ringGuide`, `speedChange`];
@@ -5417,6 +5424,7 @@ const g_lang_lblNameObj = {
         hlpGlobalDesc: `表示中の矢印も\nまとめて変化`,
         hlpBack: `背景`,
         hlpMask: `マスク`,
+        hlpBackMask: `背景・マスク`,
         hlpLyrics: `歌詞`,
         hlpArrow: `矢印`,
         hlpFrz: `フリーズアロー`,
@@ -5511,6 +5519,7 @@ const g_lang_lblNameObj = {
         hlpGlobalDesc: `Incl. arrows\non screen`,
         hlpBack: `Back`,
         hlpMask: `Mask`,
+        hlpBackMask: `Back/Mask`,
         hlpLyrics: `Lyrics`,
         hlpArrow: `Arrow`,
         hlpFrz: `Freeze`,
@@ -5730,7 +5739,7 @@ const g_lang_msgObj = {
             `[Soft] 全体変速、個別加速について速度変化の振れ幅が緩くなります（Extremeと逆の効果）`,
         d_color: `色変化の有効化設定\n[ON] 色変化を有効にします。個別色変化は指定した矢印以降の色が変わり、全体色変化は指定フレーム以降、表示中の矢印も含めて色が変わります\n[OFF] 色変化を無効にし、初期の色のままにします`,
         d_lyrics: `歌詞表示の有効化設定`,
-        d_background: `背景・マスクモーション、歌詞表示の有効化設定\n[ON] 背景・マスクモーション、歌詞表示をすべて有効にします\n[OFF] 背景・マスクモーション、歌詞表示をすべて無効にします\n[Lyrics] 歌詞表示のみ有効化します`,
+        d_background: `背景・マスクモーション、歌詞表示の有効化設定\n[Background] 背景・マスクモーションを有効にします\n[Lyrics] 歌詞表示を有効にします`,
         d_arroweffect: `矢印・フリーズアローモーションの有効化設定\n[ON] 矢印・フリーズアローの動き（モーション）を有効にします\n[OFF] モーションを無効にし、まっすぐ流れます\nEffect設定でも、この設定が使われます`,
         d_special: `作品固有の特殊演出の有効化設定`,
 
@@ -5953,7 +5962,8 @@ const g_lang_msgObj = {
         d_velocity: `Enable velocity change settings\n[ON] Enable velocity changes and individual acceleration in the chart\n[OFF] Disable velocity changes; arrows flow at a constant speed\n[Extreme] For overall speed change and individual acceleration, if the speed change (absolute value) is greater than 1x, it will be 1.5x, and if it is less than 1x, it will be 0.75x.\n` +
             `[Soft] For overall speed change and individual acceleration, the fluctuation of speed change is softened (opposite effect to Extreme).`,
         d_color: `Enable color change settings\n[ON] Enable color changes. Individual changes affect arrows from a specified arrow onward; overall changes recolor all arrows from a specified frame, including those already on screen\n[OFF] Disable color changes; keep the initial colors`,
-        d_background: `Enable background images, animations and lyrics display\n[ON] Enable background/mask animations and lyrics display\n[OFF] Disable background/mask animations and lyrics display\n[Lyrics] Only enable lyrics display`,
+        d_lyrics: `Enable lyrics display`,
+        d_background: `Enable background images, animations and lyrics display\n[Background] Enable background/mask animations\n[Lyrics] Enable lyrics display`,
         d_arroweffect: `Enable sequences' animations\n[ON] Enable arrow and freeze arrow motions\n[OFF] Disable motions; arrows flow straight\nThis setting is also used in the Effect settings.`,
         d_special: `Enable setting of special effects to the work`,
 

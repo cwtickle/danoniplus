@@ -1883,8 +1883,26 @@ const headerConvert = _dosObj => {
 		}
 	});
 
+	// 歌詞表示の使用可否設定 |lyricsUse=false,OFF|
+	// - 未指定の場合は、従来どおりBackground側の設定を引き継ぐ
+	//   (backgroundUse=false,OFF の作品で、歌詞だけ有効に戻らないようにするため)
+	const lyricsTempUse = _dosObj.lyricsUse ?? g_presetObj.settingUse?.lyrics
+		?? _dosObj.backgroundUse ?? g_presetObj.settingUse?.background ?? `true`;
+	const lyricsUse = lyricsTempUse?.split(`,`) ?? [true, C_FLG_ON];
+	obj.lyricsUse = setBoolVal(lyricsUse[0], true);
+	obj.lyricsSet = setVal(lyricsUse.length > 1 ? lyricsUse[1] :
+		boolToSwitch(obj.lyricsUse), ``, C_TYP_SWITCH);
+	g_stateObj.d_lyrics = setVal(obj.lyricsSet, C_FLG_ON, C_TYP_SWITCH);
+	obj.lyricsChainOFF = _dosObj.lyricsChainOFF?.split(`,`) ?? [];
+	if (!interlockingErrorFlg && (obj.lyricsChainOFF.includes(`lyrics`)
+		|| g_displays.some(option => obj.lyricsChainOFF.includes(option)
+			&& obj[`${option}ChainOFF`].includes(`lyrics`)))) {
+		interlockingErrorFlg = true;
+		makeWarningWindow(g_msgInfoObj.E_0051);
+	}
+
 	if (!interlockingErrorFlg) {
-		g_displays.forEach(option =>
+		[...g_displays, `lyrics`].forEach(option =>
 			obj[`${option}ChainOFF`].forEach(defaultOption => {
 				g_stateObj[`d_${defaultOption.toLowerCase()}`] = C_FLG_OFF;
 				interlockingButton(obj, defaultOption, C_FLG_OFF, C_FLG_ON);
