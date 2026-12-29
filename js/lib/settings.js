@@ -2978,7 +2978,7 @@ const isSliderSetting = _name => {
  */
 const createSettingPicker = (_parent, _settingName, {
 	id = `pk${toCapitalize(_settingName)}`, pattern, x = 0, y = 0,
-	w = g_btnWidth(3 / 4), maxW = g_btnWidth(3 / 4), h = g_limitObj.btnHeight, siz = g_limitObj.btnSiz, level = 1, stepNum = 1,
+	w = g_btnWidth(3 / 4), maxW = g_btnWidth(3 / 4), h = g_limitObj.btnHeight, siz = g_limitObj.btnSiz, level = 1, stepNum = 1, highlightNonDefault = false,
 } = {}) => {
 	if (!hasSettingDef(_settingName) || document.getElementById(id) !== null) {
 		return null;
@@ -3157,6 +3157,10 @@ const createSettingPicker = (_parent, _settingName, {
 				const selected = `${getList()[idx]}` === `${getSettingValue(_settingName)}`;
 				btn.style.background = mode === `chips` && selected ? `rgba(255,255,255,0.22)` : ``;
 				btn.style.outline = selected ? `2px solid currentColor` : ``;
+				// グループの子設定は、メイン側と同じく初期値と異なる場合だけ現在値を黄色 (明背景では濃いオレンジ) にする
+				const highlight = highlightNonDefault && selected ? getSettingHighlight(_settingName, true) : null;
+				btn.style.color = highlight?.nonDefault ? highlight.color : ``;
+				btn.style.fontWeight = highlight?.nonDefault ? `bold` : ``;
 				// 隣のボタンに選択枠が隠れないよう、枠はボタン内側に描く
 				btn.style.outlineOffset = selected ? `-2px` : ``;
 				btn.style.opacity = disabled ? 0.4 : selected ? 1 : 0.75;
@@ -3188,6 +3192,24 @@ const createSettingPicker = (_parent, _settingName, {
 		picker.remove();
 	};
 	return { id, update, remove };
+};
+
+/**
+ * グループの子設定固有の短い説明 (親の説明と重ねない)
+ * - Backgroundの子設定は、親の説明文の [Background] / [Lyrics] 行だけを使う
+ * @param {string} _child 子設定名
+ * @returns {string} 説明文
+ */
+const getGroupChildHelpText = _child => {
+	const bracketName = { d_background: `Background`, d_lyrics: `Lyrics` }[_child];
+	if (bracketName !== undefined) {
+		const line = `${g_msgObj.d_background ?? ``}`.split(/\r?\n/)
+			.find(val => val.startsWith(`[${bracketName}]`));
+		if (line !== undefined) {
+			return line.slice(bracketName.length + 2).trim();
+		}
+	}
+	return `${g_msgObj[g_settingDefs[_child]?.helpKey ?? _child] ?? ``}`;
 };
 
 /**
@@ -3244,13 +3266,13 @@ const createSettingGroupPicker = (_parent, _settingName, {
 			const el = childEls.get(child);
 			if (el !== undefined) {
 				const on = i === focused;
-				el.style.outline = on ? `3px solid ${g_headerObj.baseBrightFlg ? `#111111` : `#ffffff`}` : ``;
-				el.style.outlineOffset = on ? `-3px` : ``;
+				el.style.outline = on ? `1px solid ${g_headerObj.baseBrightFlg ? `#666666` : `#999999`}` : ``;
+				el.style.outlineOffset = on ? `-1px` : ``;
 				el.style.borderRadius = `0`;
 				el.style.background = on
-					? (g_headerObj.baseBrightFlg ? `rgba(0, 0, 0, 0.28)` : `rgba(255, 255, 255, 0.30)`)
-					: (g_headerObj.baseBrightFlg ? `rgba(0, 0, 0, 0.08)` : `rgba(255, 255, 255, 0.09)`);
-				el.style.boxShadow = on ? `inset 5px 0 0 ${g_headerObj.baseBrightFlg ? `#111111` : `#ffffff`}` : ``;
+					? (g_headerObj.baseBrightFlg ? `rgba(0, 0, 0, 0.14)` : `rgba(255, 255, 255, 0.16)`)
+					: ``;
+				el.style.boxShadow = on ? `inset 3px 0 0 ${g_headerObj.baseBrightFlg ? `#666666` : `#999999`}` : ``;
 				el.style.fontWeight = on ? `bold` : ``;
 				el.style.zIndex = on ? `2` : ``;
 			}
@@ -3262,14 +3284,12 @@ const createSettingGroupPicker = (_parent, _settingName, {
 		picker.appendChild(container);
 		childEls.set(child, container);
 		const labelText = getSettingLabel(child);
-		// 設定ごとの境界が分かるよう、明暗どちらの背景でも見える枠と背景差を付ける
+		// 通常の設定と同じ見た目にし、子設定ごとの枠は強調しない (選択肢部分の強調で示す)
 		Object.assign(container.style, {
-			boxSizing: `border-box`, borderRadius: `0`,
-			border: `1px solid ${g_headerObj.baseBrightFlg ? `rgba(60, 60, 60, 0.85)` : `rgba(170, 170, 170, 0.9)`}`,
-			background: g_headerObj.baseBrightFlg ? `rgba(0, 0, 0, 0.08)` : `rgba(255, 255, 255, 0.09)`,
+			boxSizing: `border-box`, borderRadius: `0`, border: `none`, background: ``,
 		});
 		// 意味が分かるよう、既存の詳細ヘルプ説明文をマウスオーバーで出す
-		const helpText = `${g_msgObj[g_settingDefs[child]?.helpKey ?? child] ?? ``}`;
+		const helpText = getGroupChildHelpText(child);
 		container.title = helpText === `` ? labelText : `${labelText}: ${helpText}`;
 		container.addEventListener(`mouseenter`, () => onChildActivate(child));
 		if (mode === `toggle`) {
@@ -3281,16 +3301,17 @@ const createSettingGroupPicker = (_parent, _settingName, {
 				// ON/OFFの差が一目で分かるよう、ONは明るい背景+太字、OFFは暗く薄くする
 				const on = getSettingValue(child) !== C_FLG_OFF;
 				const bright = g_headerObj.baseBrightFlg;
-				btn.innerHTML = `<span style="line-height:1">${escapeHtml(labelText)}</span>`
+				// メイン側と同じく、初期値と異なる場合は名前と現在値を黄色 (明背景では濃いオレンジ)、デフォルトは白にする
+				const { nonDefault, color } = getSettingHighlight(child, true);
+				btn.innerHTML = `<span style="line-height:1${nonDefault ? `;color:${color};font-weight:bold` : ``}">${escapeHtml(labelText)}</span>`
 					+ `<span style="line-height:1;font-weight:bold;padding:1px 7px;border-radius:0;`
-					+ (on ? `background:${bright ? `#111111` : `#ffffff`};color:${bright ? `#ffffff` : `#111111`}`
+					+ (nonDefault ? `background:${color};color:#111111`
+						: on ? `background:${bright ? `#111111` : `#ffffff`};color:${bright ? `#ffffff` : `#111111`}`
 						: `background:${bright ? `rgba(0,0,0,0.18)` : `rgba(255,255,255,0.14)`};color:${bright ? `#666666` : `#999999`}`)
 					+ `">${escapeHtml(getSettingText(child))}</span>`;
-				btn.style.opacity = on ? 1 : 0.55;
+				btn.style.opacity = on || nonDefault ? 1 : 0.55;
 				btn.style.fontWeight = on ? `bold` : ``;
-				btn.style.background = on
-					? (bright ? `rgba(0, 0, 0, 0.22)` : `rgba(255, 255, 255, 0.30)`)
-					: (bright ? `rgba(0, 0, 0, 0.06)` : `rgba(0, 0, 0, 0.35)`);
+				btn.style.background = ``;
 			};
 			updateBtn();
 			const unsubscribe = onSettingChange([child], updateBtn);
@@ -3312,10 +3333,19 @@ const createSettingGroupPicker = (_parent, _settingName, {
 		label.style.display = `flex`;
 		label.style.alignItems = `center`;
 		container.appendChild(label);
+		const updateLabel = () => {
+			const { nonDefault, color } = getSettingHighlight(child, true);
+			label.style.color = nonDefault ? color : ``;
+			label.style.fontWeight = nonDefault ? `bold` : ``;
+		};
+		updateLabel();
+		const unsubscribeLabel = onSettingChange([child], updateLabel);
 		const pickerW = childW - labelW - (inline && multi ? 8 : 4);
-		childPickers.push(createSettingPicker(container, child, inline || mode === `chips`
-			? { id: `${id}Pk${i}`, pattern: `chips`, x: labelW + (inline && multi ? 8 : 4), y: Math.max(0, (childH - 24) / 2), w: pickerW, maxW: pickerW, h: 24, siz: inline && multi ? 11 : 13 }
-			: { id: `${id}Pk${i}`, x: labelW + 4, y: Math.max(0, (childH - 32) / 2), w: pickerW, maxW: pickerW, h: Math.min(32, childH), siz: Math.min(siz, 13) }));
+		const childPicker = createSettingPicker(container, child, inline || mode === `chips`
+			? { id: `${id}Pk${i}`, pattern: `chips`, x: labelW + (inline && multi ? 8 : 4), y: Math.max(0, (childH - 24) / 2), w: pickerW, maxW: pickerW, h: 24, siz: inline && multi ? 11 : 13, highlightNonDefault: true }
+			: { id: `${id}Pk${i}`, x: labelW + 4, y: Math.max(0, (childH - 32) / 2), w: pickerW, maxW: pickerW, h: Math.min(32, childH), siz: Math.min(siz, 13), highlightNonDefault: true });
+		childPickers.push({ update: () => { updateLabel(); childPicker?.update(); },
+			remove: () => { unsubscribeLabel(); childPicker?.remove(); } });
 	};
 	if (!multi) {
 		children.forEach((child, i) => {
@@ -3326,7 +3356,7 @@ const createSettingGroupPicker = (_parent, _settingName, {
 					// 子設定の境目に区切り線を入れる
 					const divider = createEmptySprite(picker, `${id}Divider${i}`, {
 						x: childX - 12, y: 6, w: 1, h: h - 12,
-						background: g_headerObj.baseBrightFlg ? `#cccccc` : `#444444`,
+						background: g_headerObj.baseBrightFlg ? `#dddddd` : `#333333`,
 					});
 					picker.appendChild(divider);
 				}
@@ -4341,8 +4371,7 @@ const createSettingDetail = (_parent, {
 	Object.assign(childDesc.style, {
 		whiteSpace: `normal`, overflow: `hidden`, pointerEvents: `none`, display: C_DIS_NONE,
 		padding: `4px 6px`, boxSizing: `border-box`, borderRadius: `0`,
-		background: g_headerObj.baseBrightFlg ? `rgba(255, 255, 255, 0.88)` : `rgba(17, 17, 17, 0.88)`,
-		border: `1px solid ${g_headerObj.baseBrightFlg ? `rgba(60, 60, 60, 0.7)` : `rgba(170, 170, 170, 0.8)`}`,
+		background: ``, border: `none`,
 	});
 	panel.appendChild(childDesc);
 	const showChildDescription = child => {
@@ -4350,7 +4379,7 @@ const createSettingDetail = (_parent, {
 			childDesc.style.display = C_DIS_NONE;
 			return;
 		}
-		const helpText = `${g_msgObj[g_settingDefs[child]?.helpKey ?? child] ?? ``}`;
+		const helpText = getGroupChildHelpText(child);
 		childDesc.textContent = helpText === `` ? getSettingLabel(child) : `${getSettingLabel(child)}: ${helpText}`;
 		childDesc.style.display = ``;
 	};
@@ -4487,7 +4516,7 @@ const createSettingDetail = (_parent, {
 		const msg = gaugeFlg ? `${g_msgObj.gauge}\n\n[Excessive] ${g_msgObj.excessive}` : g_msgObj[helpKey];
 		// プレビューがある場合は概要と現在値の説明だけを表示し、プレビュー・Canvas側を大きく見せる
 		// 表を右に置く場合は、概要を左列の幅で表示し、選択肢行の名前と説明は縦に積む
-		openHelpPane(helpArea, msg, helpKey, { x: 0, y: 0, w: attachedSideFlg ? bodyW : w, h: Math.max(60, h - helpY), chips: false, previewRate: 0.68, previewSide: helpPreviewSide, summary: groupChildren !== undefined && !helpPreviewSide ? true : `current`, stackedRows: attachedSideFlg, keepNames: gaugeFlg ? [`Excessive`] : [] });
+		openHelpPane(helpArea, msg, helpKey, { x: 0, y: 0, w: attachedSideFlg ? bodyW : w, h: Math.max(60, h - helpY), chips: false, previewRate: 0.68, previewSide: helpPreviewSide, summary: groupChildren !== undefined ? true : `current`, stackedRows: attachedSideFlg, keepNames: gaugeFlg ? [`Excessive`] : [] });
 	};
 	return { show, clear, getCurrent: () => current, showChildDescription };
 };
