@@ -225,7 +225,7 @@ const RECENT_HEADING = /^ {0,3}##[ \t]+💡[ \t]*Recent Changes[ \t]*$/;
 const listedVersions = (text) => [...new Set([...text.matchAll(/\[(v\d+\.\d+\.\d+)\]/g)].map((x) => x[1]))];
 
 /** 有効な箇条書きから関連バージョンと原因バージョンを取得する */
-function parseRelatedLines(lines, kind, start, end) {
+function parseRelatedLines(lines, kind, start, end, rawLines = lines) {
     const out = [];
     for (let index = start; index < end; index++) {
         if (kind[index] !== 'text') continue;
@@ -235,7 +235,8 @@ function parseRelatedLines(lines, kind, start, end) {
         const members = listedVersions(body);
         if (members.length) {
             const origins = listedVersions(origin).sort().join('/');
-            out.push({ raw: `- ${m[1]}`, members, origin: origins, originKey: origins || (/initial/i.test(m[1]) ? 'initial' : ''), index });
+            const fixItem = rawLines[index].match(/<!--\s*fix-item:\s*([\w-]+)\s*-->/)?.[1] ?? '';
+            out.push({ raw: `- ${m[1].trim()}`, members, origin: origins, originKey: origins || (/initial/i.test(m[1]) ? 'initial' : ''), fixItem, index });
         }
     }
     return out;
@@ -247,7 +248,7 @@ function readRelatedSection(body) {
     const { kind, visible } = classify(lines);
     const i = lines.findIndex((l, n) => kind[n] === 'text' && RELATED_HEADING.test(l));
     if (i < 0) return null;
-    return parseRelatedLines(visible, kind, i + 1, sectionEnd(lines, kind, i));
+    return parseRelatedLines(visible, kind, i + 1, sectionEnd(lines, kind, i), lines);
 }
 
 function sectionEnd(lines, kind, headingIndex) {
@@ -273,18 +274,21 @@ function applyLines(body, tag, selected, allGroups = selected) {
     const active = lines.findIndex((l, n) => kind[n] === 'text' && RELATED_HEADING.test(l));
     if (active >= 0) {
         const end = sectionEnd(lines, kind, active);
-        const existing = parseRelatedLines(visible, kind, active + 1, end);
-        // support_majors 指定時: 組み立てた行に対応する既存行だけを置き換える。
-        // 対応の判定は原因だけでなくメンバー構成も見る (同じ原因の別の不具合の行を消さないため):
-        //   - メンバーが組み立て結果の部分集合 (暫定行・完成行)
-        //   - 自分自身だけの行 (initial や単独の暫定行。対象外メジャーの本文に残った行も含む)
-        //   - 最新版を含み、他のメンバーが組み立て結果と同じメジャー (旧サポートタグを含む行)
+        const existing = parseRelatedLines(visible, kind, active + 1, end, lines);
+        // support_majors 指定時: 行の識別は項目ID (<!-- fix-item: N-M -->) で行う。
+        // 原因とメンバーだけでは、暫定行と同じ原因・同じメンバーの別不具合の行を区別できないため、
+        // IDの無い既存行は、最新版本文の元行そのものか、組み立て結果と完全一致する行だけを置き換え、
+        // それ以外 (IDなしの暫定行かもしれない行) は消さずに警告へ出す。
         const byOrigin = allGroups.some((g) => g.replaceByOrigin);
-        const assembled = (e) => allGroups.filter((g) => g.originKey === e.originKey).some((g) =>
-            e.members.every((v) => g.members.includes(v)) ||
-            (e.members.length === 1 && (e.members[0] === tag || e.members[0] === g.members[0])) ||
-            (e.members.includes(g.members[0]) &&
-                e.members.every((v) => g.members.includes(v) || g.members.some((m) => majorOf(m) === majorOf(v)))));
+        const assembled = (e) => allGroups.some((g) =>
+            (e.fixItem && g.fixItem === e.fixItem) ||
+            e.raw === g.sourceRaw ||
+            e.raw === g.raw.replace(/\s*<!--[^>]*-->$/, ''));
+        const ambiguous = (e) => !e.fixItem && allGroups.some((g) => g.originKey === e.originKey &&
+            (e.members.every((v) => g.members.includes(v)) ||
+                (e.members.length === 1 && (e.members[0] === tag || e.members[0] === g.members[0])) ||
+                (e.members.includes(g.members[0]) &&
+                    e.members.every((v) => g.members.includes(v) || g.members.some((m) => majorOf(m) === majorOf(v))))));
         const matches = (e, s) => e.origin && e.origin === s.origin && e.members.every((v) => s.members.includes(v));
         const replaced = new Set(existing.filter((e) => {
             if (byOrigin) return assembled(e);
@@ -292,6 +296,13 @@ function applyLines(body, tag, selected, allGroups = selected) {
             const candidates = selected.filter((s) => matches(e, s));
             return candidates.length === 1 && existing.filter((row) => matches(row, candidates[0])).length === 1;
         }).map((e) => e.index));
+        if (byOrigin) {
+            for (const e of existing) {
+                if (!replaced.has(e.index) && ambiguous(e)) {
+                    warnings.push(`${tag}: 項目IDの無い行が残っています (暫定行なら手動で削除してください): ${e.raw}`);
+                }
+            }
+        }
         const before = lines.slice(active + 1, end);
         const next = [
             ...selected.map((s) => {
@@ -373,7 +384,8 @@ if (o.majors.length) {
         const kept = g.members.filter((v) => v !== o.tag && !o.majors.includes(majorOf(v)));
         g.members = [o.tag, ...[...new Set([...kept, ...adopted])].sort(cmpVer).reverse()];
         const originPart = g.raw.includes(' <- ') ? ` <- ${g.raw.split(' <- ').slice(1).join(' <- ')}` : '';
-        g.raw = `- ${g.members.map(link).join(' / ')}${originPart}`;
+        g.sourceRaw = g.raw;
+        g.raw = `- ${g.members.map(link).join(' / ')}${originPart}${g.fixItem ? ` <!-- fix-item: ${g.fixItem} -->` : ''}`;
         g.replaceByOrigin = true;
     }
     // 同じ原因の複数行が組み立て後に同一行になった場合は1行にまとめる

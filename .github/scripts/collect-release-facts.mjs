@@ -813,7 +813,8 @@ function buildRelatedReleases(o, items, ver) {
         // 公開バージョン自身を先頭に、他バージョンへの適用を新しい順に続ける
         const versions = [o.tag, ...[...f.backports].sort(cmpVer).reverse().filter((v) => v !== o.tag)];
         const origin = f.originInitial ? '**initial**' : f.origins.map(link).join(' / ');
-        const line = `${versions.map(link).join(' / ')}${origin ? ` <- ${origin}` : ''}`;
+        // 項目IDを残し、R11が暫定行を同じ不具合の行として識別できるようにする (同じ原因の別行と区別するため)
+        const line = `${versions.map(link).join(' / ')}${origin ? ` <- ${origin}` : ''} <!-- fix-item: ${it.id} -->`;
         if (!lines.includes(line)) lines.push(line);
         if (f.originInitial) review('relatedReleases', `原因バージョンが initial の場合の表記(**initial**)を確認してください: ${it.title}`);
     }
