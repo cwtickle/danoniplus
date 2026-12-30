@@ -2528,7 +2528,15 @@ const restoreLegacyGaugeHeaderReference = () => {
  * - カスタムJS側はこの1関数を呼ぶだけでよく、applyLegacyGaugeOverride単体での呼び出しは不要
  */
 const applyLegacyGaugeOverrides = () => {
-	Object.keys(g_gaugeOptionObj.customFulls).forEach(name => applyLegacyGaugeOverride(name));
+	// 独自の選択状態が無い譜面は、反映開始前の実効選択状態を継承する
+	// （ゲージ名の処理順で、他譜面への反映が届いたり届かなかったりしないようにするため）
+	const inheritedSels = new Map();
+	for (let j = 0; j < g_headerObj.difLabels.length; j++) {
+		if (!hasVal(g_gaugeSelObj[j])) {
+			inheritedSels.set(j, cloneGaugeSel(j));
+		}
+	}
+	Object.keys(g_gaugeOptionObj.customFulls).forEach(name => applyLegacyGaugeOverride(name, inheritedSels));
 	resolveGaugeValuesAll();
 };
 
@@ -2537,21 +2545,23 @@ const applyLegacyGaugeOverrides = () => {
  * - g_gaugeOptionObj[`gauge${_name}s`] = { lifeBorders, lifeRecoverys, lifeDamages, lifeInits }
  * （それぞれscoreId順の配列）を、新プロパティ g_gaugeSelObj[scoreId][_name] へ変換して反映する
  * @param {string} _name ゲージ名
+ * @param {Map<number, object>} [_inheritedSels] 反映開始前に複製した、独自の選択状態が無い譜面の継承元
  */
-const applyLegacyGaugeOverride = (_name) => {
+const applyLegacyGaugeOverride = (_name, _inheritedSels) => {
 	const legacyObj = g_gaugeOptionObj[`gauge${_name}s`];
 	if (!hasVal(legacyObj)) return;
 	const legacyTypes = { Border: `lifeBorders`, Recovery: `lifeRecoverys`, Damage: `lifeDamages`, Init: `lifeInits` };
 	const scoreIds = new Set(Object.values(legacyTypes)
 		.flatMap(key => (legacyObj[key] ?? []).map((_, scoreId) => scoreId)));
 	// 反映前の実効選択状態を先に複製し、新規作成時にも継承した選択順・上書き値を保つ
-	const inheritedSels = new Map([...scoreIds].map(scoreId => [scoreId, cloneGaugeSel(scoreId)]));
+	const inheritedSels = _inheritedSels
+		?? new Map([...scoreIds].map(scoreId => [scoreId, cloneGaugeSel(scoreId)]));
 	scoreIds.forEach(scoreId => {
 		// 指定された項目だけを上書きし、未指定項目は既存の上書き値を残す
 		const specified = Object.entries(legacyTypes)
 			.filter(([_, key]) => hasVal(legacyObj[key]?.[scoreId]));
 		if (specified.length === 0) return;
-		g_gaugeSelObj[scoreId] ??= inheritedSels.get(scoreId);
+		g_gaugeSelObj[scoreId] ??= inheritedSels.get(scoreId) ?? cloneGaugeSel(scoreId);
 		const override = { ...g_gaugeSelObj[scoreId][_name] };
 		specified.forEach(([type, key]) => override[type] = legacyObj[key][scoreId]);
 		g_gaugeSelObj[scoreId][_name] = override;
