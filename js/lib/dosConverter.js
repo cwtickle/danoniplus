@@ -5,7 +5,7 @@
  *
  * Source by tickle
  * Created : 2026/09/13
- * Revised : 2026/12/26 (v54.3.0)
+ * Revised : 2026/12/30 (v54.5.0)
  *
  * https://github.com/cwtickle/danoniplus
  */
@@ -1883,10 +1883,61 @@ const headerConvert = _dosObj => {
 		}
 	});
 
+	// 歌詞表示の使用可否設定 |lyricsUse=false,OFF|
+	// - 未指定の場合は、従来どおりBackground側の設定を引き継ぐ
+	//   (backgroundUse=false,OFF の作品で、歌詞だけ有効に戻らないようにするため)
+	const lyricsTempUse = _dosObj.lyricsUse ?? g_presetObj.settingUse?.lyrics
+		?? _dosObj.backgroundUse ?? g_presetObj.settingUse?.background ?? `true`;
+	// 歌詞側が未指定でBackground側を引き継いだ場合は、連動でBackgroundがOFFになったときも歌詞を合わせる
+	obj.lyricsInherited = _dosObj.lyricsUse === undefined && g_presetObj.settingUse?.lyrics === undefined;
+	const lyricsUse = lyricsTempUse?.split(`,`) ?? [true, C_FLG_ON];
+	obj.lyricsUse = setBoolVal(lyricsUse[0], true);
+	obj.lyricsSet = setVal(lyricsUse.length > 1 ? lyricsUse[1] :
+		boolToSwitch(obj.lyricsUse), ``, C_TYP_SWITCH);
+	g_stateObj.d_lyrics = setVal(obj.lyricsSet, C_FLG_ON, C_TYP_SWITCH);
+	obj.lyricsChainOFF = _dosObj.lyricsChainOFF?.split(`,`) ?? [];
+
+	// ChainOFFの循環 (自己参照・双方向・3つ以上の循環) は、連動処理が無限再帰になるためブロックする
 	if (!interlockingErrorFlg) {
-		g_displays.forEach(option =>
+		const chainOptions = [...g_displays, `lyrics`];
+		const visited = new Set(), visiting = new Set();
+		const hasCycle = option => {
+			if (visiting.has(option)) return true;
+			if (visited.has(option)) return false;
+			visiting.add(option);
+			const cycle = (obj[`${option}ChainOFF`] ?? [])
+				.filter(target => chainOptions.includes(target))
+				.some(target => hasCycle(target));
+			visiting.delete(option);
+			visited.add(option);
+			return cycle;
+		};
+		if (chainOptions.some(option => hasCycle(option))) {
+			interlockingErrorFlg = true;
+			makeWarningWindow(g_msgInfoObj.E_0051);
+		}
+	}
+
+	// 循環が検出された場合は、設定画面で切り替えたときにも連動が暴走しないよう、
+	// 循環に含まれる設定の連動だけを無効化する (無関係な連動は残す)
+	if (interlockingErrorFlg) {
+		const chainOptions = [...g_displays, `lyrics`];
+		const reaches = (from, to, seen = new Set()) => (obj[`${from}ChainOFF`] ?? [])
+			.filter(target => chainOptions.includes(target) && !seen.has(target))
+			.some(target => target === to || reaches(target, to, seen.add(target)));
+		chainOptions.filter(option => reaches(option, option))
+			.forEach(option => obj[`${option}ChainOFF`] = []);
+	}
+
+	if (!interlockingErrorFlg) {
+		[...g_displays, `lyrics`].forEach(option =>
 			obj[`${option}ChainOFF`].forEach(defaultOption => {
+				// 使えない設定は、ヘッダーで指定された固定値を保つ
+				if (obj[`${defaultOption}Use`] === false) return;
 				g_stateObj[`d_${defaultOption.toLowerCase()}`] = C_FLG_OFF;
+				if (defaultOption === `background` && obj.lyricsInherited && obj.lyricsUse) {
+					g_stateObj.d_lyrics = C_FLG_OFF;
+				}
 				interlockingButton(obj, defaultOption, C_FLG_OFF, C_FLG_ON);
 			}));
 	}

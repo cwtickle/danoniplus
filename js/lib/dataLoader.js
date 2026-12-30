@@ -5,7 +5,7 @@
  *
  * Source by tickle
  * Created : 2026/09/13
- * Revised : 2026/12/26 (v54.3.0)
+ * Revised : 2026/12/30 (v54.5.0)
  *
  * https://github.com/cwtickle/danoniplus
  */
@@ -1485,7 +1485,7 @@ const scoreConvert = (_dosObj, _scoreId, _preblankFrame, _dummyNo = ``,
 	// 歌詞データの分解 (3つで1セット, セット毎の改行区切り可)
 	obj.wordData = [];
 	obj.wordMaxDepth = -1;
-	if (g_stateObj.d_background === C_FLG_OFF) {
+	if (g_stateObj.d_lyrics === C_FLG_OFF) {
 	} else {
 		[obj.wordData, obj.wordMaxDepth] = makeWordData(scoreIdHeader);
 	}
@@ -1504,8 +1504,8 @@ const scoreConvert = (_dosObj, _scoreId, _preblankFrame, _dummyNo = ``,
 
 		if (g_stateObj.d_background === C_FLG_OFF && g_headerObj.resultMotionSet) {
 			[`Result`, `Failed`].forEach(backName => {
-				g_headerObj[`${backName}Data`] = [];
-				g_headerObj[`${backName}MaxDepth`] = -1;
+				g_headerObj[`${sprite}${backName}Data`] = [];
+				g_headerObj[`${sprite}${backName}MaxDepth`] = -1;
 			});
 		} else {
 			[g_headerObj[`${sprite}ResultData`], g_headerObj[`${sprite}ResultMaxDepth`]] =
