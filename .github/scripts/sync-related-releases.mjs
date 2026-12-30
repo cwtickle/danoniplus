@@ -127,15 +127,18 @@ function latestReleaseByMajor(o, majors) {
             consider(JSON.parse(fs.readFileSync(path.join(o.releasesDir, f), 'utf8')));
         }
     } else {
-        for (let page = 1; page <= 10; page++) { // 一覧の並び順は保証されないため、最後まで読んで最大バージョンを取る
+        // 一覧の並び順は保証されないため、最後まで読んで最大バージョンを取る。
+        // 途中で失敗した部分結果で判定すると古いタグを最新と誤るため、エラーで止める
+        for (let page = 1; ; page++) {
             let list;
             try {
                 list = JSON.parse(gh(['api', `repos/${o.repo}/releases?per_page=100&page=${page}`]));
-            } catch {
-                break;
+            } catch (e) {
+                fail(`Release 一覧の取得に失敗しました (page ${page}): ${String(e.stderr ?? e.message).trim()}`);
             }
             list.forEach(consider);
             if (list.length < 100) break;
+            if (page >= 10) fail('Release 一覧が1000件を超え、最新タグを確定できません');
         }
     }
     return found;
