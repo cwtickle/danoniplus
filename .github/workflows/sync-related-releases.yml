@@ -2,6 +2,8 @@
 #
 # 最新版の公開後に、同じ不具合修正を含む他バージョン(サポート版)の Release 本文へ
 # 「🎣 Related Releases」を反映して完成させる。
+# support_majors に今回修正を入れたメジャー (例: 53,52,49) を指定すると、最新版の各行の
+# 原因バージョンから該当メジャーを判定してメンバーを組み立て、最新版自身の本文も含めて揃える。
 # dry_run=true (既定) のときは、更新予定の差分を表示するだけで本文は変更しない。
 # 更新するのは Related Releases の節のみ (Assets・タグには触れない)。
 name: R11. Sync related releases [manual]
@@ -13,6 +15,11 @@ on:
       tag:
         description: '最新版のタグ (例: v53.4.0)。この Release 本文の Related Releases を反映元にする'
         required: true
+      support_majors:
+        description: '今回修正を入れたメジャー (カンマ区切り。例: 53,52,49)。原因バージョンから該当を判定し、最新版も含めて組み立てる。空欄なら従来どおり反映のみ'
+        required: false
+        type: string
+        default: ''
       dry_run:
         description: 'true の場合は差分確認のみ、実際の Release 本文の更新はしない'
         required: true
@@ -32,6 +39,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       TAG: ${{ github.event.inputs.tag }}
+      SUPPORT_MAJORS: ${{ github.event.inputs.support_majors }}
       DRY_RUN: ${{ github.event.inputs.dry_run }}
       GH_TOKEN: ${{ github.token }}
     steps:
@@ -39,6 +47,10 @@ jobs:
         run: |
           if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             echo "::error::タグ名が vX.Y.Z 形式ではありません: ${TAG}"
+            exit 1
+          fi
+          if [[ -n "$SUPPORT_MAJORS" && ! "$SUPPORT_MAJORS" =~ ^v?[0-9]+(,v?[0-9]+)*$ ]]; then
+            echo "::error::support_majors はメジャーのカンマ区切りで指定してください (空白なし): ${SUPPORT_MAJORS}"
             exit 1
           fi
 
@@ -51,6 +63,7 @@ jobs:
       - name: Sync Related Releases
         run: |
           ARGS=(--tag "$TAG")
+          if [ -n "$SUPPORT_MAJORS" ]; then ARGS+=(--support-majors "$SUPPORT_MAJORS"); fi
           # dry_run が明示的に false のときだけ実際に更新する (空・想定外の値は確認のみ)
           if [ "$DRY_RUN" = "false" ]; then ARGS+=(--apply); fi
           node .github/scripts/sync-related-releases.mjs "${ARGS[@]}"
