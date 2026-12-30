@@ -1,6 +1,6 @@
 {
   "name": "danoniplus",
-  "version": "52.7.4",
+  "version": "52.7.5",
   "description": "Dancing☆Onigiri (CW Edition) - Web-based Rhythm Game",
   "main": "./js/danoni_main.js",
   "jsdelivr": "./js/danoni_main.js",
