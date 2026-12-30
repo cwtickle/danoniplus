@@ -27,7 +27,7 @@ on:
         required: true
         type: string
       also_fixed:
-        description: '表示以外で修正が入っているバージョン (カンマ区切り。Related Releases の残り。例: v50.5.5,v44.5.20)'
+        description: '表示以外で修正が入っているメジャー (カンマ区切り。Related Releases の残り。例: 50,44。フルバージョン指定も可)'
         required: false
         type: string
         default: ''
@@ -85,7 +85,7 @@ jobs:
           [[ "$ORIGIN" =~ ^${V}$ ]] || { echo "::error::origin は vX.Y.Z 形式で指定してください"; exit 1; }
           [[ "$FIX" =~ ^${V}(,${V})*$ ]] || { echo "::error::fix は vX.Y.Z をカンマ区切りで指定してください (空白なし)"; exit 1; }
           [[ "$LINKS" =~ ^([0-9]+|${V}\.\.\.${V})(,([0-9]+|${V}\.\.\.${V}))*$ ]] || { echo "::error::links は PR 番号か比較範囲をカンマ区切りで指定してください (空白なし)"; exit 1; }
-          [[ -z "$ALSO_FIXED" || "$ALSO_FIXED" =~ ^${V}(,${V})*$ ]] || { echo "::error::also_fixed は vX.Y.Z をカンマ区切りで指定してください (空白なし)"; exit 1; }
+          [[ -z "$ALSO_FIXED" || "$ALSO_FIXED" =~ ^(v?[0-9]+|${V})(,(v?[0-9]+|${V}))*$ ]] || { echo "::error::also_fixed はメジャーか vX.Y.Z をカンマ区切りで指定してください (空白なし)"; exit 1; }
           [ -n "$TEXT_JA$TEXT_EN" ] || { echo "::error::text_ja か text_en のどちらかは入力してください"; exit 1; }
 
       - uses: actions/checkout@v7
