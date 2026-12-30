@@ -9,9 +9,17 @@
  * 完成できない (最新版・他のサポート版がまだ無い)。最新版の Release 本文の Related Releases が
  * 関連バージョンの一覧(= 正)になるので、そこに挙がった各バージョンの本文を揃える。
  *
+ * --support-majors に今回修正を入れたメジャー (例: 53,52,49) を指定すると、最新版の各行の
+ * 原因バージョンから該当メジャーを判定し、各メジャーの最新 Release タグをメンバーに組み立てて、
+ * 最新版自身を含む全メンバーの本文を揃える (最新版の手修正が不要になる)。
+ *   - 判定: そのメジャーの最新タグが原因バージョン以上なら該当 (原因が initial なら全メジャー該当)
+ *   - 既にメンバーに入っているバージョンは残す。ただし指定メジャーと同じメジャーのものは最新タグに置き換える
+ *   - 指定が無い場合は従来どおり、最新版の行をそのまま他バージョンへ反映する
+ *
  * 使い方:
  *   node .github/scripts/sync-related-releases.mjs --tag v53.4.0            # 差分の表示のみ (本文は変更しない)
  *   node .github/scripts/sync-related-releases.mjs --tag v53.4.0 --apply    # Release 本文を更新する
+ *   node .github/scripts/sync-related-releases.mjs --tag v54.5.1 --support-majors 53,52,49 --apply
  *
  * 更新するのは Related Releases の節だけ。Assets・タグ・他の節には触れない。
  *   - 節が有効 : 最新版の行を反映し、同じ原因バージョンと確認できる暫定行を置き換える。
@@ -55,7 +63,7 @@ function gh(args, input) {
 // ---------------------------------------------------------------- 引数
 function parseArgs(argv) {
     const o = { repo: process.env.GITHUB_REPOSITORY || 'cwtickle/danoniplus', apply: false };
-    const valued = { '--tag': 'tag', '--repo': 'repo', '--releases-dir': 'releasesDir', '--out-dir': 'outDir' };
+    const valued = { '--tag': 'tag', '--repo': 'repo', '--releases-dir': 'releasesDir', '--out-dir': 'outDir', '--support-majors': 'supportMajors' };
     for (let i = 0; i < argv.length; i++) {
         if (argv[i] === '--apply') o.apply = true;
         else if (Object.hasOwn(valued, argv[i])) {
@@ -67,6 +75,10 @@ function parseArgs(argv) {
         else fail(`未知の引数: ${argv[i]}`);
     }
     if (!TAG_RE.test(o.tag ?? '')) fail(`--tag は vX.Y.Z 形式で指定してください (指定値: ${o.tag})`);
+    o.majors = [...new Set((o.supportMajors ?? '').split(',').map((x) => x.trim()).filter(Boolean)
+        .map((x) => (/^v?\d+$/.test(x) ? Number(x.replace(/^v/, '')) : fail(`--support-majors はメジャーのカンマ区切りで指定してください (指定値: ${x})`))))];
+    const latestMajor = Number(o.tag.slice(1).split('.')[0]);
+    for (const m of o.majors) if (m >= latestMajor) fail(`--support-majors に最新版のメジャー以上 (v${m}) は指定できません`);
     if (!/^[\w.-]+\/[\w.-]+$/.test(o.repo)) fail(`--repo の形式が不正です: ${o.repo}`);
     if (o.apply && o.releasesDir && !o.outDir) fail('--releases-dir を使う場合、--apply には --out-dir が必要です');
     return o;
@@ -95,6 +107,38 @@ function getRelease(o, tag) {
         }
         return null;
     }
+}
+
+const verNums = (v) => v.slice(1).split('.').map(Number);
+const cmpVer = (a, b) => { const x = verNums(a); const y = verNums(b); return x[0] - y[0] || x[1] - y[1] || x[2] - y[2]; };
+const majorOf = (v) => verNums(v)[0];
+
+/** 指定メジャーごとに、最新 Release (最大バージョン) を探す */
+function latestReleaseByMajor(o, majors) {
+    const found = new Map();
+    const consider = (r) => {
+        if (!TAG_RE.test(r?.tag_name ?? '')) return;
+        const m = majorOf(r.tag_name);
+        if (!majors.includes(m)) return;
+        if (!found.has(m) || cmpVer(r.tag_name, found.get(m).tag_name) > 0) found.set(m, r);
+    };
+    if (o.releasesDir) {
+        for (const f of fs.readdirSync(o.releasesDir).filter((x) => x.endsWith('.json'))) {
+            consider(JSON.parse(fs.readFileSync(path.join(o.releasesDir, f), 'utf8')));
+        }
+    } else {
+        for (let page = 1; page <= 10 && found.size < majors.length; page++) {
+            let list;
+            try {
+                list = JSON.parse(gh(['api', `repos/${o.repo}/releases?per_page=100&page=${page}`]));
+            } catch {
+                break;
+            }
+            list.forEach(consider);
+            if (list.length < 100) break;
+        }
+    }
+    return found;
 }
 
 function updateRelease(o, release, body) {
@@ -292,9 +336,35 @@ if (!groups || groups.length === 0) {
     if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${msg}\n`);
     process.exit(0);
 }
-for (const g of groups) if (!g.members.includes(o.tag)) warnings.push(`行に ${o.tag} 自身が含まれていません: ${g.raw}`);
+const decisions = [];
+if (o.majors.length) {
+    const byMajor = latestReleaseByMajor(o, o.majors);
+    for (const m of o.majors) {
+        const r = byMajor.get(m);
+        if (!r) fail(`v${m} の Release が見つかりません (--support-majors の指定を確認してください)`);
+        if (r.draft) warnings.push(`v${m} の最新 Release ${r.tag_name} はドラフトです`);
+    }
+    const link = (v) => `[${v}](https://github.com/${o.repo}/releases/tag/${v})`;
+    for (const g of groups) {
+        const origins = g.origin ? g.origin.split('/') : [];
+        const initial = !origins.length;
+        const adopted = [];
+        for (const m of o.majors) {
+            const tag = byMajor.get(m).tag_name;
+            const hit = initial || origins.some((origin) => cmpVer(tag, origin) >= 0);
+            decisions.push({ origin: initial ? 'initial' : origins.join(' / '), major: m, tag, hit });
+            if (hit) adopted.push(tag);
+        }
+        const kept = g.members.filter((v) => v !== o.tag && !o.majors.includes(majorOf(v)));
+        g.members = [o.tag, ...[...new Set([...kept, ...adopted])].sort(cmpVer).reverse()];
+        const originPart = g.raw.includes(' <- ') ? ` <- ${g.raw.split(' <- ').slice(1).join(' <- ')}` : '';
+        g.raw = `- ${g.members.map(link).join(' / ')}${originPart}`;
+    }
+} else {
+    for (const g of groups) if (!g.members.includes(o.tag)) warnings.push(`行に ${o.tag} 自身が含まれていません: ${g.raw}`);
+}
 
-const targets = [...new Set(groups.flatMap((g) => g.members))].filter((v) => v !== o.tag);
+const targets = [...new Set(groups.flatMap((g) => g.members))].filter((v) => o.majors.length || v !== o.tag);
 const results = [];
 for (const tag of targets) {
     const release = getRelease(o, tag);
@@ -317,8 +387,9 @@ const label = { updated: '更新済み', 'would-update': '更新予定', unchang
 const lines = [
     `## Related Releases の同期: ${o.tag} ${o.apply ? '(適用)' : '(確認のみ。--apply で本文を更新)'}`,
     '',
-    '反映元(最新版の Related Releases):',
+    o.majors.length ? '組み立てた Related Releases (最新版を含む全メンバーへ反映):' : '反映元(最新版の Related Releases):',
     ...groups.map((g) => `- ${g.raw.slice(2)}`),
+    ...(decisions.length ? ['', 'メジャーの判定:', ...decisions.map((d) => `- 原因 ${d.origin} / v${d.major} (最新 ${d.tag}): ${d.hit ? '該当' : '除外 (最新タグが原因バージョンより前)'}`)] : []),
     '',
     '| バージョン | 結果 | 内容 |',
     '|---|---|---|',
