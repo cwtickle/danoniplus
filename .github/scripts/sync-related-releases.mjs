@@ -127,7 +127,7 @@ function latestReleaseByMajor(o, majors) {
             consider(JSON.parse(fs.readFileSync(path.join(o.releasesDir, f), 'utf8')));
         }
     } else {
-        for (let page = 1; page <= 10 && found.size < majors.length; page++) {
+        for (let page = 1; page <= 10; page++) { // 一覧の並び順は保証されないため、最後まで読んで最大バージョンを取る
             let list;
             try {
                 list = JSON.parse(gh(['api', `repos/${o.repo}/releases?per_page=100&page=${page}`]));
@@ -233,7 +233,10 @@ function parseRelatedLines(lines, kind, start, end) {
         if (!m) continue;
         const [body, origin = ''] = m[1].split(' <- ');
         const members = listedVersions(body);
-        if (members.length) out.push({ raw: `- ${m[1]}`, members, origin: listedVersions(origin).sort().join('/'), index });
+        if (members.length) {
+            const origins = listedVersions(origin).sort().join('/');
+            out.push({ raw: `- ${m[1]}`, members, origin: origins, originKey: origins || (/initial/i.test(m[1]) ? 'initial' : ''), index });
+        }
     }
     return out;
 }
@@ -260,7 +263,7 @@ function sectionEnd(lines, kind, headingIndex) {
  * 1つのバージョンの本文に、反映する行を取り込んだ新しい本文を作る。
  * @returns {{ body: string, action: string } | { skip: string }}
  */
-function applyLines(body, tag, selected) {
+function applyLines(body, tag, selected, allGroups = selected) {
     const eol = body.includes('\r\n') ? '\r\n' : '\n';
     const lines = body.replace(/\r\n/g, '\n').split('\n');
     const { kind, block, visible } = classify(lines);
@@ -271,8 +274,13 @@ function applyLines(body, tag, selected) {
     if (active >= 0) {
         const end = sectionEnd(lines, kind, active);
         const existing = parseRelatedLines(visible, kind, active + 1, end);
+        // support_majors 指定時: 組み立てた行が正なので、同じ原因の既存行 (initial・旧タグの暫定行を含む) は
+        // すべて置き換える。対象外メジャーの本文に残った同じ原因の行も、組み立て結果に無いものとして除く
+        const byOrigin = allGroups.some((g) => g.replaceByOrigin);
+        const originKeys = new Set(allGroups.map((g) => g.originKey));
         const matches = (e, s) => e.origin && e.origin === s.origin && e.members.every((v) => s.members.includes(v));
         const replaced = new Set(existing.filter((e) => {
+            if (byOrigin) return originKeys.has(e.originKey);
             if (selected.some((s) => s.raw === e.raw)) return true;
             const candidates = selected.filter((s) => matches(e, s));
             return candidates.length === 1 && existing.filter((row) => matches(row, candidates[0])).length === 1;
@@ -359,6 +367,13 @@ if (o.majors.length) {
         g.members = [o.tag, ...[...new Set([...kept, ...adopted])].sort(cmpVer).reverse()];
         const originPart = g.raw.includes(' <- ') ? ` <- ${g.raw.split(' <- ').slice(1).join(' <- ')}` : '';
         g.raw = `- ${g.members.map(link).join(' / ')}${originPart}`;
+        g.replaceByOrigin = true;
+    }
+    // 同じ原因の複数行が組み立て後に同一行になった場合は1行にまとめる
+    const seen = new Set();
+    for (let i = groups.length - 1; i >= 0; i--) {
+        if (seen.has(groups[i].raw)) groups.splice(i, 1);
+        else seen.add(groups[i].raw);
     }
 } else {
     for (const g of groups) if (!g.members.includes(o.tag)) warnings.push(`行に ${o.tag} 自身が含まれていません: ${g.raw}`);
@@ -373,7 +388,7 @@ for (const tag of targets) {
         continue;
     }
     const selected = groups.filter((g) => g.members.includes(tag));
-    const r = applyLines(release.body ?? '', tag, selected);
+    const r = applyLines(release.body ?? '', tag, selected, groups);
     if (r.skip) {
         results.push({ tag, status: r.skip === '変更なし' ? 'unchanged' : 'skip', detail: r.skip });
         continue;
