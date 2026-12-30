@@ -274,13 +274,20 @@ function applyLines(body, tag, selected, allGroups = selected) {
     if (active >= 0) {
         const end = sectionEnd(lines, kind, active);
         const existing = parseRelatedLines(visible, kind, active + 1, end);
-        // support_majors 指定時: 組み立てた行が正なので、同じ原因の既存行 (initial・旧タグの暫定行を含む) は
-        // すべて置き換える。対象外メジャーの本文に残った同じ原因の行も、組み立て結果に無いものとして除く
+        // support_majors 指定時: 組み立てた行に対応する既存行だけを置き換える。
+        // 対応の判定は原因だけでなくメンバー構成も見る (同じ原因の別の不具合の行を消さないため):
+        //   - メンバーが組み立て結果の部分集合 (暫定行・完成行)
+        //   - 自分自身だけの行 (initial や単独の暫定行。対象外メジャーの本文に残った行も含む)
+        //   - 最新版を含み、他のメンバーが組み立て結果と同じメジャー (旧サポートタグを含む行)
         const byOrigin = allGroups.some((g) => g.replaceByOrigin);
-        const originKeys = new Set(allGroups.map((g) => g.originKey));
+        const assembled = (e) => allGroups.filter((g) => g.originKey === e.originKey).some((g) =>
+            e.members.every((v) => g.members.includes(v)) ||
+            (e.members.length === 1 && (e.members[0] === tag || e.members[0] === g.members[0])) ||
+            (e.members.includes(g.members[0]) &&
+                e.members.every((v) => g.members.includes(v) || g.members.some((m) => majorOf(m) === majorOf(v)))));
         const matches = (e, s) => e.origin && e.origin === s.origin && e.members.every((v) => s.members.includes(v));
         const replaced = new Set(existing.filter((e) => {
-            if (byOrigin) return originKeys.has(e.originKey);
+            if (byOrigin) return assembled(e);
             if (selected.some((s) => s.raw === e.raw)) return true;
             const candidates = selected.filter((s) => matches(e, s));
             return candidates.length === 1 && existing.filter((row) => matches(row, candidates[0])).length === 1;
