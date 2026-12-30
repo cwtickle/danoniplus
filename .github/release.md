@@ -44,7 +44,7 @@ R11 [→ R21 → R22] → R12 (サポート版 → 最新版) → 英語版 Chan
 | R04 | Publish Package<br>(`publish-to-npm.yml`) | **[auto]** タグ作成時 | ○ | ○ | npm へ公開する (過去バージョンは `legacy` タグ) |
 | R05 | Release assets (draft)<br>(`release-assets.yml`) | **[auto]** タグ作成時 / 再実行は **[manual]** | ○ | ○ | Assets を生成・検証し、**ドラフト**の Release を作る。最新版は Release Notes 本文も自動で書き込む (サポート版は R01 の `prs` を指定した場合のみ) |
 | R06 | Release facts<br>(`release-facts.yml`) | **[manual]** | 再実行時のみ | ○ (R01 で `prs` 省略時・指定の修正時) | Release Notes の下書きを作り直す。サポート版は取り込む PR を指定して本文を作る |
-| R11 | Sync related releases<br>(`sync-related-releases.yml`) | **[manual]** | ○ | − | 最新版の公開後に、サポート版 Release 本文の 🎣 Related Releases を完成させる |
+| R11 | Sync related releases<br>(`sync-related-releases.yml`) | **[manual]** | ○ | − | 最新版の公開後に、最新版・サポート版 Release 本文の 🎣 Related Releases を完成させる |
 | R12 | Release changelog (wiki)<br>(`release-changelog.yml`) | **[manual]** | ○ | ○ | 公開済みの Release から Changelog を作り、4 つの Wiki へ反映する。あわせて SecurityPolicy の Latest Version を更新する。新メジャーのときは `end_of_support` で R23 を続けて実行する |
 | R13 | Release UpdateInfo (wiki)<br>(`release-updateinfo.yml`) | **[manual]** | ○ | − | UpdateInfo を 4 つの Wiki へ反映する (マイナーが上がったときだけ変更される)。R12 の反映と、英語版 Changelog の手直しのあとに実行する |
 | R21 | Migrate release notes to support branch<br>(`mig-release-notes-to-support.yml`) | **[manual]** | 新メジャーのみ | − | 旧メジャーの全 Release 本文の `master` / `Changelog-latest` 参照を `support/vXX` / `Changelog-vXX` へ書き換える (3-4 参照) |
@@ -132,8 +132,9 @@ R02・R03 はリリース PR を経由する最新版だけで動きます。サ
 新メジャーの最初に公開した Release のときは、3-4 の順序に従う (R11 の後に R21 → R22 が入り、R12 の `end_of_support` を使う)。
 
 1. 対応するサポート版が存在するときは、**R11** を**最新版のタグ**で実行する。（最新版のみの場合は不要）
-   - まず `dry_run` を true のまま実行して差分を確認し、問題なければ false で再実行する。
-   - サポート版 Release 本文の 🎣 Related Releases が完成する。
+   - `support_majors` に今回修正を入れたメジャー (例: `53,52,49`) を指定する。各行の原因バージョンから該当メジャーが判定され (そのメジャーの最新タグが原因バージョンより前なら除外)、各メジャーの最新タグをメンバーに組み立てて、最新版自身を含む全メンバーの本文が揃う。最新版本文の手修正は不要。
+   - まず `dry_run` を true のまま実行して、メジャーの判定と差分を確認し、問題なければ false で再実行する。
+   - 最新版・サポート版 Release 本文の 🎣 Related Releases が完成する。
 2. **R12** を**サポート版 → 最新版**の順に実行する。
    - `tag`: 対象タグ / `prs`: サポート版のみ (R06 と同じ指定)。指定が無ければ公開済み Release 本文から復元。/ `dry_run`: 最初は true。
    - `end_of_support` は false のまま (新メジャーのときだけ 3-4 に従って true にする)。
@@ -212,7 +213,7 @@ R23 が行うこと (どれも反映済みなら何もしないので、再実�
 | `origin` | 原因バージョン。この版以降の、節のある版に載る | `v38.0.0` |
 | `fix` | ページに表示する修正バージョン (カンマ区切り) | `v51.2.2` / `v49.3.2,v49.4.2` |
 | `links` | Fix リンク。PR 番号か比較範囲 (カンマ区切り) | `2256` / `2178,2189` / `v49.6.1...v49.6.2` |
-| `also_fixed` | 表示以外で修正が入っているバージョン (Related Releases の残り) | `v50.5.5,v44.5.20` |
+| `also_fixed` | 表示以外で修正が入っているメジャー (Related Releases の残り。フルバージョン指定も可) | `50,44` |
 | `text_ja` / `text_en` | 内容 (不具合が「起きる」側の文)。改行は `\n`。入れた言語だけ反映する | |
 | `note_ja` / `note_en` | 補足 (※ の行。任意) | |
 

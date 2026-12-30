@@ -10,7 +10,8 @@
  *       原因バージョンのメジャー <= M   (原因より前のバージョンには起きない)
  *       M が「修正済みのメジャー」に含まれない  (最終パッチに修正が入っている節には載せない)
  *       M < 修正済みメジャーの最大値  (修正が後続のバージョンにある)
- *   - 修正済みのメジャー = --fix と --also-fixed に挙げたバージョンのメジャー
+ *   - 修正済みのメジャー = --fix のバージョンのメジャーと、--also-fixed に挙げたメジャー
+ *     (--also-fixed はメジャー指定で足りる。フルバージョン指定も受け付けてメジャーに丸める)
  *     (リリースノートの Related Releases に並べる修正済みバージョンと同じもの)
  *
  * 1 項目の書式 (既存と同じ):
@@ -21,7 +22,7 @@
  * 使い方:
  *   node .github/scripts/update-wiki-deprecated-bugs.mjs --file wiki-gh-main/DeprecatedVersionBugs.md \
  *        --origin v38.0.0 --fix v51.2.2 --links 2256 --text "キーコンフィグ画面で…元に戻ってしまう" \
- *        [--also-fixed v50.5.3,v49.6.5] [--note "※ …"] [--dry-run]
+ *        [--also-fixed 50,49] [--note "※ …"] [--dry-run]
  *   --fix        ページに表示する修正バージョン (カンマ区切り。例: v49.3.2,v49.4.2)
  *   --links      Fix リンク (カンマ区切り)。PR 番号 (2256) または比較範囲 (v49.6.1...v49.6.2)。複数なら Fix1, Fix2 …
  *   --text       内容 (不具合が「起きる」側の文)。改行は \n と書く (行末に半角空白 2 つを付けて改行する)
@@ -123,7 +124,11 @@ const alsoFixed = list(o.alsoFixed);
 const links = list(o.links);
 if (!VER.test(o.origin ?? '')) fail('--origin は vX.Y.Z 形式で指定してください');
 if (!fixes.length || !fixes.every((v) => VER.test(v))) fail('--fix は vX.Y.Z 形式 (カンマ区切り) で指定してください');
-if (!alsoFixed.every((v) => VER.test(v))) fail('--also-fixed は vX.Y.Z 形式 (カンマ区切り) で指定してください');
+const alsoFixedMajors = alsoFixed.map((v) => {
+    if (/^v?\d+$/.test(v)) return Number(v.replace(/^v/, ''));
+    if (VER.test(v)) return majorOf(v);
+    return fail('--also-fixed はメジャー (例: 50,49) か vX.Y.Z 形式 (カンマ区切り) で指定してください');
+});
 if (!links.length || !links.every((l) => /^\d+$/.test(l) || /^v\d+\.\d+\.\d+\.\.\.v\d+\.\d+\.\d+$/.test(l))) {
     fail('--links は PR 番号 (2256) か比較範囲 (v49.6.1...v49.6.2) をカンマ区切りで指定してください');
 }
@@ -149,7 +154,7 @@ const entryLines = (() => {
 const normalizedText = textLines.join('').replace(/\s+/g, '');
 
 // ---------------------------------------------------------------- 追加先の節
-const fixedMajors = new Set([...fixes, ...alsoFixed].map(majorOf));
+const fixedMajors = new Set([...fixes.map(majorOf), ...alsoFixedMajors]);
 const maxFixed = Math.max(...fixedMajors);
 const targets = sections()
     .filter((s) => s.major >= majorOf(o.origin) && !fixedMajors.has(s.major) && s.major < maxFixed)
