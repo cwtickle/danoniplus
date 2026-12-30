@@ -5,7 +5,7 @@
  *
  * Source by tickle
  * Created : 2019/11/19
- * Revised : 2026/12/30 (v54.5.0)
+ * Revised : 2026/12/30 (v54.5.1)
  *
  * https://github.com/cwtickle/danoniplus
  */
@@ -1489,8 +1489,8 @@ const C_LFE_MAXLIFE = `maxLife`;
 /**
  * 汎用ゲージの定義（g_presetObj.gauge/gaugeCustomと同じBorder/Recovery/Damage/Initに
  * Variable（回復・ダメージ量が矢印数等で変動:ON／固定:OFF）を加えた5項目のみ）
- * headerOverridable: 譜面ヘッダー(difData)による上書き対象（Step3）かどうか
- * deriveRecoveryFrom: difDataしか参照値が無い場合のみ、参照元ゲージの回復量を2倍にして使う
+ * headerOverridable: 譜面ヘッダー(difData・g_presetObj.gauge)による上書き対象（Step2）かどうか
+ * deriveRecoveryFrom: ヘッダーにRecovery指定がある場合のみ、その値を参照元系統の回復量として2倍にして使う
  */
 const g_gaugeDefObj = {
     Original: { Border: `x`, Recovery: 6, Damage: 40, Init: 25, Variable: C_FLG_OFF, headerOverridable: true },
@@ -1506,8 +1506,11 @@ const g_gaugeDefObj = {
 };
 
 /**
- * 譜面ヘッダー由来のゲージ設定をまとめて定義
+ * 譜面ヘッダー（difData）と共通設定（g_presetObj.gauge）由来のゲージ設定をまとめて定義
  * - 定義方法はg_gaugeSelObjと類似しており、ゲージ名プロパティがない以外はほぼ同じ構造。
+ * - 項目ごとにdifDataを優先する。Borderがどちらも未指定の場合は`x`（ライフ制）とする。
+ * - Recovery・Damage・Initがどちらも未指定の場合は未指定のまま保持し、
+ *   解決時に各ゲージの基本値（g_gaugeDefObj）へ落とす。
  */
 const g_gaugeHeaderObj = {};
 
@@ -1518,8 +1521,8 @@ const g_gaugeHeaderObj = {};
  *   名前: { 上書きプロパティ },    // customGaugeのインライン指定なら{Variable}のみ、
  *                                  // gaugeXXXヘッダー由来なら{Border,Recovery,Damage,Init}を含む
  * }
- * - 'default'キー：g_presetObj.gaugeList由来の、譜面指定が無い場合の共通デフォルト（同じ形）
- *   上書きプロパティは常にg_gaugeDefObj[名前]とマージして使う（Border等が無ければg_gaugeDefObjの値を使う）
+ * - 'default'キー：g_presetObj.gaugeList・gaugeCustom由来の、譜面指定が無い場合の共通デフォルト（同じ形）
+ *   上書きプロパティは指定された項目だけを適用し、未指定項目はヘッダーやg_gaugeDefObj[名前]の値を使う
  *
  * - 例：
  * g_gaugeSelObj = {
