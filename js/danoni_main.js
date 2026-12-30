@@ -4297,9 +4297,11 @@ const headerConvert = _dosObj => {
 				difDetails[difpos[_type]] || g_presetObj.gauge?.[_type] || _default;
 
 			// ライフ：ノルマ、回復量、ダメージ量、初期値の設定
-			obj.lifeBorders.push(lifeData(`Border`, `x`));
-			obj.lifeRecoverys.push(lifeData(`Recovery`, 6));
-			obj.lifeDamages.push(lifeData(`Damage`, 40));
+			// 未指定項目の既定値は、ノルマ制ならNormal、ライフ制ならOriginalの基本値とする
+			const lifeBorder = lifeData(`Border`, `x`);
+			obj.lifeBorders.push(lifeBorder);
+			obj.lifeRecoverys.push(lifeData(`Recovery`, lifeBorder === `x` ? 6 : 2));
+			obj.lifeDamages.push(lifeData(`Damage`, lifeBorder === `x` ? 40 : 7));
 			obj.lifeInits.push(lifeData(`Init`, 25));
 
 			// キー数
@@ -4326,10 +4328,10 @@ const headerConvert = _dosObj => {
 		obj.keyLabels = [g_keyObj.initKeyLabel];
 		obj.difLabels = [`Normal`];
 		obj.initSpeeds = [3.5];
-		obj.lifeBorders = [`x`];
-		obj.lifeRecoverys = [6];
-		obj.lifeDamages = [40];
-		obj.lifeInits = [25];
+		obj.lifeBorders = [g_presetObj.gauge?.Border || `x`];
+		obj.lifeRecoverys = [g_presetObj.gauge?.Recovery || (obj.lifeBorders[0] === `x` ? 6 : 2)];
+		obj.lifeDamages = [g_presetObj.gauge?.Damage || (obj.lifeBorders[0] === `x` ? 40 : 7)];
+		obj.lifeInits = [g_presetObj.gauge?.Init || 25];
 		obj.creatorNames = [obj.tuning];
 		obj.difficulties = [0];
 	}
