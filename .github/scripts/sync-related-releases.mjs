@@ -136,9 +136,13 @@ function latestReleaseByMajor(o, majors) {
             } catch (e) {
                 fail(`Release 一覧の取得に失敗しました (page ${page}): ${String(e.stderr ?? e.message).trim()}`);
             }
+            if (page > 10) {
+                // ちょうど1000件なら11ページ目は空。1件でもあれば上限超過
+                if (list.length) fail('Release 一覧が1000件を超え、最新タグを確定できません');
+                break;
+            }
             list.forEach(consider);
             if (list.length < 100) break;
-            if (page >= 10) fail('Release 一覧が1000件を超え、最新タグを確定できません');
         }
     }
     return found;
