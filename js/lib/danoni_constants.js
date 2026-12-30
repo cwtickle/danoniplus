@@ -5,7 +5,7 @@
  *
  * Source by tickle
  * Created : 2019/11/19
- * Revised : 2026/10/25 (v49.6.7)
+ * Revised : 2026/12/30 (v49.6.11)
  *
  * https://github.com/cwtickle/danoniplus
  */
