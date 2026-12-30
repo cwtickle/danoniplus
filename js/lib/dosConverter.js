@@ -1053,6 +1053,29 @@ const preheaderConvert = _dosObj => {
 };
 
 /**
+ * difDataと共通設定（g_presetObj.gauge）から譜面別のゲージヘッダーを作る
+ * - 項目ごとにdifDataを優先し、未指定項目は共通設定へ落とす
+ * - Borderがどちらも未指定の場合はライフ制（`x`）とする
+ * - Recovery・Damage・Initがどちらも未指定の場合は未指定のまま保持し、
+ *   解決時に各ゲージの基本値（g_gaugeDefObj）へ落とす
+ * @param {string[]} [_difDetails] difDataをカンマで分割した配列
+ * @returns {object} g_gaugeHeaderObj[scoreId]へ格納するオブジェクト
+ */
+const makeGaugeHeader = (_difDetails = []) => {
+	const difpos = { Border: 3, Recovery: 4, Damage: 5, Init: 6 };
+	const lifeData = _type => {
+		const presetVal = g_presetObj.gauge?.[_type];
+		return hasVal(_difDetails[difpos[_type]]) ? _difDetails[difpos[_type]]
+			: (hasVal(presetVal) ? presetVal : undefined);
+	};
+	const border = lifeData(`Border`);
+	return {
+		Border: hasVal(border) ? border : `x`,
+		Recovery: lifeData(`Recovery`), Damage: lifeData(`Damage`), Init: lifeData(`Init`),
+	};
+};
+
+/**
  * 譜面ヘッダーの分解（その他の設定）
  * @param {object} _dosObj 譜面データオブジェクト
  * @returns {object}
@@ -1272,9 +1295,7 @@ const headerConvert = _dosObj => {
 	// 譜面情報
 	if (hasVal(_dosObj.difData)) {
 		const difs = splitLF2(_dosObj.difData);
-		const difpos = {
-			Key: 0, Name: 1, Speed: 2, Border: 3, Recovery: 4, Damage: 5, Init: 6,
-		};
+		const difpos = { Key: 0, Name: 1, Speed: 2 };
 		obj.keyLabels = [];
 		obj.difLabels = [];
 		obj.initSpeeds = [];
@@ -1284,14 +1305,9 @@ const headerConvert = _dosObj => {
 
 		difs.forEach((dif, scoreId) => {
 			const difDetails = dif.split(`,`);
-			const lifeData = (_type) =>
-				difDetails[difpos[_type]] || g_presetObj.gauge?.[_type] || g_gaugeDefObj.Original[_type];
 
 			// ライフ：ノルマ、回復量、ダメージ量、初期値の設定
-			g_gaugeHeaderObj[scoreId] = {
-				Border: lifeData(`Border`), Recovery: lifeData(`Recovery`),
-				Damage: lifeData(`Damage`), Init: lifeData(`Init`),
-			};
+			g_gaugeHeaderObj[scoreId] = makeGaugeHeader(difDetails);
 
 			// キー数
 			const keyLabel = difDetails[difpos.Key] || g_keyObj.initKeyLabel;
@@ -1317,7 +1333,7 @@ const headerConvert = _dosObj => {
 		obj.keyLabels = [g_keyObj.initKeyLabel];
 		obj.difLabels = [`Normal`];
 		obj.initSpeeds = [3.5];
-		g_gaugeHeaderObj[0] = { ...g_gaugeDefObj.Original };
+		g_gaugeHeaderObj[0] = makeGaugeHeader();
 		obj.creatorNames = [obj.tuning];
 		obj.difficulties = [0];
 	}
@@ -2120,6 +2136,20 @@ const setColorList = (_data, _colorInit, _colorInitLength,
 };
 
 /**
+ * 譜面に適用されるゲージ選択状態（譜面別が無ければ1譜面目、次に共通デフォルト）を返す
+ * @param {number} _scoreId
+ * @returns {object|undefined}
+ */
+const getGaugeSel = _scoreId => g_gaugeSelObj[_scoreId] || g_gaugeSelObj[0] || g_gaugeSelObj.default;
+
+/**
+ * 譜面に適用されるゲージ選択状態を複製する（新規作成時に継承した選択順・上書き値を保つため）
+ * @param {number} _scoreId
+ * @returns {object}
+ */
+const cloneGaugeSel = _scoreId => structuredClone(getGaugeSel(_scoreId) ?? { __order: [] });
+
+/**
  * 複合カスタムゲージの定義設定
  * |customGauge=_Original::F::Original,_Normal::V::Normal,Escape::V|
  * 
@@ -2186,9 +2216,15 @@ const getGaugeSetting = (_dosObj, _name, { scoreId = 0 } = {}) => {
 
 	const gaugeDetails = getGaugeDetailList();
 	if (!hasVal(gaugeDetails)) return;
-	const [border, recovery, damage, init] = gaugeDetails;
-	g_gaugeSelObj[scoreId] ??= structuredClone(g_gaugeSelObj.default ?? { __order: [] });
-	g_gaugeSelObj[scoreId][_name] = { ...g_gaugeSelObj[scoreId][_name], Border: border, Recovery: recovery, Damage: damage, Init: init };
+	g_gaugeSelObj[scoreId] ??= cloneGaugeSel(scoreId);
+	// 指定された項目だけを上書きし、未指定項目は共通設定（gaugeCustom）側の値を残す
+	const override = { ...g_gaugeSelObj[scoreId][_name] };
+	[`Border`, `Recovery`, `Damage`, `Init`].forEach((type, idx) => {
+		if (hasVal(gaugeDetails[idx])) {
+			override[type] = gaugeDetails[idx];
+		}
+	});
+	g_gaugeSelObj[scoreId][_name] = override;
 };
 
 /**
@@ -2212,12 +2248,12 @@ const resolveGaugeValues = (_scoreId) => {
 	), _defaultVal, C_TYP_CALC);
 	const resolveBorder = (_border, _defaultVal) => (_border === `x` ? `x` : getGaugeCalc(_border, _defaultVal));
 
-	const currentGaugeSel = g_gaugeSelObj[_scoreId] || g_gaugeSelObj[0] || g_gaugeSelObj.default;
-	const header = g_gaugeHeaderObj[_scoreId];
+	const currentGaugeSel = getGaugeSel(_scoreId);
+	const header = g_gaugeHeaderObj[_scoreId] ?? {};
 	const isCustom = currentGaugeSel?.__order?.length > 0;
 	const order = isCustom
 		? currentGaugeSel.__order
-		: g_gaugeOptionObj[header.Border === `x` ? `survival` : `border`];
+		: g_gaugeOptionObj[!hasVal(header.Border) || header.Border === `x` ? `survival` : `border`];
 
 	// __order内で最初に出てくるheaderOverridable「系統」だけにdifDataを適用する（Light/EasyはOriginal/Normalの系統扱い）
 	const getGaugeRoot = _name => g_gaugeDefObj[_name]?.deriveRecoveryFrom ?? _name;
@@ -2230,24 +2266,32 @@ const resolveGaugeValues = (_scoreId) => {
 		// Step1：基本設定（g_gaugeDefObj）をまず適用
 		const value = { Border: def.Border, Recovery: def.Recovery, Damage: def.Damage, Init: def.Init };
 
-		// Step2：譜面ヘッダー（headerOverridable、系統一致のみ）
+		// Step2：譜面ヘッダー（headerOverridable、系統一致のみ、指定された項目のみ）
 		if (def.headerOverridable && (!isCustom || getGaugeRoot(name) === firstOverridableRoot)) {
 			value.Border = resolveBorder(header.Border, value.Border);
-			value.Recovery = getGaugeCalc(header.Recovery, value.Recovery) * (hasVal(def.deriveRecoveryFrom) ? 2 : 1);
-			value.Damage = getGaugeCalc(header.Damage, value.Damage);
-			value.Init = getGaugeCalc(header.Init, value.Init);
+			if (hasVal(header.Recovery)) {
+				// Light・Easyは、ヘッダーにRecovery指定がある場合のみ参照元系統の値として2倍にする
+				value.Recovery = getGaugeCalc(header.Recovery,
+					g_gaugeDefObj[getGaugeRoot(name)]?.Recovery ?? value.Recovery)
+					* (hasVal(def.deriveRecoveryFrom) ? 2 : 1);
+			}
+			[`Damage`, `Init`].forEach(type => {
+				if (hasVal(header[type])) {
+					value[type] = getGaugeCalc(header[type], value[type]);
+				}
+			});
 		}
 
-		// Step3：ゲージ個別設定（最優先）
+		// Step3：ゲージ個別設定（最優先、指定された項目のみ）
 		const override = currentGaugeSel?.[name];
-		if (override?.Recovery !== undefined) {
-			if (hasVal(override.Border)) {
-				value.Border = resolveBorder(override.Border, value.Border);
-			}
-			value.Recovery = getGaugeCalc(override.Recovery, value.Recovery);
-			value.Damage = getGaugeCalc(override.Damage, value.Damage);
-			value.Init = getGaugeCalc(override.Init, value.Init);
+		if (hasVal(override?.Border)) {
+			value.Border = resolveBorder(override.Border, value.Border);
 		}
+		[`Recovery`, `Damage`, `Init`].forEach(type => {
+			if (hasVal(override?.[type])) {
+				value[type] = getGaugeCalc(override[type], value[type]);
+			}
+		});
 
 		value.Variable = override?.Variable ?? def.Variable ?? C_FLG_OFF;
 		resolved[name] = value;
@@ -2281,14 +2325,22 @@ const restoreLegacyGaugeReference = () => {
  * - カスタムスクリプト側で既存ゲージの既定値を参照するための補助関数。本体からの呼び出しはない。
  */
 const restoreLegacyGaugeHeaderReference = () => {
-	[`Border`, `Recovery`, `Damage`, `Init`].forEach(type => {
-		const legacyType = `life${type}s`;
-		g_headerObj[legacyType] = [];
+	const types = [`Border`, `Recovery`, `Damage`, `Init`];
+	types.forEach(type => g_headerObj[`life${type}s`] = []);
 
-		for (let j = 0; j < g_headerObj.difLabels.length; j++) {
-			g_headerObj[legacyType].push(g_gaugeHeaderObj[j][type]);
-		}
-	})
+	for (let j = 0; j < g_headerObj.difLabels.length; j++) {
+		const header = g_gaugeHeaderObj[j] ?? {};
+		// 未指定項目は、ヘッダーの適用対象系統（最初にマッチした初期ゲージ）の基本値で埋める
+		const order = g_gaugeResolvedObj[j]?.__order ?? [];
+		const firstName = order.find(name => g_gaugeDefObj[name]?.headerOverridable);
+		const rootName = hasVal(firstName)
+			? (g_gaugeDefObj[firstName].deriveRecoveryFrom ?? firstName)
+			: (!hasVal(header.Border) || header.Border === `x` ? `Original` : `Normal`);
+		types.forEach(type => {
+			g_headerObj[`life${type}s`].push(hasVal(header[type]) ? header[type]
+				: (type === `Border` ? `x` : g_gaugeDefObj[rootName][type]));
+		});
+	}
 };
 
 /**
@@ -2298,7 +2350,15 @@ const restoreLegacyGaugeHeaderReference = () => {
  * - カスタムJS側はこの1関数を呼ぶだけでよく、applyLegacyGaugeOverride単体での呼び出しは不要
  */
 const applyLegacyGaugeOverrides = () => {
-	Object.keys(g_gaugeOptionObj.customFulls).forEach(name => applyLegacyGaugeOverride(name));
+	// 独自の選択状態が無い譜面は、反映開始前の実効選択状態を継承する
+	// （ゲージ名の処理順で、他譜面への反映が届いたり届かなかったりしないようにするため）
+	const inheritedSels = new Map();
+	for (let j = 0; j < g_headerObj.difLabels.length; j++) {
+		if (!hasVal(g_gaugeSelObj[j])) {
+			inheritedSels.set(j, cloneGaugeSel(j));
+		}
+	}
+	Object.keys(g_gaugeOptionObj.customFulls).forEach(name => applyLegacyGaugeOverride(name, inheritedSels));
 	resolveGaugeValuesAll();
 };
 
@@ -2307,20 +2367,26 @@ const applyLegacyGaugeOverrides = () => {
  * - g_gaugeOptionObj[`gauge${_name}s`] = { lifeBorders, lifeRecoverys, lifeDamages, lifeInits }
  * （それぞれscoreId順の配列）を、新プロパティ g_gaugeSelObj[scoreId][_name] へ変換して反映する
  * @param {string} _name ゲージ名
+ * @param {Map<number, object>} [_inheritedSels] 反映開始前に複製した、独自の選択状態が無い譜面の継承元
  */
-const applyLegacyGaugeOverride = (_name) => {
+const applyLegacyGaugeOverride = (_name, _inheritedSels) => {
 	const legacyObj = g_gaugeOptionObj[`gauge${_name}s`];
 	if (!hasVal(legacyObj)) return;
-	legacyObj.lifeRecoverys.forEach((recovery, scoreId) => {
-		if (!hasVal(recovery)) return;
-		g_gaugeSelObj[scoreId] ??= structuredClone(g_gaugeSelObj.default ?? { __order: [] });
-		g_gaugeSelObj[scoreId][_name] = {
-			...g_gaugeSelObj[scoreId][_name],
-			Border: legacyObj.lifeBorders[scoreId],
-			Recovery: recovery,
-			Damage: legacyObj.lifeDamages[scoreId],
-			Init: legacyObj.lifeInits[scoreId],
-		};
+	const legacyTypes = { Border: `lifeBorders`, Recovery: `lifeRecoverys`, Damage: `lifeDamages`, Init: `lifeInits` };
+	const scoreIds = new Set(Object.values(legacyTypes)
+		.flatMap(key => (legacyObj[key] ?? []).map((_, scoreId) => scoreId)));
+	// 反映前の実効選択状態を先に複製し、新規作成時にも継承した選択順・上書き値を保つ
+	const inheritedSels = _inheritedSels
+		?? new Map([...scoreIds].map(scoreId => [scoreId, cloneGaugeSel(scoreId)]));
+	scoreIds.forEach(scoreId => {
+		// 指定された項目だけを上書きし、未指定項目は既存の上書き値を残す
+		const specified = Object.entries(legacyTypes)
+			.filter(([_, key]) => hasVal(legacyObj[key]?.[scoreId]));
+		if (specified.length === 0) return;
+		g_gaugeSelObj[scoreId] ??= inheritedSels.get(scoreId) ?? cloneGaugeSel(scoreId);
+		const override = { ...g_gaugeSelObj[scoreId][_name] };
+		specified.forEach(([type, key]) => override[type] = legacyObj[key][scoreId]);
+		g_gaugeSelObj[scoreId][_name] = override;
 	});
 	delete g_gaugeOptionObj[`gauge${_name}s`]; // 反映済みの旧データは残さない
 };
