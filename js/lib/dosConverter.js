@@ -2314,6 +2314,20 @@ const setColorList = (_data, _colorInit, _colorInitLength,
 };
 
 /**
+ * 譜面に適用されるゲージ選択状態（譜面別が無ければ1譜面目、次に共通デフォルト）を返す
+ * @param {number} _scoreId
+ * @returns {object|undefined}
+ */
+const getGaugeSel = _scoreId => g_gaugeSelObj[_scoreId] || g_gaugeSelObj[0] || g_gaugeSelObj.default;
+
+/**
+ * 譜面に適用されるゲージ選択状態を複製する（新規作成時に継承した選択順・上書き値を保つため）
+ * @param {number} _scoreId
+ * @returns {object}
+ */
+const cloneGaugeSel = _scoreId => structuredClone(getGaugeSel(_scoreId) ?? { __order: [] });
+
+/**
  * 複合カスタムゲージの定義設定
  * |customGauge=_Original::F::Original,_Normal::V::Normal,Escape::V|
  * 
@@ -2380,7 +2394,7 @@ const getGaugeSetting = (_dosObj, _name, { scoreId = 0 } = {}) => {
 
 	const gaugeDetails = getGaugeDetailList();
 	if (!hasVal(gaugeDetails)) return;
-	g_gaugeSelObj[scoreId] ??= structuredClone(g_gaugeSelObj.default ?? { __order: [] });
+	g_gaugeSelObj[scoreId] ??= cloneGaugeSel(scoreId);
 	// 指定された項目だけを上書きし、未指定項目は共通設定（gaugeCustom）側の値を残す
 	const override = { ...g_gaugeSelObj[scoreId][_name] };
 	[`Border`, `Recovery`, `Damage`, `Init`].forEach((type, idx) => {
@@ -2412,7 +2426,7 @@ const resolveGaugeValues = (_scoreId) => {
 	), _defaultVal, C_TYP_CALC);
 	const resolveBorder = (_border, _defaultVal) => (_border === `x` ? `x` : getGaugeCalc(_border, _defaultVal));
 
-	const currentGaugeSel = g_gaugeSelObj[_scoreId] || g_gaugeSelObj[0] || g_gaugeSelObj.default;
+	const currentGaugeSel = getGaugeSel(_scoreId);
 	const header = g_gaugeHeaderObj[_scoreId] ?? {};
 	const isCustom = currentGaugeSel?.__order?.length > 0;
 	const order = isCustom
@@ -2530,12 +2544,14 @@ const applyLegacyGaugeOverride = (_name) => {
 	const legacyTypes = { Border: `lifeBorders`, Recovery: `lifeRecoverys`, Damage: `lifeDamages`, Init: `lifeInits` };
 	const scoreIds = new Set(Object.values(legacyTypes)
 		.flatMap(key => (legacyObj[key] ?? []).map((_, scoreId) => scoreId)));
+	// 反映前の実効選択状態を先に複製し、新規作成時にも継承した選択順・上書き値を保つ
+	const inheritedSels = new Map([...scoreIds].map(scoreId => [scoreId, cloneGaugeSel(scoreId)]));
 	scoreIds.forEach(scoreId => {
 		// 指定された項目だけを上書きし、未指定項目は既存の上書き値を残す
 		const specified = Object.entries(legacyTypes)
 			.filter(([_, key]) => hasVal(legacyObj[key]?.[scoreId]));
 		if (specified.length === 0) return;
-		g_gaugeSelObj[scoreId] ??= structuredClone(g_gaugeSelObj.default ?? { __order: [] });
+		g_gaugeSelObj[scoreId] ??= inheritedSels.get(scoreId);
 		const override = { ...g_gaugeSelObj[scoreId][_name] };
 		specified.forEach(([type, key]) => override[type] = legacyObj[key][scoreId]);
 		g_gaugeSelObj[scoreId][_name] = override;
