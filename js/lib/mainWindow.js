@@ -2043,7 +2043,7 @@ const mainInit = () => {
 				if (pausedStartAdjustment !== null) {
 					// 開始前: 音源と譜面の残り開始時間を両方維持する。
 					g_audio.play(pausedStartAdjustment);
-					musicStartCtxTime = g_audio.scheduledTime
+					musicStartCtxTime = g_audio.scheduledTime + g_stateObj.decimalAdjustment / g_fps
 						+ (g_audioLatencyCompensation ? g_audio.outputLatency : 0);
 					// musicStartFrame は変更しない。
 				} else {
@@ -2101,13 +2101,14 @@ const mainInit = () => {
 	// WebAudioAPIが使用できる場合は小数フレーム分だけ音源位置を調整
 	if (g_audio instanceof AudioPlayer) {
 		const musicStartAdjustment = (g_headerObj.blankFrame - g_stateObj.decimalAdjustment + 1) / g_fps;
-		musicStartTime = performance.now() + (musicStartAdjustment + g_scheduleLead) * 1000;
 		g_audio.play(musicStartAdjustment);
 
 		// 音源クロック基準の開始時刻(フレーム進行の基準)
 		// - g_audioLatencyCompensationが有効な場合は出力遅延分だけ表示を後ろへずらす
-		musicStartCtxTime = g_audio.scheduledTime
+		// - 音源を早めた小数フレーム分を戻し、フレーム側の基準は動かさない
+		musicStartCtxTime = g_audio.scheduledTime + g_stateObj.decimalAdjustment / g_fps
 			+ (g_audioLatencyCompensation ? g_audio.outputLatency : 0);
+		musicStartTime = performance.now() + (musicStartCtxTime - g_audio.contextTime) * 1000;
 	}
 
 	if (document.hidden) {
