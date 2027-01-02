@@ -20,8 +20,11 @@ for (const { content } of detailItems(PR_BODY ?? '')) {
 	// markdownLinesは字下げ3文字までのフェンスしか認識しないため、
 	// リスト内に字下げされたコードブロックはここで除外する
 	let listFence = null;
+	let prevLine = '';
 	for (const { line, outsideFence } of markdownLines(content)) {
 		if (!outsideFence) continue;
+		const prev = prevLine;
+		prevLine = line;
 		const fenceMarker = line.match(/^\s*(`{3,}|~{3,})(.*)$/);
 		if (listFence) {
 			if (fenceMarker && fenceMarker[1][0] === listFence[0]
@@ -36,6 +39,9 @@ for (const { content } of detailItems(PR_BODY ?? '')) {
 		}
 		const m = line.match(/^\s*[-*]\s*(?:原因バージョン\s*\/\s*Origin|原因バージョン|Origin)\s*[:：]\s*(.*)$/i);
 		if (!m) continue;
+		// 4文字以上字下げされたコードブロック内の例示は除外する
+		// (直前が箇条書きの場合はネストしたメタ情報として扱う)
+		if (/^(?: {4}|\t)/.test(line) && !/^\s*[-*]\s/.test(prev)) continue;
 		if (/\binitial\b/i.test(m[1])) originInitial = true;
 		for (const v of m[1].matchAll(/v?(\d+)\.\d+\.\d+/g)) {
 			originMajors.add(Number(v[1]));
