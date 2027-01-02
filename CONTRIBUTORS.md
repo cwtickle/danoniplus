@@ -7,6 +7,7 @@
 |Name|GitHub|X|Contribution|
 |----|----|----|----|
 |aconite||[@aconite_ac](https://x.com/aconite_ac)|機能提案、不具合報告、事象解析|
+|Anupam Mediratta|[@anupamme](https://github.com/anupamme)||コーティング、不具合報告|
 |apoi||[@kwbredda3](https://x.com/kwbredda3)|機能提案、不具合報告|
 |chip||[@chipstar64](https://x.com/chipstar64)|機能提案|
 |eintritt（decresc.）||[@schmachtent](https://x.com/schmachtent)|機能提案、不具合報告|
@@ -22,6 +23,7 @@
 |zaql0|||不具合報告|
 |蒼宮野あいすかぁびぃ４号||[@icekirby4](https://x.com/icekirby4)|機能提案|
 |イトトン|[@ittn-exe](https://github.com/ittn-exe)|[@ittn-exe](https://x.com/ittn_exe)|機能提案|
+|斧井|[@vs1200](https://github.com/vs1200)||コーティング、不具合報告|
 |さつき|[@satsukizzz](https://github.com/satsukizzz)|[@satsukizzz](https://x.com/satsukizzz)|機能提案、不具合報告|
 |ショウタ||[@sssyouta](https://x.com/sssyouta)|機能提案、不具合報告|
 |しょーでん||[@ricetask68934](https://x.com/ricetask68934)|機能提案|
