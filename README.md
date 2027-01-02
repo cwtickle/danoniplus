@@ -81,6 +81,8 @@ Join the Dancing Onigiri Discord server! We hold regular events there.
 
 - [Dancing☆Onigiri Preview](https://danonicw.skr.jp/) ([Repository](https://github.com/cwtickle/danoniplus-preview)) @cwtickle
 - [Dancing☆Onigiri Editor(for CW Edition)](https://github.com/superkuppabros/danoni-editor) @superkuppabros
+- [Danoni Studio](https://apoi108.sakura.ne.jp/danoni/editor/)
+- [Dan-Oni Ring Note Editor](https://github.com/suzme/danoni-ringnote-editor) @suzme
 - [Tool for Converting Dan-Oni Song Data to JS file](https://github.com/suzme/danoni-base64) @suzme
 - [Dan-Oni Arrow Color Tool](https://github.com/suzme/danoni-colorpicker) @suzme
 - [Gauge Calculator for Dan-Oni](http://www.omission0.com/other/gauge_calculator/) @goe0
@@ -89,6 +91,7 @@ Join the Dancing Onigiri Discord server! We hold regular events there.
 
 #### CustomJS
 
+- [Dancing☆Onigiri (CW Edition) - Plugins](https://github.com/cwtickle/danoniplus-plugins) @cwtickle
 - [Dancing☆Onigiri 9tkey](https://github.com/suzme/danoni-9t) @suzme
 - [danoni-key-change](https://github.com/suzme/danoni-key-change) @suzme
 
@@ -181,6 +184,8 @@ Dancing☆OnigiriのDiscordサーバーにぜひお越しください！ 定期�
 
 - [Dancing☆Onigiri Preview](https://danonicw.skr.jp/) ([Repository](https://github.com/cwtickle/danoniplus-preview)) @cwtickle
 - [Dancing☆Onigiri エディター(CW Edition 対応)](https://github.com/superkuppabros/danoni-editor) @superkuppabros
+- [Danoni Studio](https://apoi108.sakura.ne.jp/danoni/editor/)
+- [ダンおに リングノートエディター](https://github.com/suzme/danoni-ringnote-editor) @suzme
 - [ダンおに曲データjs化ツール](https://github.com/suzme/danoni-base64) @suzme
 - [ダンおに矢印色ツール](https://github.com/suzme/danoni-colorpicker) @suzme
 - [ダンおにゲージ計算機 (Gauge Calculator)](http://www.omission0.com/other/gauge_calculator/) @goe0
@@ -189,6 +194,7 @@ Dancing☆OnigiriのDiscordサーバーにぜひお越しください！ 定期�
 
 #### カスタムスクリプト
 
+- [Dancing☆Onigiri (CW Edition) - Plugins](https://github.com/cwtickle/danoniplus-plugins) @cwtickle
 - [Dancing☆Onigiri 9tkey](https://github.com/suzme/danoni-9t) @suzme
 - [danoni-key-change](https://github.com/suzme/danoni-key-change) @suzme
 
