@@ -17,8 +17,23 @@ const { GH_API_TOKEN, GITHUB_REPOSITORY, PR_BODY } = process.env;
 const originMajors = new Set();
 let originInitial = false;
 for (const { content } of detailItems(PR_BODY ?? '')) {
+	// markdownLinesは字下げ3文字までのフェンスしか認識しないため、
+	// リスト内に字下げされたコードブロックはここで除外する
+	let listFence = null;
 	for (const { line, outsideFence } of markdownLines(content)) {
 		if (!outsideFence) continue;
+		const fenceMarker = line.match(/^\s*(`{3,}|~{3,})(.*)$/);
+		if (listFence) {
+			if (fenceMarker && fenceMarker[1][0] === listFence[0]
+				&& fenceMarker[1].length >= listFence.length && !fenceMarker[2].trim()) {
+				listFence = null;
+			}
+			continue;
+		}
+		if (fenceMarker && (fenceMarker[1][0] === '~' || !fenceMarker[2].includes('`'))) {
+			listFence = fenceMarker[1];
+			continue;
+		}
 		const m = line.match(/^\s*[-*]\s*(?:原因バージョン\s*\/\s*Origin|原因バージョン|Origin)\s*[:：]\s*(.*)$/i);
 		if (!m) continue;
 		if (/\binitial\b/i.test(m[1])) originInitial = true;
