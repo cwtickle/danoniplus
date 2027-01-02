@@ -212,6 +212,7 @@ const mainInit = () => {
 	let manualPauseFlg = false; // 手動ポーズによる一時停止かどうか(true時はvisibilitychangeでの自動再開をスキップ)
 	let pausedElapsedTime = null; // [AudioPlayer/開始後のみ] 一時停止時点の再生位置(秒)
 	let pausedStartAdjustment = null; // [AudioPlayer/開始前のみ] 開始予定までの残り時間(秒)
+	let pausedFrameOffset = null; // 一時停止時点の現在フレーム予定時刻までの残り時間(秒)。再開時にフレーム位相を維持する
 	let countdownTimeoutId = null; // 再開前カウントダウンのタイマーID。null=カウントダウン中でない
 	const mySessionId = ++g_timelineSessionId; // このmainInit()実行を識別するID
 
@@ -2131,6 +2132,7 @@ const mainInit = () => {
 		manualPauseFlg = _manual;
 		pausedElapsedTime = null;
 		pausedStartAdjustment = null;
+		pausedFrameOffset = null;
 		showPauseUI();
 
 		if (g_audio instanceof AudioPlayer) {
@@ -2142,10 +2144,23 @@ const mainInit = () => {
 			} else {
 				// 音源開始後: 再生位置を保存する。
 				pausedElapsedTime = g_audio.elapsedTime - g_scheduleLead;
+				// 現在フレームの予定時刻までの残り時間を保存する。
+				// 再開時に現在フレームへ再アンカーすると、この端数が捨てられて
+				// ポーズのたびに最大1フレーム分ノーツが早まるため、位相を維持する。
+				if (musicStartCtxTime !== undefined) {
+					pausedFrameOffset = musicStartCtxTime
+						+ (g_scoreObj.frameNum - musicStartFrame) / g_fps
+						- g_audio.contextTime;
+				}
 			}
 		} else {
 			// `paused` が false の場合だけ、再開時に play() を呼ぶ
 			nativeAudioWasPlaying = !g_audio.paused;
+			if (musicStartTime !== undefined) {
+				pausedFrameOffset = (musicStartTime
+					+ (g_scoreObj.frameNum - musicStartFrame) * 1000 / g_fps
+					- performance.now()) / 1000;
+			}
 		}
 		if (g_workObj.frzReturnTimerId) {
 			// FrzReturn演出はflowTimelineと独立したタイマーで動いているため、
@@ -2191,6 +2206,8 @@ const mainInit = () => {
 				return;
 			}
 
+			// 再開直後のフレーム処理までの待ち時間(ms)
+			let resumeFrameDelay = 1000 / g_fps;
 			if (g_audio instanceof AudioPlayer) {
 				// バックグラウンド中にsuspendされていた場合に備え、先に明示的にresumeを試みる
 				getSharedAudioContext();
@@ -2202,29 +2219,43 @@ const mainInit = () => {
 						+ (g_audioLatencyCompensation ? g_audio.outputLatency : 0);
 					// musicStartFrame は変更しない。
 				} else {
-					// 開始後: 再生位置から再開し、現在フレームを基準に再アンカーする。
+					// 開始後: 再生位置から再開する。
+					// 現在フレームの予定時刻が音源再開時刻から一時停止時点と同じだけ
+					// 後になるよう基準を置き、フレーム位相を維持する。
+					// 小数Adjustment・出力遅延分は一時停止時点の基準に含まれているため加算しない。
 					g_audio.currentTime = pausedElapsedTime;
 					g_audio.play();
-					musicStartCtxTime = g_audio.scheduledTime
-						+ (g_audioLatencyCompensation ? g_audio.outputLatency : 0);
-					musicStartFrame = g_scoreObj.frameNum;
+					musicStartCtxTime = g_audio.scheduledTime + (pausedFrameOffset ?? 0)
+						- (g_scoreObj.frameNum - musicStartFrame) / g_fps;
+					// musicStartFrame は変更しない。
+					// 音源再開前にフレームを進めないよう、現在フレームの予定時刻まで待つ。
+					resumeFrameDelay = Math.max(resumeFrameDelay,
+						(musicStartCtxTime + (g_scoreObj.frameNum - musicStartFrame) / g_fps
+							- g_audio.contextTime) * 1000);
 				}
+				// performance.now()基準でも音源クロック基準と同じ予定時刻になるよう合わせる
+				musicStartTime = performance.now() + (musicStartCtxTime - g_audio.contextTime) * 1000;
 
 			} else {
 				if (nativeAudioWasPlaying) {
 					g_audio.play();
 				}
+				// バックグラウンド経過時間をフレーム計算から除外し、フレーム位相を維持する
+				musicStartTime = performance.now() + (pausedFrameOffset ?? 0) * 1000
+					- (g_scoreObj.frameNum - musicStartFrame) * 1000 / g_fps;
+				if (pausedFrameOffset !== null) {
+					resumeFrameDelay = Math.max(resumeFrameDelay, pausedFrameOffset * 1000);
+				}
 			}
-			// バックグラウンド経過時間をフレーム計算から除外する
-			musicStartTime = performance.now() - (g_scoreObj.frameNum - musicStartFrame) * 1000 / g_fps;
 
 			divRoot.classList.remove(`gamePaused`);
 			isPaused = false;
 			manualPauseFlg = false;
 			pausedElapsedTime = null;
 			pausedStartAdjustment = null;
+			pausedFrameOffset = null;
 			g_pseudoFullscreen.updateControls();
-			g_timeoutEvtId = g_timerHandler.setTimeout(flowTimeline, 1000 / g_fps);
+			g_timeoutEvtId = g_timerHandler.setTimeout(flowTimeline, resumeFrameDelay);
 
 			if (g_workObj.frzReturnPausedFlg) {
 				startFrzReturn();
