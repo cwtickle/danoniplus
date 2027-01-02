@@ -213,6 +213,7 @@ const mainInit = () => {
 	let pausedElapsedTime = null; // [AudioPlayer/開始後のみ] 一時停止時点の再生位置(秒)
 	let pausedStartAdjustment = null; // [AudioPlayer/開始前のみ] 開始予定までの残り時間(秒)
 	let pausedFrameOffset = null; // 一時停止時点の現在フレーム予定時刻までの残り時間(秒)。再開時にフレーム位相を維持する
+	let pausedAnchorOffset = null; // [AudioPlayer/開始前のみ] フレーム基準時刻と音源開始予定時刻の差(秒)
 	let countdownTimeoutId = null; // 再開前カウントダウンのタイマーID。null=カウントダウン中でない
 	const mySessionId = ++g_timelineSessionId; // このmainInit()実行を識別するID
 
@@ -2133,6 +2134,7 @@ const mainInit = () => {
 		pausedElapsedTime = null;
 		pausedStartAdjustment = null;
 		pausedFrameOffset = null;
+		pausedAnchorOffset = null;
 		showPauseUI();
 
 		if (g_audio instanceof AudioPlayer) {
@@ -2141,6 +2143,11 @@ const mainInit = () => {
 				// g_audio.play() は g_scheduleLead を加算するため、その分を除く。
 				pausedStartAdjustment = g_audio.scheduledTime
 					- g_audio.contextTime - g_scheduleLead;
+				// 曲中再開直後(音源再開前)に再度一時停止した場合も、フレーム基準を
+				// 曲の開始時点のものとして再計算しないよう、音源開始予定時刻との差を保存する。
+				if (musicStartCtxTime !== undefined) {
+					pausedAnchorOffset = musicStartCtxTime - g_audio.scheduledTime;
+				}
 			} else {
 				// 音源開始後: 再生位置を保存する。
 				pausedElapsedTime = g_audio.elapsedTime - g_scheduleLead;
@@ -2214,10 +2221,16 @@ const mainInit = () => {
 
 				if (pausedStartAdjustment !== null) {
 					// 開始前: 音源と譜面の残り開始時間を両方維持する。
+					// フレーム基準は一時停止時点の音源開始予定時刻との差をそのまま戻す
+					// (曲中再開直後の再一時停止でも基準が曲の開始時点へ戻らない)。
 					g_audio.play(pausedStartAdjustment);
-					musicStartCtxTime = g_audio.scheduledTime + g_stateObj.decimalAdjustment / g_fps
-						+ (g_audioLatencyCompensation ? g_audio.outputLatency : 0);
+					musicStartCtxTime = g_audio.scheduledTime + (pausedAnchorOffset
+						?? g_stateObj.decimalAdjustment / g_fps
+						+ (g_audioLatencyCompensation ? g_audio.outputLatency : 0));
 					// musicStartFrame は変更しない。
+					resumeFrameDelay = Math.max(resumeFrameDelay,
+						(musicStartCtxTime + (g_scoreObj.frameNum - musicStartFrame) / g_fps
+							- g_audio.contextTime) * 1000);
 				} else {
 					// 開始後: 再生位置から再開する。
 					// 現在フレームの予定時刻が音源再開時刻から一時停止時点と同じだけ
@@ -2254,6 +2267,7 @@ const mainInit = () => {
 			pausedElapsedTime = null;
 			pausedStartAdjustment = null;
 			pausedFrameOffset = null;
+			pausedAnchorOffset = null;
 			g_pseudoFullscreen.updateControls();
 			g_timeoutEvtId = g_timerHandler.setTimeout(flowTimeline, resumeFrameDelay);
 
