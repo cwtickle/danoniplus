@@ -43,7 +43,7 @@ for (const { content } of detailItems(PR_BODY ?? '')) {
 		}
 		const listItem = line.match(/^( *)([-*+]|\d{1,9}[.)])( +)/);
 		// 空行の後に字下げが戻った通常行は、箇条書きの外に出たものとして扱う
-		if (!listItem && blankBefore) {
+		if (blankBefore || listItem) {
 			while (listStack.length && indent < listStack.at(-1).contentIndent) listStack.pop();
 		}
 		const parent = listStack.at(-1);
@@ -58,7 +58,7 @@ for (const { content } of detailItems(PR_BODY ?? '')) {
 			continue;
 		}
 		const m = line.match(/^ *[-*]\s*(?:原因バージョン\s*\/\s*Origin|原因バージョン|Origin)\s*[:：]\s*(.*)$/i);
-		if (listItem) {
+		if (listItem && relativeIndent < 4) {
 			const markerIndent = listItem[1].length;
 			while (listStack.length && markerIndent < listStack.at(-1).markerIndent) listStack.pop();
 			const spaces = listItem[3].length;
