@@ -23,6 +23,7 @@ for (const { content } of detailItems(PR_BODY ?? '')) {
 	// 字下げが違うと後続行の判定がずれるため)
 	let fence = null;
 	let prevLine = '';
+	let inList = false;
 	for (const line of content.split('\n')) {
 		const fenceMarker = line.match(/^\s*(`{3,}|~{3,})(.*)$/);
 		if (fence) {
@@ -39,11 +40,16 @@ for (const { content } of detailItems(PR_BODY ?? '')) {
 			fence = fenceMarker[1];
 			continue;
 		}
+		const wasInList = inList;
+		if (/^\s*[-*]\s/.test(line)) inList = true;
 		const m = line.match(/^\s*[-*]\s*(?:原因バージョン\s*\/\s*Origin|原因バージョン|Origin)\s*[:：]\s*(.*)$/i);
 		if (!m) continue;
-		// 4文字以上字下げされたコードブロック内の例示は除外する
-		// (直前が箇条書きの場合はネストしたメタ情報として扱う)
-		if (/^(?: {4}|\t)/.test(line) && !/^\s*[-*]\s/.test(prev)) continue;
+		// 字下げコードブロック内の例示は除外する。直前も字下げされた通常行の
+		// 場合と、箇条書きの外で空行の後に字下げされた場合が該当し、
+		// 箇条書きやフェンスの後に続く字下げOriginはネストしたメタ情報として扱う
+		const indent = line.match(/^( *|\t)/)[1].replace('\t', '    ').length;
+		if (indent >= 4 && ((/^(?: {4}|\t)/.test(prev) && !/^\s*(?:[-*]\s|`{3,}|~{3,})/.test(prev))
+			|| (!prev.trim() && !wasInList))) continue;
 		if (/\binitial\b/i.test(m[1])) originInitial = true;
 		for (const v of m[1].matchAll(/v?(\d+)\.\d+\.\d+/g)) {
 			originMajors.add(Number(v[1]));
