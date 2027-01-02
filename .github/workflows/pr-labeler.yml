@@ -64,3 +64,16 @@ jobs:
           if [ -n "$label" ]; then
             gh pr edit "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --add-label "$label"
           fi
+
+      # 原因バージョンがサポートブランチの範囲内なら need-to-fix-supportVer. ラベルを付ける
+      - name: Add need-to-fix-supportVer. label
+        env:
+          GH_API_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          label=$(node .github/scripts/pr-label-support.mjs)
+          if [ -n "$label" ]; then
+            gh pr edit "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --add-label "$label"
+          fi
