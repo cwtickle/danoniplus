@@ -32,18 +32,21 @@ for (const { content } of detailItems(PR_BODY ?? '')) {
 			}
 			continue;
 		}
-		if (fenceMarker && (fenceMarker[1][0] === '~' || !fenceMarker[2].includes('`'))) {
+		const indent = line.match(/^[ \t]*/)[0].replaceAll('\t', '    ').length;
+		// 箇条書きの外で4文字以上字下げされた区切りは、字下げコード内の
+		// 文字列として扱い、フェンス開始にはしない
+		if (fenceMarker && (indent < 4 || inList)
+			&& (fenceMarker[1][0] === '~' || !fenceMarker[2].includes('`'))) {
 			fence = fenceMarker[1];
 			continue;
 		}
 		const wasInList = inList;
-		if (/^\s*[-*]\s/.test(line)) inList = true;
+		if (/^\s*(?:[-*+]\s|\d+[.)]\s)/.test(line)) inList = true;
 		const m = line.match(/^\s*[-*]\s*(?:原因バージョン\s*\/\s*Origin|原因バージョン|Origin)\s*[:：]\s*(.*)$/i);
 		if (!m) continue;
 		// 字下げコードブロック内の例示は除外する。箇条書きの外で字下げされた
 		// 場合だけが該当し、箇条書きの中では説明行やフェンスの後に続く
 		// 字下げOriginもネストしたメタ情報として扱う
-		const indent = line.match(/^[ \t]*/)[0].replaceAll('\t', '    ').length;
 		if (indent >= 4 && !wasInList) continue;
 		if (/\binitial\b/i.test(m[1])) originInitial = true;
 		for (const v of m[1].matchAll(/v?(\d+)\.\d+\.\d+/g)) {
