@@ -8,7 +8,7 @@
  * 環境変数:
  *   GH_API_TOKEN, GITHUB_REPOSITORY, PR_BODY
  */
-import { detailItems, markdownLines } from './release-markdown.mjs';
+import { detailItems } from './release-markdown.mjs';
 
 const { GH_API_TOKEN, GITHUB_REPOSITORY, PR_BODY } = process.env;
 
@@ -17,24 +17,26 @@ const { GH_API_TOKEN, GITHUB_REPOSITORY, PR_BODY } = process.env;
 const originMajors = new Set();
 let originInitial = false;
 for (const { content } of detailItems(PR_BODY ?? '')) {
-	// markdownLinesは字下げ3文字までのフェンスしか認識しないため、
-	// リスト内に字下げされたコードブロックはここで除外する
-	let listFence = null;
+	// detailItemsでHTMLコメントは除去済み。コードフェンスは字下げの深さに
+	// かかわらずここで追跡し、フェンス内の例示を除外する
+	// (共通のmarkdownLinesは字下げ3文字までしか認識せず、開始と終了で
+	// 字下げが違うと後続行の判定がずれるため)
+	let fence = null;
 	let prevLine = '';
-	for (const { line, outsideFence } of markdownLines(content)) {
-		if (!outsideFence) continue;
-		const prev = prevLine;
-		prevLine = line;
+	for (const line of content.split('\n')) {
 		const fenceMarker = line.match(/^\s*(`{3,}|~{3,})(.*)$/);
-		if (listFence) {
-			if (fenceMarker && fenceMarker[1][0] === listFence[0]
-				&& fenceMarker[1].length >= listFence.length && !fenceMarker[2].trim()) {
-				listFence = null;
+		if (fence) {
+			if (fenceMarker && fenceMarker[1][0] === fence[0]
+				&& fenceMarker[1].length >= fence.length && !fenceMarker[2].trim()) {
+				fence = null;
 			}
+			prevLine = line;
 			continue;
 		}
+		const prev = prevLine;
+		prevLine = line;
 		if (fenceMarker && (fenceMarker[1][0] === '~' || !fenceMarker[2].includes('`'))) {
-			listFence = fenceMarker[1];
+			fence = fenceMarker[1];
 			continue;
 		}
 		const m = line.match(/^\s*[-*]\s*(?:原因バージョン\s*\/\s*Origin|原因バージョン|Origin)\s*[:：]\s*(.*)$/i);
