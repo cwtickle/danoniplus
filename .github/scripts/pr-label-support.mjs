@@ -1,0 +1,58 @@
+/**
+ * サポート版への修正が必要なPRかどうかを判定する
+ * - PR本文の変更内容にある各項目の「原因バージョン / Origin」を取り出し、
+ *   そのメジャーが存在するサポートブランチ (support/vXX) のどれか以下であれば
+ *   「need-to-fix-supportVer.」対象とみなす
+ * - 対象と判定したら標準出力にラベル名を出す
+ *
+ * 環境変数:
+ *   GH_API_TOKEN, GITHUB_REPOSITORY, PR_BODY
+ */
+import { detailItems, markdownLines } from './release-markdown.mjs';
+
+const { GH_API_TOKEN, GITHUB_REPOSITORY, PR_BODY } = process.env;
+
+// 変更内容の各項目から原因バージョンのメジャーを集める
+const originMajors = new Set();
+for (const { content } of detailItems(PR_BODY ?? '')) {
+	for (const { line, outsideFence } of markdownLines(content)) {
+		if (!outsideFence) continue;
+		const m = line.match(/^\s*[-*]\s*(?:原因バージョン|Origin)[^:：\n]*[:：]\s*(.*)$/i);
+		if (!m) continue;
+		for (const v of m[1].matchAll(/v?(\d+)\.\d+\.\d+/g)) {
+			originMajors.add(Number(v[1]));
+		}
+	}
+}
+if (originMajors.size === 0) {
+	process.exit(0);
+}
+
+// 存在するサポートブランチのメジャーを集める
+const res = await fetch(
+	`https://api.github.com/repos/${GITHUB_REPOSITORY}/git/matching-refs/heads/support/`,
+	{
+		headers: {
+			...(GH_API_TOKEN ? { Authorization: `Bearer ${GH_API_TOKEN}` } : {}),
+			Accept: 'application/vnd.github+json',
+		},
+	},
+);
+if (!res.ok) throw new Error(`matching-refs: ${res.status}`);
+const supportMajors = (await res.json())
+	.map(ref => ref.ref.match(/^refs\/heads\/support\/v(\d+)$/)?.[1])
+	.filter(major => major !== undefined)
+	.map(Number);
+if (supportMajors.length === 0) {
+	process.exit(0);
+}
+
+const maxSupportMajor = Math.max(...supportMajors);
+const targetMajors = [...originMajors].filter(major => major <= maxSupportMajor);
+if (targetMajors.length > 0) {
+	console.error(
+		`原因バージョンのメジャー: ${[...originMajors].join(', ')} / `
+		+ `最新のサポートブランチ: support/v${maxSupportMajor}`,
+	);
+	console.log('need-to-fix-supportVer.');
+}
