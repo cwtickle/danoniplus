@@ -17,37 +17,62 @@ const { GH_API_TOKEN, GITHUB_REPOSITORY, PR_BODY } = process.env;
 const originMajors = new Set();
 let originInitial = false;
 for (const { content } of detailItems(PR_BODY ?? '')) {
-	// detailItemsでHTMLコメントは除去済み。コードフェンスは字下げの深さに
-	// かかわらずここで追跡し、フェンス内の例示を除外する
+	// detailItemsでHTMLコメントは除去済み。フェンスと字下げコードの判定は
+	// 箇条書きの入れ子を追跡し、本文位置に対する相対字下げで行う
 	// (共通のmarkdownLinesは字下げ3文字までしか認識せず、開始と終了で
 	// 字下げが違うと後続行の判定がずれるため)
 	let fence = null;
-	let inList = false;
-	for (const line of content.split('\n')) {
-		const fenceMarker = line.match(/^\s*(`{3,}|~{3,})(.*)$/);
+	const listStack = []; // { markerIndent, contentIndent }
+	let blankBefore = true;
+	for (const rawLine of content.split('\n')) {
+		const line = rawLine.replaceAll('\t', '    ');
+		const indent = line.match(/^ */)[0].length;
+		const fenceMarker = line.match(/^ *(`{3,}|~{3,})(.*)$/);
 		if (fence) {
-			if (fenceMarker && fenceMarker[1][0] === fence[0]
-				&& fenceMarker[1].length >= fence.length && !fenceMarker[2].trim()) {
+			if (fenceMarker && fenceMarker[1][0] === fence.marker[0]
+				&& fenceMarker[1].length >= fence.marker.length && !fenceMarker[2].trim()
+				&& indent - fence.baseIndent < 4) {
 				fence = null;
 			}
+			blankBefore = false;
 			continue;
 		}
-		const indent = line.match(/^[ \t]*/)[0].replaceAll('\t', '    ').length;
-		// 箇条書きの外で4文字以上字下げされた区切りは、字下げコード内の
-		// 文字列として扱い、フェンス開始にはしない
-		if (fenceMarker && (indent < 4 || inList)
+		if (!line.trim()) {
+			blankBefore = true;
+			continue;
+		}
+		const listItem = line.match(/^( *)([-*+]|\d{1,9}[.)])( +)/);
+		// 空行の後に字下げが戻った通常行は、箇条書きの外に出たものとして扱う
+		if (!listItem && blankBefore) {
+			while (listStack.length && indent < listStack.at(-1).contentIndent) listStack.pop();
+		}
+		const parent = listStack.at(-1);
+		const baseIndent = parent && indent >= parent.contentIndent ? parent.contentIndent : 0;
+		const relativeIndent = indent - baseIndent;
+		// 相対字下げ4文字以上の区切りは字下げコード内の文字列であり、
+		// フェンス開始にはしない
+		if (fenceMarker && relativeIndent < 4
 			&& (fenceMarker[1][0] === '~' || !fenceMarker[2].includes('`'))) {
-			fence = fenceMarker[1];
+			fence = { marker: fenceMarker[1], baseIndent };
+			blankBefore = false;
 			continue;
 		}
-		const wasInList = inList;
-		if (/^\s*(?:[-*+]\s|\d+[.)]\s)/.test(line)) inList = true;
-		const m = line.match(/^\s*[-*]\s*(?:原因バージョン\s*\/\s*Origin|原因バージョン|Origin)\s*[:：]\s*(.*)$/i);
+		const m = line.match(/^ *[-*]\s*(?:原因バージョン\s*\/\s*Origin|原因バージョン|Origin)\s*[:：]\s*(.*)$/i);
+		if (listItem) {
+			const markerIndent = listItem[1].length;
+			while (listStack.length && markerIndent < listStack.at(-1).markerIndent) listStack.pop();
+			const spaces = listItem[3].length;
+			const contentIndent = markerIndent + listItem[2].length + (spaces > 4 ? 1 : spaces);
+			if (listStack.length && markerIndent < listStack.at(-1).contentIndent) {
+				listStack[listStack.length - 1] = { markerIndent, contentIndent };
+			} else {
+				listStack.push({ markerIndent, contentIndent });
+			}
+		}
+		blankBefore = false;
 		if (!m) continue;
-		// 字下げコードブロック内の例示は除外する。箇条書きの外で字下げされた
-		// 場合だけが該当し、箇条書きの中では説明行やフェンスの後に続く
-		// 字下げOriginもネストしたメタ情報として扱う
-		if (indent >= 4 && !wasInList) continue;
+		// 相対字下げ4文字以上のOriginは字下げコード内の例示として除外する
+		if (relativeIndent >= 4) continue;
 		if (/\binitial\b/i.test(m[1])) originInitial = true;
 		for (const v of m[1].matchAll(/v?(\d+)\.\d+\.\d+/g)) {
 			originMajors.add(Number(v[1]));
