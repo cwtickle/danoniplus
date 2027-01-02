@@ -73,7 +73,10 @@ jobs:
           PR_BODY: ${{ github.event.pull_request.body }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          label=$(node .github/scripts/pr-label-support.mjs)
-          if [ -n "$label" ]; then
-            gh pr edit "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --add-label "$label"
+          # 判定スクリプトはベースブランチ側を使うため、追加PR自体ではまだ存在しない
+          if [ -f .github/scripts/pr-label-support.mjs ]; then
+            label=$(node .github/scripts/pr-label-support.mjs)
+            if [ -n "$label" ]; then
+              gh pr edit "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --add-label "$label"
+            fi
           fi
