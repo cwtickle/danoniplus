@@ -59,6 +59,7 @@ There are many titles to choose from. Start with a level that suits you!
 - [Dancing☆Onigiri Difficulty Table for.js](http://dodl4.g3.xrea.com/) 
 - [The danoni database for minor keymodes](http://apoi108.sakura.ne.jp/danoni/ta/)
 - [The danoni database for simpler keymodes](https://apoi108.sakura.ne.jp/danoni/danoni_all_list/)
+- [Difficulty Table for Guitar-style Keymodes](https://keian.static.jp/danoni/others/gt_diff.html)
 - [Dancing☆Onigiri Site List](https://cw7.sakura.ne.jp/danonidb/)
 
 ## 🤝 How to Contribute  
@@ -162,6 +163,7 @@ Dancing☆Onigiriを実際にプレイしてみましょう！
 - [Dancing☆Onigiri 難易度表 for.js](http://dodl4.g3.xrea.com/) 
 - [多鍵データベース](http://apoi108.sakura.ne.jp/danoni/ta/)
 - [メジャー多鍵データベース](https://apoi108.sakura.ne.jp/danoni/danoni_all_list/)
+- [ギター系キー難易度表](https://keian.static.jp/danoni/others/gt_diff.html)
 - [Dancing☆Onigiri サイト一覧](https://cw7.sakura.ne.jp/danonidb/)
 
 ## 🤝 リポジトリへの貢献方法  
