@@ -13,18 +13,21 @@ import { detailItems, markdownLines } from './release-markdown.mjs';
 const { GH_API_TOKEN, GITHUB_REPOSITORY, PR_BODY } = process.env;
 
 // 変更内容の各項目から原因バージョンのメジャーを集める
+// 「initial」は最初から存在する不具合で、全サポート版が対象になる
 const originMajors = new Set();
+let originInitial = false;
 for (const { content } of detailItems(PR_BODY ?? '')) {
 	for (const { line, outsideFence } of markdownLines(content)) {
 		if (!outsideFence) continue;
-		const m = line.match(/^\s*[-*]\s*(?:原因バージョン|Origin)[^:：\n]*[:：]\s*(.*)$/i);
+		const m = line.match(/^\s*[-*]\s*(?:原因バージョン\s*\/\s*Origin|原因バージョン|Origin)\s*[:：]\s*(.*)$/i);
 		if (!m) continue;
+		if (/\binitial\b/i.test(m[1])) originInitial = true;
 		for (const v of m[1].matchAll(/v?(\d+)\.\d+\.\d+/g)) {
 			originMajors.add(Number(v[1]));
 		}
 	}
 }
-if (originMajors.size === 0) {
+if (originMajors.size === 0 && !originInitial) {
 	process.exit(0);
 }
 
@@ -49,9 +52,9 @@ if (supportMajors.length === 0) {
 
 const maxSupportMajor = Math.max(...supportMajors);
 const targetMajors = [...originMajors].filter(major => major <= maxSupportMajor);
-if (targetMajors.length > 0) {
+if (originInitial || targetMajors.length > 0) {
 	console.error(
-		`原因バージョンのメジャー: ${[...originMajors].join(', ')} / `
+		`原因バージョン: ${[...originMajors, ...(originInitial ? ['initial'] : [])].join(', ')} / `
 		+ `最新のサポートブランチ: support/v${maxSupportMajor}`,
 	);
 	console.log('need-to-fix-supportVer.');
